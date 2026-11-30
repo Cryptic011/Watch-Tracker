@@ -115,7 +115,7 @@ const server=http.createServer((req,res)=>{
 
   phase='Home, dedicated Shows and Films, and Calendar';
   const category=type=>page.locator('[data-gallery-category="'+type+'"]');
-  const openCategory=async type=>{await page.locator('[data-tab="collection"]').click();await category(type).click();};
+  const openCategory=async type=>{await page.locator('[data-tab="collection"]').click();await category(type).click();await page.locator(type==='Series'?'[data-shows-section="Episode Queue"]':'#media-list>.gallery-grid').waitFor({state:'visible'});};
   const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
   const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();await page.locator('[data-schedule-open="recurring"]').click();};
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Settings']);
@@ -330,7 +330,6 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.changelog-entry').count(),0,'startup does not construct the full hidden changelog');
   assert.equal(await page.locator('#library-entry').isVisible(),false,'Calendar hides Library navigation');
   await openCategory('Film');
-  await page.locator('#media-list>.gallery-grid').waitFor({state:'attached'});
   assert.equal(await page.evaluate(()=>{const node=mediaList.querySelector('.gallery-grid');render();return Boolean(node)&&node===mediaList.querySelector('.gallery-grid');}),true,'unchanged Films render retains its title grid');
   assert.equal(await page.locator('#media-list>.gallery-empty').count(),1,'empty Films shows one message');
   assert.equal(await page.locator('#empty-state').isVisible(),false,'no duplicate empty state below the grid');
