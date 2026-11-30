@@ -293,8 +293,20 @@
   }
   function categoryControlsVisible(){return currentTab==="library"&&libraryOnlyPage&&Boolean(window.WatchLogGallery?.hasCategory?.());}
   function savedTitleControlsVisible(){return categoryControlsVisible()&&(savedShows||window.WatchLogGallery.getCategory()!=="Series");}
+  function updateLibraryPageShell(){
+    const category=window.WatchLogGallery?.getCategory?.()||"",controls=categoryControlsVisible();
+    $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
+    $("library-category-header").classList.toggle("hidden",!controls);
+    const overview=controls&&category==="Series"&&!savedShows;
+    document.querySelector('[data-saved-shows]').classList.toggle("hidden",!overview);
+    document.querySelector('[data-library-back]').setAttribute("aria-label",savedShows?"Back to Shows":"Back to Library");
+    $("library-entry").classList.toggle("hidden",!libraryOnlyPage);
+    updateLibraryTypeSelection(category);
+    $("library-category-title").textContent=category==="All"?"All titles":category==="Film"?"Films":savedShows?"Saved shows":"Shows";
+  }
   function updateFloatingAddVisibility(){
     renderLibraryMaintenance();
+    updateLibraryPageShell();
     if(currentTab!=="search"){
       if(currentTab==="library")document.querySelector(".top-nav h1").textContent=calendarOnlyPage?(selectedScheduleView==='recurring'?'Recurring shows':'Calendar'):libraryOnlyPage?"Library":"Home";
       document.querySelector(".top-nav h1").classList.toggle("hidden",currentTab!=="library"||categoryControlsVisible());
@@ -623,14 +635,7 @@
     if(!currentUser){$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();const features=$("library-features"),progress=$("continue-watching");if(features&&progress&&mediaList.contains(progress))features.append(progress);if(mediaList.contains(features))mediaList.before(features);mediaList.replaceChildren();mediaList._galleryMarkup=null;emptyState.classList.add("hidden");return;}
     if(currentTab!=="library"){updateEpisodeTracker();return;}
     const category=window.WatchLogGallery?.getCategory?.()||'';
-    $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
     const overview=categoryControlsVisible()&&category==='Series'&&!savedShows;
-    $("library-category-header").classList.toggle("hidden",!categoryControlsVisible());
-    document.querySelector('[data-saved-shows]').classList.toggle('hidden',!overview);
-    document.querySelector('[data-library-back]').setAttribute('aria-label',savedShows?'Back to Shows':'Back to Library');
-    $("library-entry").classList.toggle("hidden",!libraryOnlyPage);
-    updateLibraryTypeSelection(category);
-    $("library-category-title").textContent=category==='All'?'All titles':category==='Film'?'Films':savedShows?'Saved shows':'Shows';
     if(typeof renderHomeDashboard==='function')renderHomeDashboard();
     const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
     mediaList.classList.toggle("hidden",!savedTitlesVisible);
