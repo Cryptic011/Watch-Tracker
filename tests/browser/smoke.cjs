@@ -182,7 +182,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="library"]').click();
   await page.locator('[data-tab="calendar"]').click();
   const dashboard=page.locator('#library-dashboard');
-  const dashboardState=await dashboard.evaluate(node=>({className:node.className,bodyClass:document.body.className,currentTab,calendarOnlyPage,libraryOnlyPage,selectedScheduleView,text:node.textContent,display:getComputedStyle(node).display,rect:{width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height}}));
+  const dashboardState=await dashboard.evaluate(node=>{const ancestors=[];for(let parent=node;parent;parent=parent.parentElement){const rect=parent.getBoundingClientRect();ancestors.push({tag:parent.tagName,id:parent.id,className:parent.className,display:getComputedStyle(parent).display,width:rect.width,height:rect.height});}return{bodyClass:document.body.className,currentTab,calendarOnlyPage,libraryOnlyPage,selectedScheduleView,text:node.textContent,ancestors};});
   assert.equal(await dashboard.isVisible(),true,JSON.stringify(dashboardState));
   assert.equal(await page.locator('[data-home-section="recurring"]').isVisible(),false);
   for(const selector of ['#add-btn','.top-nav .search-box'])assert.equal(await page.locator(selector).isVisible(),false,'Calendar has no Search controls');
