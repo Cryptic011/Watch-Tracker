@@ -95,13 +95,19 @@ function renderScheduleNavigation(refreshSources=true){
       const panel=document.createElement('details');panel.className='home-schedule-panel';panel.dataset.homeSection=key;panel.open=key==='calendar';
       const summary=document.createElement('summary');summary.innerHTML='<h2>'+label+'</h2><span class="home-section-chevron" aria-hidden="true">⌄</span>';
       panel.append(summary);root.append(panel);
-      panel.addEventListener('toggle',()=>{if(homeSchedulesVisible())renderDashboard();});
+      panel.addEventListener('toggle',()=>{if(panel._skipNextToggle){panel._skipNextToggle=false;return;}if(homeSchedulesVisible())renderDashboard();});
     }
   }
   const account=String(currentUser?.id||'');
   if(root._account!==account){root._account=account;for(const panel of root.querySelectorAll('[data-home-section]'))panel.open=true;}
   const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);
   const recurring=selectedScheduleView==='recurring';
+  const activeSection=recurring?'recurring':'calendar';
+  if(root._activeScheduleSection!==activeSection){
+    root._activeScheduleSection=activeSection;
+    const activePanel=root.querySelector(`[data-home-section="${activeSection}"]`);
+    if(activePanel&&!activePanel.open){activePanel._skipNextToggle=true;activePanel.open=true;}
+  }
   for(const panel of root.querySelectorAll('[data-home-section]'))panel.classList.toggle('hidden',!visible||(panel.dataset.homeSection==='recurring')!==recurring);
   const calendar=document.getElementById('library-dashboard');
   const calendarPanel=root.querySelector('[data-home-section="calendar"]');
