@@ -462,7 +462,7 @@
     if(!["library","collection","calendar","settings","search"].includes(destination))return;
     if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
     const typeChange=String(from||'').startsWith('collection:')&&to.startsWith('collection:');
-    const page=destination==="search"?$("discovery-view"):typeChange?(window.WatchLogGallery?.getCategory?.()==='Series'&&!savedShows?$('library-shows'):mediaList):destination==="settings"?settingsView:libraryView;
+    const page=destination==="search"?document.querySelector(".search-sheet"):typeChange?(window.WatchLogGallery?.getCategory?.()==='Series'&&!savedShows?$('library-shows'):mediaList):destination==="settings"?settingsView:libraryView;
     if(typeof page.animate!=="function")return;
     primaryPageAnimation=page.animate([
       {opacity:.88,transform:destination==="search"?"translateY(8px)":`translateX(${typeChange?(window.WatchLogGallery?.getCategory?.()==='Film'?8:-8):destination==="settings"?8:-8}px)`},

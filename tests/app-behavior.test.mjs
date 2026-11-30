@@ -98,12 +98,13 @@ test("Search enters through the shared page animation and honors reduced motion"
   vm.runInContext(`
     let primaryPageAnimation=null,savedShows=false,libraryView={},settingsView={},mediaList={};
     const animations=[],searchPage={animate:(frames,options)=>{animations.push({frames,options});return{cancel(){}};}};
-    const $=()=>searchPage,document={visibilityState:"visible",querySelector:()=>null},window={matchMedia:()=>({matches:false})};
+    const selectedPages=[],$=()=>searchPage,document={visibilityState:"visible",querySelector:selector=>{selectedPages.push(selector);return selector===".search-sheet"?searchPage:null;}},window={matchMedia:()=>({matches:false})};
     ${extractFunction(html,"animatePrimaryPage")}
-    this.animations=animations;this.motion=window;this.animate=animatePrimaryPage;
+    this.animations=animations;this.selectedPages=selectedPages;this.motion=window;this.animate=animatePrimaryPage;
   `,c);
   c.animate("library::false","search");
   assert.equal(c.animations.length,1);
+  assert.equal(c.selectedPages.at(-1),".search-sheet");
   assert.equal(c.animations[0].frames[0].transform,"translateY(8px)");
   assert.equal(c.animations[0].frames[1].transform,"translateY(0)");
   assert.equal(c.animations[0].frames[0].opacity,.88);
