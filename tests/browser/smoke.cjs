@@ -115,7 +115,13 @@ const server=http.createServer((req,res)=>{
 
   phase='Home, dedicated Shows and Films, and Calendar';
   const category=type=>page.locator('[data-gallery-category="'+type+'"]');
-  const openCategory=async type=>{await page.locator('[data-tab="collection"]').click();await category(type).click();await page.locator(type==='Series'?'[data-shows-section="Episode Queue"]':'#media-list>.gallery-grid').waitFor({state:'visible'});};
+  const openCategory=async type=>{
+   await page.locator('[data-tab="collection"]').click();await category(type).click();
+   await page.waitForFunction(type=>{
+    const node=type==='Series'?document.querySelector('[data-shows-section="Episode Queue"]'):document.querySelector('#media-list>.gallery-empty, #media-list>.gallery-grid:not(:empty)');
+    return currentTab==='library'&&libraryOnlyPage&&window.WatchLogGallery?.getCategory?.()===type&&Boolean(node?.getClientRects().length);
+   },type);
+  };
   const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
   const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();await page.locator('[data-schedule-open="recurring"]').click();};
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Settings']);
