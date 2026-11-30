@@ -635,7 +635,10 @@
     $("list-toolbar").classList.toggle("hidden",!savedTitlesVisible);
     if(typeof sortMode!=="undefined")sortMode.disabled=typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&activeFilter==="Recent";
     updateCounts();updateFloatingAddVisibility();
-    if(currentTab==="library"&&!libraryOnlyPage)renderDashboard();
+    if(currentTab==="library"){
+      if(libraryOnlyPage&&typeof renderLibraryFeatures==="function")renderLibraryFeatures();
+      else renderDashboard();
+    }
     if(!currentUser){$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();const features=$("library-features"),progress=$("continue-watching");if(features&&progress&&mediaList.contains(progress))features.append(progress);if(mediaList.contains(features))mediaList.before(features);mediaList.replaceChildren();mediaList._galleryMarkup=null;emptyState.classList.add("hidden");return;}
     if(currentTab!=="library"){updateEpisodeTracker();return;}
     const category=window.WatchLogGallery?.getCategory?.()||'';

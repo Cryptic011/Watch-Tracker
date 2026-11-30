@@ -549,8 +549,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-grid').count(),0);
   await page.evaluate(()=>{mediaItems[0].status='Watched';mediaItems[0].filmReleaseDate='2020-02-14';mediaItems[0].date='2026-09-21';render();});
   await openCategory('Film');await page.locator('[data-filter="Watched"]').click();
-  const filterState=await page.evaluate(()=>({hash:location.hash,bodyClass:document.body.className,currentTab,libraryOnlyPage,calendarOnlyPage,category:window.WatchLogGallery?.getCategory?.(),currentUser:Boolean(currentUser),activeFilter,collections:document.querySelector('#library-collections')?.className,toolbar:document.querySelector('#list-toolbar')?.className,select:document.querySelector('#library-collection-select')?.className}));
-  assert.equal(await page.locator('.library-filter-panel #library-collection-select').isVisible(),true,JSON.stringify(filterState));
+  await page.locator('.library-filter-panel #library-collection-select').waitFor({state:'visible'});
+  assert.equal(await page.locator('.library-filter-panel #library-collection-select').isVisible(),true,'status and collection controls share one filter panel');
   const beforeCollectionTest=await page.evaluate(()=>{const prior=structuredClone(mediaItems[0]);mediaItems[0]={...prior,favorite:true,lists:['Weekend & films']};render();return prior;});
   await page.locator('#library-collection-select').selectOption('favourites');
   assert.equal(await page.locator('.gallery-tile').count(),1,'Favourites combines with the Watched status');
