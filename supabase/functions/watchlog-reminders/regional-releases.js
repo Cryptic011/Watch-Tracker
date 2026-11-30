@@ -34,7 +34,10 @@
     const id=String(item.tvmazeShowId||item.tvmazeId||(item.source==='tvmaze'?item.externalId:''));
     const imdb=String(item.imdbId||(item.source==='imdb'?item.externalId:''));
     const title=String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-    const known=['84526','76568'].includes(id)||['tt36849871','tt32268630'].includes(imdb)||['marshals','the marshals','sheriff country'].includes(title);
+    const knownIds=['84526','76568'],knownImdbs=['tt36849871','tt32268630'];
+    const identityKnown=knownIds.includes(id)||knownImdbs.includes(imdb);
+    const identityConflict=Boolean(id&&imdb)&&((knownIds.includes(id)&&!knownImdbs.includes(imdb))||(knownImdbs.includes(imdb)&&!knownIds.includes(id)));
+    const known=identityKnown&&!identityConflict;
     if(!['','cbs'].includes(platform)||!known||!paramountUKTitle(item))return item;
     return {...item,platform:'Paramount+',broadcastPlatform:item.broadcastPlatform||item.platform||'CBS'};
   }
@@ -88,7 +91,7 @@
     if(official)return resolvedOfficialEvent(event,official,item);
     const raw=event.broadcastRaw||event.raw;
     const timed=(item.type!=='Film'||Boolean(String(item.filmReleaseSource||'').trim()))&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(raw||''))&&Number.isFinite(Date.parse(raw));
-    if(timed&&rule)return {...event,raw:platformReleaseTime(raw,rule),broadcastRaw:raw,platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,
+    if(timed&&rule)return {...event,raw:platformReleaseTime(raw,rule),broadcastRaw:raw,platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,releaseTimeConfirmed:false,
       releaseSchedule:{key:`${rule.name}-gb-paramount-0800`,platform:item.platform,country:'GB'}};
     // A broadcast timestamp cannot be presented as a different service's release.
     const selected=platformKey(item.platform),source=platformKey(event.broadcastPlatform||item.broadcastPlatform);
