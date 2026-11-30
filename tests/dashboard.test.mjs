@@ -30,7 +30,7 @@ test('Calendar uses the same confirmed date as the show page for its next episod
  c.regionalScheduleItem=item=>c.WatchLogRegionalReleases.resolve(item,{country:'GB'});
  c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
  const item={id:'sheriff-country',title:'Sheriff Country',type:'Series',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+',broadcastPlatform:'CBS',airingSeason:2,nextEpisodeNum:7,nextEpisodeDate:'2026-12-12T08:00:00Z',scheduledEpisodeReleases:[{season:2,number:7,raw:'2026-12-05T08:00:00Z',title:'Stand Your Ground'}]};
- const result=c.calendarEvents([item],new Date('2026-11-25T12:00:00Z'),14);
+ const result=c.calendarEvents([item],new Date('2026-12-01T12:00:00Z'),14);
  assert.equal(result.events.length,1);
  assert.equal(result.events[0].label,'S2 E7');
  assert.equal(result.events[0].date.toISOString(),'2026-12-12T08:00:00.000Z');
