@@ -6,6 +6,7 @@ import { getEpisodeArtwork } from "./episode-artwork.mjs";
 import { passkeyAction } from "./passkeys.mjs";
 import { getRecommendations } from "./recommendations.mjs";
 import { introducedDuplicate, mayChangeTitleIdentity } from "./duplicate-titles.mjs";
+import { searchTMDbArtwork } from "./catalogue-artwork.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -95,9 +96,9 @@ function imdbSuggestion(row: any) {
   };
 }
 
-async function searchCatalog(query: string, country: string) {
+async function searchCatalog(query: string, country: string, includeArtwork = false, tmdbToken = "") {
   const normalized = query.normalize("NFKC").toLocaleLowerCase("en");
-  const key = `${country}:${normalized}`;
+  const key = `${country}:${includeArtwork ? "artwork:" : ""}${normalized}`;
   const cached = catalogCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   if (cached) catalogCache.delete(key);
@@ -105,10 +106,12 @@ async function searchCatalog(query: string, country: string) {
   const imdbURL = `https://v3.sg.media-imdb.com/suggestion/titles/x/${encodeURIComponent(query.toLowerCase())}.json`;
   const appleURL = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=${country}&media=movie&entity=movie&limit=${MAX_CATALOG_RESULTS_PER_SOURCE}&lang=en_gb&explicit=Yes`;
   const tvMazeURL = `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`;
-  const [imdbResult, appleResult, tvMazeResult] = await Promise.allSettled([
-    fetchCatalogJSON(imdbURL), fetchCatalogJSON(appleURL), fetchCatalogJSON(tvMazeURL),
+  const [providers, tmdbRows] = await Promise.all([
+    Promise.allSettled([fetchCatalogJSON(imdbURL), fetchCatalogJSON(appleURL), fetchCatalogJSON(tvMazeURL)]),
+    includeArtwork ? searchTMDbArtwork(query, fetch, tmdbToken) : Promise.resolve([]),
   ]);
-  if ([imdbResult, appleResult, tvMazeResult].every(result => result.status === "rejected")) {
+  const [imdbResult, appleResult, tvMazeResult] = providers;
+  if ([imdbResult, appleResult, tvMazeResult].every(result => result.status === "rejected") && !tmdbRows.length) {
     catalogCache.delete(key);
     const unavailable = new Error("Catalogue providers are temporarily unavailable.");
     (unavailable as Error & { code?: string }).code = "catalog_unavailable";
@@ -153,6 +156,7 @@ async function searchCatalog(query: string, country: string) {
       });
     }
   }
+  results.push(...tmdbRows);
 
   catalogCache.delete(key);
   catalogCache.set(key, { value: results, expiresAt: Date.now() + CATALOG_CACHE_MS });
@@ -431,7 +435,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "episode_artwork") {
-      return json({ ok: true, ...await getEpisodeArtwork(body) });
+      return json({ ok: true, ...await getEpisodeArtwork(body,fetch,{tmdbToken:Deno.env.get("TMDB_API_READ_TOKEN")||""}) });
     }
 
     if (action === "catalog_details") {
@@ -445,7 +449,7 @@ Deno.serve(async (req: Request) => {
       const country = String(body.country || "gb").trim().toLowerCase();
       if (query.length < 2) return json({ error: "Enter at least two characters.", code: "invalid_query" }, 400);
       if (!new Set(["gb", "us"]).has(country)) return json({ error: "Invalid catalogue country.", code: "invalid_country" }, 400);
-      const results = await searchCatalog(query, country);
+      const results = await searchCatalog(query, country, body.artwork === true, Deno.env.get("TMDB_API_READ_TOKEN") || "");
       return json({ ok: true, results });
     }
 

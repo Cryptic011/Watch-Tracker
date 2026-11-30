@@ -9,7 +9,7 @@ window.WatchLogGallery=(()=>{
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const isFilm=item=>item.type==='Film';
   const key=item=>`${item.type}:${item.imdbId||item.tvmazeShowId||item.id}`;
-  const safeImage=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(/(^|\.)media-amazon\.com$|(^|\.)tvmaze\.com$/.test(u.hostname))?u.href:'';}catch{return '';}};
+  const safeImage=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(/(^|\.)media-amazon\.com$|(^|\.)tvmaze\.com$|(^|\.)mzstatic\.com$/.test(u.hostname)||u.hostname==='image.tmdb.org'&&/^\/t\/p\/w500\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(u.pathname))?u.href:'';}catch{return '';}};
   try{for(const [id,entry] of JSON.parse(localStorage.getItem(ARTWORK_STORAGE_KEY)||'[]').slice(-250))if(safeImage(entry?.url)&&Date.now()-entry.checkedAt<ARTWORK_CACHE_MS)cache.set(id,entry);}catch(_){}
   function savedArt(item){return safeImage(item?.posterUrl||item?.imageUrl||item?.poster||item?.image?.original||item?.image?.medium);}
   function applyImage(img,url){
@@ -29,10 +29,13 @@ window.WatchLogGallery=(()=>{
     const direct=safeImage(item.posterUrl||item.imageUrl||item.poster||item.image?.original||item.image?.medium);
     const title=String(item.title||'').trim(),query=encodeURIComponent(title);
     let artworkImdbId=String(item.imdbId||'').trim();
-    const normalized=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const normalized=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
     if(!isFilm(item)){
       const imdbId=String(item.imdbId||'').trim(),showId=String(item.tvmazeShowId||'').trim();
       const matches=show=>{
+        // A saved show ID plus an exact title and year can repair a stale IMDb ID safely.
+        if(showId&&String(show?.id)===showId&&normalized(show?.name)===normalized(title)&&
+          (!item.releaseYear||String(show?.premiered||'').slice(0,4)===String(item.releaseYear)))return true;
         if(imdbId)return show?.externals?.imdb===imdbId;
         if(showId)return String(show?.id)===showId;
         return normalized(show?.name)===normalized(title)&&(!item.releaseYear||String(show?.premiered||'').slice(0,4)===String(item.releaseYear));
@@ -54,9 +57,17 @@ window.WatchLogGallery=(()=>{
     if(api?.artwork)try{
       const rows=await api.artwork(artworkImdbId?{...item,imdbId:artworkImdbId}:item);
       const candidates=Array.isArray(rows)?rows:[];
-      const matches=candidates.filter(row=>artworkImdbId?row.imdbId===artworkImdbId:normalized(row.title)===normalized(title)&&row.format===(isFilm(item)?'Film':'Series')&&(!item.releaseYear||String(row.year)===String(item.releaseYear)));
-      const identities=new Set(matches.map(row=>row.imdbId||row.externalId||row.tvmazeId||''));
-      const match=identities.size===1?matches.find(row=>safeImage(row.posterUrl)):null;
+      const format=isFilm(item)?'Film':'Series';
+      const matches=candidates.filter(row=>row.format===format&&normalized(row.title)===normalized(title)&&
+        (!item.releaseYear||(artworkImdbId?!row.year||String(row.year)===String(item.releaseYear):String(row.year)===String(item.releaseYear)))&&
+        (!artworkImdbId||row.imdbId===artworkImdbId));
+      const tmdbMatches=matches.filter(row=>row.source==='tmdb'&&safeImage(row.posterUrl));
+      const sourceMatches=new Map();
+      for(const row of matches){if(!sourceMatches.has(row.source))sourceMatches.set(row.source,[]);sourceMatches.get(row.source).push(row);}
+      const ambiguousSource=[...sourceMatches.values()].some(rows=>rows.length>1);
+      const priority={tmdb:0,imdb:1,apple:2,tvmaze:3};
+      const match=tmdbMatches.length===1?tmdbMatches[0]:tmdbMatches.length>1||ambiguousSource?null:
+        matches.filter(row=>safeImage(row.posterUrl)).sort((a,b)=>(priority[a.source]??4)-(priority[b.source]??4))[0]||null;
       const image=safeImage(match?.posterUrl);if(image)return image;
     }catch(_){}
     return direct;
@@ -165,7 +176,7 @@ window.WatchLogGallery=(()=>{
   function paintTrackerArtwork(section,artwork){
     for(const row of section.querySelectorAll('[data-gallery-episode]')){
       const [season,episode]=row.dataset.galleryEpisode.split(':').map(Number);
-      const verified=artwork.episodePosterPolicy==='posters-with-verified-episode-stills-v3';
+      const verified=artwork.episodePosterPolicy==='posters-with-verified-episode-stills-v4';
       paintTrackerImage(row.querySelector('.gallery-episode-art'),verified?artwork.episodeImages?.[season]?.[episode]||'':'',`E${episode}`,verified?artwork.episodeImageFallbacks?.[season]?.[episode]||'':'');
       const subtitle=row.querySelector('.gallery-episode-title'),title=episodeTitle(artwork.episodeTitles?.[season]?.[episode]);
       if(subtitle&&title){subtitle.textContent=title;subtitle.hidden=false;}
@@ -225,7 +236,7 @@ window.WatchLogGallery=(()=>{
   async function loadTrackerArtwork(item){
     const section=dialog.querySelector('.gallery-season-list'),callbacks=api;
     if(!section)return;
-    dialog._trackerArtwork={releaseItem:item,posterUrl:savedArt(item)||freshArt(key(item))?.url||'',episodeReleaseDates:item.episodeReleaseDates||{},episodeTitles:item.episodeTitles||{},episodeDescriptions:item.episodeDescriptions||{},episodePosterPolicy:'posters-with-verified-episode-stills-v3',episodeImages:{},episodeImageFallbacks:{},seasonImages:item.seasonImagesSource==='TVMaze'?item.seasonImages||{}:{}};
+    dialog._trackerArtwork={releaseItem:item,posterUrl:savedArt(item)||freshArt(key(item))?.url||'',episodeReleaseDates:item.episodeReleaseDates||{},episodeTitles:item.episodeTitles||{},episodeDescriptions:item.episodeDescriptions||{},episodePosterPolicy:'posters-with-verified-episode-stills-v4',episodeImages:{},episodeImageFallbacks:{},seasonImages:item.seasonImagesSource==='TVMaze'?item.seasonImages||{}:{}};
     paintTrackerArtwork(section,dialog._trackerArtwork);
     if(!callbacks.trackerArtwork)return;
     const applyArtwork=artwork=>{

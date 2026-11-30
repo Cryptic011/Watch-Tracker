@@ -3,6 +3,13 @@ import { firstPartyURL } from './title-details.mjs';
 const cache=new Map(),pending=new Map();
 const titleKey=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const positive=value=>/^\d+$/.test(String(value))&&Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):0;
+const yearOf=value=>/^\d{4}/.test(String(value||''))?String(value).slice(0,4):'';
+const completeEpisodeDescription=value=>{
+  const text=String(value||'').replace(/<[^>]*>/g,' ').replace(/&hellip;|&#8230;|&#x2026;/gi,'…').replace(/\s+/g,' ').trim();
+  return text.length>=20&&!/(?:\.{3}|…)\s*$/.test(text);
+};
+const tmdbStill=value=>/^\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(String(value||''))?'https://image.tmdb.org/t/p/w500'+value:'';
+const tvmazeStill=value=>typeof value==='string'&&/^https:\/\/static\.tvmaze\.com\//.test(value);
 // Keep this list aligned with img-src and the browser's episode artwork check.
 export function publisherImageURL(value){
   try{
@@ -59,7 +66,7 @@ export function parsePublisherEpisodeArtwork(markup,show,episodes){
   return images;
 }
 
-export async function getEpisodeArtwork(input,request=fetch,{useCache=true,timeoutMs=4500}={}){
+export async function getEpisodeArtwork(input,request=fetch,{useCache=true,timeoutMs=9000,tmdbToken=''}={}){
   const id=positive(input.tvmazeShowId),imdb=String(input.imdbId||'');
   if(!id||!titleKey(input.title))return {state:'unmatched',episodeImages:{}};
   const key=JSON.stringify([id,imdb,titleKey(input.title)]),saved=cache.get(key);
@@ -67,9 +74,9 @@ export async function getEpisodeArtwork(input,request=fetch,{useCache=true,timeo
   if(useCache&&pending.has(key))return structuredClone(await pending.get(key));
   const controller=new AbortController();let timer;
   const task=(async()=>{
-    const get=async(url,html=false)=>{
+    const get=async(url,html=false,headers={})=>{
       // Redirects are rejected before following them, including private destinations.
-      const response=await request(url,{signal:controller.signal,redirect:'error',credentials:'omit',headers:{Accept:html?'text/html':'application/json'}});
+      const response=await request(url,{signal:controller.signal,redirect:'error',credentials:'omit',headers:{Accept:html?'text/html':'application/json',...headers}});
       if(!response.ok)throw Error('Artwork source unavailable');
       const reader=response.body.getReader();let size=0;const chunks=[];
       while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2000000){await reader.cancel();throw Error('Artwork response too large');}chunks.push(value);}
@@ -77,15 +84,49 @@ export async function getEpisodeArtwork(input,request=fetch,{useCache=true,timeo
       const text=new TextDecoder().decode(bytes);return html?text:JSON.parse(text);
     };
     const show=await get(`https://api.tvmaze.com/shows/${id}`);
-    if(Number(show?.id)!==id||titleKey(show.name)!==titleKey(input.title)||(imdb&&show.externals?.imdb!==imdb))return {state:'unmatched',episodeImages:{}};
+    const anchored=Boolean(input.year&&yearOf(input.year)===yearOf(show?.premiered));
+    if(Number(show?.id)!==id||titleKey(show.name)!==titleKey(input.title)||(imdb&&show.externals?.imdb!==imdb&&!anchored))return {state:'unmatched',episodeImages:{}};
     // Discover the URL from the verified provider record, never from caller input.
     const site=firstPartyURL(show.officialSite);
-    if(!site)return {state:'ready',episodeImages:{}};
-    const [markup,episodes]=await Promise.all([get(site.url,true),get(`https://api.tvmaze.com/shows/${id}/episodes`)]);
-    return {state:'ready',episodeImages:parsePublisherEpisodeArtwork(markup,show,episodes),source:site.name,sourceUrl:site.url};
+    const [markup,episodes]=await Promise.all([
+      site?get(site.url,true):Promise.resolve(''),
+      get(`https://api.tvmaze.com/shows/${id}/episodes`)
+    ]);
+    const episodeImages=site?parsePublisherEpisodeArtwork(markup,show,episodes):{};
+    const episodeStills={},episodeDescriptions={};
+    if(tmdbToken&&show.externals?.imdb&&Array.isArray(episodes)){
+      try{
+        const authorization={Authorization:'Bearer '+tmdbToken};
+        const found=await get('https://api.themoviedb.org/3/find/'+encodeURIComponent(show.externals.imdb)+'?external_source=imdb_id',false,authorization);
+        const year=yearOf(show.premiered);
+        const matches=(Array.isArray(found.tv_results)?found.tv_results:[]).filter(row=>
+          titleKey(row?.name)===titleKey(show.name)&&(!year||!yearOf(row?.first_air_date)||yearOf(row.first_air_date)===year));
+        const series=[...new Map(matches.map(row=>[String(row.id),row])).values()];
+        if(series.length===1){
+          const episodeMap=new Map(episodes.filter(row=>positive(row?.season)&&positive(row?.number)).map(row=>[`${row.season}:${row.number}`,row]));
+          const seasons=[...new Set([...episodeMap.values()].filter(row=>!completeEpisodeDescription(row.summary)||!tvmazeStill(row.image?.original)&&!tvmazeStill(row.image?.medium)).map(row=>Number(row.season)))].sort((a,b)=>b-a).slice(0,12);
+          const results=await Promise.allSettled(seasons.map(season=>get(`https://api.themoviedb.org/3/tv/${Number(series[0].id)}/season/${season}`,false,authorization)));
+          for(const result of results){
+            if(result.status!=='fulfilled'||!Array.isArray(result.value?.episodes))continue;
+            for(const candidate of result.value.episodes){
+              const season=positive(result.value.season_number),number=positive(candidate?.episode_number),key=`${season}:${number}`,official=episodeMap.get(key);
+              if(!official||titleKey(official.name)!==titleKey(candidate?.name))continue;
+              if(!completeEpisodeDescription(official.summary)&&completeEpisodeDescription(candidate.overview))
+                (episodeDescriptions[season]||(episodeDescriptions[season]={}))[number]=String(candidate.overview);
+              const still=tmdbStill(candidate.still_path);
+              if(still&&!tvmazeStill(official.image?.original)&&!tvmazeStill(official.image?.medium))
+                (episodeStills[season]||(episodeStills[season]={}))[number]=still;
+            }
+          }
+        }
+      }catch{/* TMDb is an optional, identity-checked fallback. */}
+    }
+    return {state:'ready',episodeImages,...(Object.keys(episodeStills).length?{episodeStills}:{}),
+      ...(Object.keys(episodeDescriptions).length?{episodeDescriptions}:{}),
+      ...(site?{source:site.name,sourceUrl:site.url}:{})};
   })();
   const bounded=Promise.race([task,new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve({state:'unavailable',episodeImages:{}});},timeoutMs);})])
-    .catch(()=>({state:'unavailable',episodeImages:{}})).then(value=>({...value,artworkPolicy:'publisher-labelled-posters-v2'})).finally(()=>{clearTimeout(timer);controller.abort();});
+    .catch(()=>({state:'unavailable',episodeImages:{}})).then(value=>({...value,artworkPolicy:'publisher-labelled-posters-v2',episodeMetadataPolicy:'tvmaze-tmdb-episode-metadata-v1'})).finally(()=>{clearTimeout(timer);controller.abort();});
   if(useCache)pending.set(key,bounded);
   try{
     const value=await bounded;

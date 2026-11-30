@@ -51,16 +51,69 @@ test('Only the verified show official site is fetched, with redirects disabled',
   assert.equal(result.source,'CBS');assert.equal(result.sourceUrl,show.officialSite);
   assert.equal(calls.length,3);assert.ok(!calls.some(url=>url.includes('evil.test')));
 });
+test('TMDb fills missing episode descriptions and stills only after matching the IMDb-linked series',async()=>{
+  const calls=[],mazeShow={...show,officialSite:''};
+  const mazeEpisodes=[{season:1,number:1,name:'Pilot',summary:'',image:null}];
+  const result=await getEpisodeArtwork(selected,async(url,init)=>{
+    calls.push(url);
+    if(url.endsWith('/shows/12'))return json(mazeShow);
+    if(url.endsWith('/shows/12/episodes'))return json(mazeEpisodes);
+    if(url.includes('/find/tt1234567'))return json({tv_results:[{id:99,name:'Example',first_air_date:'2020-01-01'}]});
+    if(url.endsWith('/tv/99/season/1'))return json({season_number:1,episodes:[
+      {episode_number:1,name:'Pilot',overview:'A new team investigates a mysterious event before it spreads further.',still_path:'/pilot.jpg'},
+      {episode_number:2,name:'Wrong Episode',overview:'A different case begins in the second episode.',still_path:'/wrong.jpg'}
+    ]});
+    throw Error('Unexpected artwork request');
+  },{useCache:false,tmdbToken:'tmdb-token'});
+
+  assert.equal(result.episodeMetadataPolicy,'tvmaze-tmdb-episode-metadata-v1');
+  assert.deepEqual(result.episodeDescriptions,{1:{1:'A new team investigates a mysterious event before it spreads further.'}});
+  assert.deepEqual(result.episodeStills,{1:{1:'https://image.tmdb.org/t/p/w500/pilot.jpg'}});
+  assert.ok(calls.every(url=>!url.includes('image.tmdb.org')));
+});
+test('TMDb data is ignored for a different title, year, or episode name',async()=>{
+  for(const candidate of [
+    {id:99,name:'Other',first_air_date:'2020-01-01'},
+    {id:99,name:'Example',first_air_date:'1990-01-01'}
+  ]){
+    const result=await getEpisodeArtwork(selected,async url=>{
+      if(url.endsWith('/shows/12'))return json({...show,officialSite:''});
+      if(url.endsWith('/shows/12/episodes'))return json([{season:1,number:1,name:'Pilot',summary:'',image:null}]);
+      if(url.includes('/find/tt1234567'))return json({tv_results:[candidate]});
+      throw Error('An unverified TMDb series must not fetch episodes');
+    },{useCache:false,tmdbToken:'tmdb-token'});
+    assert.equal(result.episodeDescriptions,undefined);
+  }
+  const wrongEpisode=await getEpisodeArtwork(selected,async url=>{
+    if(url.endsWith('/shows/12'))return json({...show,officialSite:''});
+    if(url.endsWith('/shows/12/episodes'))return json([{season:1,number:1,name:'Pilot',summary:'',image:null}]);
+    if(url.includes('/find/tt1234567'))return json({tv_results:[{id:99,name:'Example',first_air_date:'2020-01-01'}]});
+    if(url.endsWith('/tv/99/season/1'))return json({season_number:1,episodes:[{episode_number:1,name:'Not Pilot',overview:'Do not use a mismatched episode synopsis.',still_path:'/wrong.jpg'}]});
+    throw Error('Unexpected artwork request');
+  },{useCache:false,tmdbToken:'tmdb-token'});
+  assert.equal(wrongEpisode.episodeDescriptions,undefined);
+  assert.equal(wrongEpisode.episodeStills,undefined);
+});
 test('Wrong show IDs or IMDb IDs stop before loading any publisher page',async()=>{
   for(const wrong of [{...show,id:99},{...show,externals:{imdb:'tt9999999'}},{...show,name:'Other'}]){
     let calls=0;const result=await getEpisodeArtwork(selected,async()=>{calls++;return json(wrong);},{useCache:false});
     assert.equal(result.state,'unmatched');assert.equal(calls,1);
   }
 });
+test('A saved show ID repairs a stale IMDb link only with the exact title and premiere year',async()=>{
+  const stale={...selected,imdbId:'tt9999999',year:'2020'};
+  const request=async url=>url.endsWith('/episodes')?json(episodes):json({...show,officialSite:''});
+  const repaired=await getEpisodeArtwork(stale,request,{useCache:false});
+  assert.equal(repaired.state,'ready');
+  const wrongYear=await getEpisodeArtwork({...stale,year:'1990'},request,{useCache:false});
+  assert.equal(wrongYear.state,'unmatched');
+});
 test('Unofficial sites and episode URLs are not fetched as show pages',async()=>{
   for(const site of ['https://evil.test/show','https://www.cbs.com.evil.test/show','https://www.cbs.com/shows/example/episodes/1']){
-    let calls=0;const result=await getEpisodeArtwork(selected,async()=>{calls++;return json({...show,officialSite:site});},{useCache:false});
-    assert.deepEqual(result.episodeImages,{});assert.equal(calls,1);
+    const calls=[];const result=await getEpisodeArtwork(selected,async url=>{calls.push(url);return url.endsWith('/episodes')?json(episodes):json({...show,officialSite:site});},{useCache:false});
+    assert.deepEqual(result.episodeImages,{});assert.equal(calls.length,2);
+    assert.ok(calls.includes('https://api.tvmaze.com/shows/12/episodes'));
+    assert.ok(!calls.includes(site));
   }
 });
 test('Outages and stalled requests are bounded, aborted and remain retryable',async()=>{
@@ -74,10 +127,10 @@ test('Outages and stalled requests are bounded, aborted and remain retryable',as
 });
 
 const catalogue=fs.readFileSync(new URL('../assets/js/catalogue.js',import.meta.url),'utf8');
-function tracker(publisher,storage=new Map(),offline=false,onPartial){
+function tracker(publisher,storage=new Map(),offline=false,onPartial,mazeEpisodes=episodes){
   const context={AbortSignal,navigator:{onLine:!offline},localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},cachedMetadataRequest:(_cache,_key,task)=>task(),
     pinApi:async(action,payload)=>{assert.equal(action,'episode_artwork');assert.equal(payload.tvmazeShowId,'12');return publisher;},
-    fetchJSONWithTimeout:async url=>{assert.equal(offline,false,'offline must not request metadata');return url.endsWith('/episodes')?episodes:url.endsWith('/seasons')?[]:show;}};
+    fetchJSONWithTimeout:async url=>{assert.equal(offline,false,'offline must not request metadata');return url.endsWith('/episodes')?mazeEpisodes:url.endsWith('/seasons')?[]:show;}};
   vm.runInNewContext(catalogue.slice(catalogue.indexOf('  function officialEpisodeImageMap('),catalogue.indexOf('  function completeTitleSynopsis(')),context);
   return context.fetchOfficialTrackerArtwork(selected,onPartial);
 }
@@ -134,6 +187,22 @@ test('Slow poster lookup shows the matching episode frame immediately and upgrad
   const result=await complete;
   assert.equal(result.episodeImages[1][1],poster);
   assert.equal(result.episodeImageFallbacks[1][1],still);
+});
+test('TMDb fills missing descriptions and episode frames without overriding better TVMaze data',async()=>{
+  const tmdbStill='https://image.tmdb.org/t/p/w500/tmdb-still.jpg';
+  const metadata={state:'ready',artworkPolicy:policy,episodeMetadataPolicy:'tvmaze-tmdb-episode-metadata-v1',
+    episodeDescriptions:{1:{1:'A verified TMDb synopsis describes the opening case and the team response.'}},
+    episodeStills:{1:{1:tmdbStill}}};
+  const storage=new Map(),art=await tracker(metadata,storage,false,undefined,[{season:1,number:1,name:'Pilot',image:null}]);
+  assert.equal(art.episodeDescriptions[1][1],metadata.episodeDescriptions[1][1]);
+  assert.equal(art.episodeImages[1][1],tmdbStill);
+  assert.equal(art.episodeImageFallbacks[1][1],tmdbStill);
+  const offline=await tracker(null,storage,true);
+  assert.equal(offline.episodeImages[1][1],tmdbStill);
+  assert.equal(offline.episodeImageFallbacks[1][1],tmdbStill);
+  const preferred=await tracker(metadata,new Map(),false,undefined,[{season:1,number:1,name:'Pilot',summary:'A complete catalogue synopsis describes the opening case and the team response.',image:{original:still}}]);
+  assert.equal(preferred.episodeDescriptions[1][1],'A complete catalogue synopsis describes the opening case and the team response.');
+  assert.equal(preferred.episodeImages[1][1],still);
 });
 
 test('A late image error cannot replace the current image',()=>{

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://okkwteywtgfsnlrjdyhv.supabase.co wss://okkwteywtgfsnlrjdyhv.supabase.co https://api.tvmaze.com; img-src 'self' data: https://static.tvmaze.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.mzstatic.com https://static.nbc.com https://www.nbc.com https://wwwimage-us.pplusstatic.com https://wwwimage-intl.pplusstatic.com https://ichef.bbci.co.uk; manifest-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://okkwteywtgfsnlrjdyhv.supabase.co wss://okkwteywtgfsnlrjdyhv.supabase.co https://api.tvmaze.com; img-src 'self' data: https://static.tvmaze.com https://image.tmdb.org https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.mzstatic.com https://static.nbc.com https://www.nbc.com https://wwwimage-us.pplusstatic.com https://wwwimage-intl.pplusstatic.com https://ichef.bbci.co.uk; manifest-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Watch Tracker</title>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -99,14 +99,14 @@
   <dialog id="recover-account-dialog" class="changelog-dialog feature-dialog" data-block-refresh><header class="changelog-heading"><h2>Reset your PIN</h2><button type="button" id="close-recover-account" class="close-btn" aria-label="Close recovery">×</button></header><form id="recover-account-form" class="changelog-body"><p>Use the recovery code you previously saved. Without it, a forgotten PIN cannot be reset.</p><label for="recover-email">Account email</label><input id="recover-email" type="email" autocomplete="email" required><label for="recover-code">Recovery code</label><input id="recover-code" type="password" autocomplete="off" required><label for="recover-pin">New 4-digit PIN</label><input id="recover-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" required><p id="recover-status" role="status" aria-live="polite"></p><button id="recover-submit" type="submit" class="btn btn-primary">Reset PIN</button></form></dialog>
 
   <script src="build-info.js"></script>
-  <script src="library-gallery.js?v=36"></script>
+  <script src="library-gallery.js?v=37"></script>
   <script src="assets/js/deployment-channel.js"></script>
   <script src="assets/js/regional-releases.js"></script>
   <script src="assets/js/app-core.js?v=31"></script>
   <script src="assets/js/reminders.js?v=24"></script>
   <script src="assets/js/sync.js?v=27"></script>
-  <script src="assets/js/library.js?v=34"></script>
-  <script src="assets/js/catalogue.js?v=27"></script>
+  <script src="assets/js/library.js?v=35"></script>
+  <script src="assets/js/catalogue.js?v=28"></script>
   <script src="assets/js/dashboard.js?v=34"></script>
   <script src="assets/js/discovery.js?v=1"></script>
   <script src="assets/js/navigation.js"></script>
