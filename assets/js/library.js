@@ -296,7 +296,9 @@
   function updateLibraryPageShell(){
     const category=window.WatchLogGallery?.getCategory?.()||"",controls=categoryControlsVisible();
     $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
-    $("library-dashboard").classList.toggle("hidden",!Boolean(currentUser&&currentTab==="library"&&calendarOnlyPage&&selectedScheduleView!=="recurring"));
+    const dashboard=$("library-dashboard"),showDashboard=Boolean(currentUser&&currentTab==="library"&&calendarOnlyPage&&selectedScheduleView!=="recurring");
+    dashboard.classList.toggle("hidden",!showDashboard);
+    if(showDashboard&&!dashboard.childElementCount){dashboard.innerHTML='<p class="dashboard-note" role="status">Loading calendar…</p>';dashboard._dashboardMarkup=null;}
     $("library-category-header").classList.toggle("hidden",!controls);
     const overview=controls&&category==="Series"&&!savedShows;
     document.querySelector('[data-saved-shows]').classList.toggle("hidden",!overview);
