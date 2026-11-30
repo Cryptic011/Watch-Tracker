@@ -1,3 +1,8 @@
+## 2026-11-30 — Add confirmed upcoming episodes early
+- Add upcoming episodes to the episode list as soon as verified episode titles, descriptions and release dates are available, without treating them as already released episodes.
+- Show the confirmed release date in the top-right of each episode row using DD/MM/YY.
+- Resolve dates against the selected UK release platform and avoid duplicates with episodes already released.
+
 ## 2026-11-25 — Apply the Paramount+ UK release clock across the catalogue
 - Apply the configured 08:00 UK release time to every selected Paramount+ UK series, not only Marshals and Sheriff Country.
 - For CBS-sourced episodes, derive the next-day UK platform date from the US Eastern broadcast calendar date; do not reuse the CBS airtime or its UTC date rollover.
