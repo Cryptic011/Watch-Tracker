@@ -114,9 +114,6 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .gallery-episode-art{display:block;width:100%;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--inner)}
 .gallery-episode-copy{display:grid;position:relative;min-width:0;gap:5px;padding-right:58px}
 .gallery-episode-date{position:absolute;top:0;right:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.7rem}
-.gallery-upcoming-episodes{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}
-.gallery-upcoming-episodes>h3{margin:0 0 10px;font-size:.9rem}
-.gallery-upcoming-season>h4{margin:12px 0 4px;color:var(--muted);font-size:.78rem;font-weight:600}
 .gallery-episode-copy strong{font-size:.875rem;line-height:1.4;overflow-wrap:anywhere}
 .gallery-episode-copy small{color:var(--muted);font-size:.75rem;line-height:1.4}
 .gallery-series-detail{background:var(--bg);background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--muted) 22%,transparent),transparent 65%),var(--bg)}
