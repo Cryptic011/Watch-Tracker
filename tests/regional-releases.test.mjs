@@ -51,7 +51,7 @@ test('A regional refresh never requests or substitutes a different streaming tim
 test('Previously adjusted events recover their original source time without modifying saved history',()=>{
  const api=engine(),item={type:'Series',platform:'Paramount+',broadcastPlatform:'CBS',releaseSchedule:{key:'marshals-gb-paramount-8'},nextEpisodeDate:'2026-11-02T08:00:00Z',scheduledEpisodeReleases:[{season:2,number:4,raw:'2026-11-02T08:00:00Z',broadcastRaw:'2026-11-02T01:00:00Z'}]};
  const before=JSON.stringify(item),result=api.resolve(item);
- assert.equal(result.nextEpisodeDate,'2026-11-02T08:00:00.000Z');assert.equal(result.platform,'Paramount+');assert.equal(result.releaseSchedule,null);assert.equal(JSON.stringify(item),before);
+ assert.equal(result.nextEpisodeDate,'2026-11-02T08:00:00.000Z');assert.equal(result.platform,'Paramount+');assert.equal(result.releaseSchedule.key,'paramountplus-gb-paramount-0800');assert.equal(JSON.stringify(item),before);
  assert.equal(api.resolveEvent(result,result.scheduledEpisodeReleases[0]).streamingUnconfirmed,false);
  assert.equal(api.resolveEvent(item,item.scheduledEpisodeReleases[0]).raw,'2026-11-02T08:00:00.000Z');
 });
