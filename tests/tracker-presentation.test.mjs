@@ -37,7 +37,7 @@ test('Episode dates use the selected streaming platform before and after artwork
  context.regionalScheduleEvent=(item,event)=>context.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
  vm.runInContext(gallery.slice(gallery.indexOf('  function episodeTitle('),gallery.indexOf('  async function loadTrackerArtwork(')),context);
  vm.runInContext(gallery.slice(gallery.indexOf('  function episodeRow('),gallery.indexOf('  function seasonRow(')),context);
- const item={title:'Sheriff Country',type:'Series',platform:'Paramount+',tvmazeShowId:'76568',episodeTitles:{2:{3:'The Crossing'}},episodeReleaseDates:{2:{3:date.dateTime}}};
+ const item={title:'Sheriff Country',type:'Series',platform:'Paramount+',broadcastPlatform:'CBS',tvmazeShowId:'76568',episodeTitles:{2:{3:'The Crossing'}},episodeReleaseDates:{2:{3:date.dateTime}}};
  assert.match(context.episodeRow(item,2,3,new Set()),/14\/11/);
  context.paintTrackerArtwork({querySelectorAll:selector=>selector==='[data-gallery-episode]'?[row]:[]},{releaseItem:item,episodeReleaseDates:item.episodeReleaseDates,episodeTitles:item.episodeTitles});
  assert.equal(date.textContent,' · 14/11/26');assert.equal(date.dateTime,'2026-11-14T08:00:00.000Z');
