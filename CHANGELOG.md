@@ -1,3 +1,7 @@
+## 2026-11-30 — Speed up page navigation
+- Make page changes feel quicker and less choppy with a shorter, subtler transition that starts before page rendering.
+- Shorten the navigation indicators and include Search in the shared transition, while respecting reduced-motion preferences.
+
 ## 2026-11-30 — Add confirmed upcoming episodes early
 - Add upcoming episodes to the episode list as soon as verified episode titles, descriptions and release dates are available, without treating them as already released episodes.
 - Show the confirmed release date in the top-right of each episode row using DD/MM/YY.

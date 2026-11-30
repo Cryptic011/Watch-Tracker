@@ -93,6 +93,27 @@ test("Current ordering is chronological and keeps TBA below genuinely current ti
   assert.deepEqual(timeline.map(item => item.title), ["Today", "Yesterday", "Upcoming", "Older", "Renewed"]);
 });
 
+test("Search enters through the shared page animation and honors reduced motion", () => {
+  const c=vm.createContext({console});
+  vm.runInContext(`
+    let primaryPageAnimation=null,savedShows=false,libraryView={},settingsView={},mediaList={};
+    const animations=[],searchPage={animate:(frames,options)=>{animations.push({frames,options});return{cancel(){}};}};
+    const $=()=>searchPage,document={visibilityState:"visible",querySelector:()=>null},window={matchMedia:()=>({matches:false})};
+    ${extractFunction(html,"animatePrimaryPage")}
+    this.animations=animations;this.motion=window;this.animate=animatePrimaryPage;
+  `,c);
+  c.animate("library::false","search");
+  assert.equal(c.animations.length,1);
+  assert.equal(c.animations[0].frames[0].transform,"translateY(8px)");
+  assert.equal(c.animations[0].frames[1].transform,"translateY(0)");
+  assert.equal(c.animations[0].frames[0].opacity,.88);
+  assert.equal(c.animations[0].options.duration,180);
+  c.motion.matchMedia=()=>({matches:true});
+  c.animate("library::false","search");
+  assert.equal(c.animations.length,1);
+  assert.match(extractFunction(html,"switchTab"),/const pageKey=search\?"search"[\s\S]*?animatePrimaryPage\(previousPage,pageKey\);lastAnimatedPage=pageKey;\s*if\(search\)\{activateTitleSearch\(\);/);
+});
+
 test("Current airing shows use next release, independent of status and watched date", () => {
   const api=loadFunctions(["isEpisodeTrackable","currentSortInfo","compareCurrentOrder"], "const titleCollator=new Intl.Collator('en-GB');");
   const now=new Date("2026-09-05T17:22:00+01:00").getTime();
