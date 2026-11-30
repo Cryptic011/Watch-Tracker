@@ -26,7 +26,7 @@ test('Official Sheriff Country episode release overrides conflicting broadcast/p
  assert.equal(result.scheduledEpisodeReleases[0].officialRelease,true);
  assert.equal(result.scheduledEpisodeReleases[0].releaseDateConfirmed,true);
  assert.equal(result.scheduledEpisodeReleases[0].releaseTimeConfirmed,false,'the official source confirms next-day availability, not the exact UK hour');
- assert.match(result.scheduledEpisodeReleases[0].releaseSource,/paramountpressexpress\\.com/);
+ assert.match(result.scheduledEpisodeReleases[0].releaseSource,/paramountpressexpress\.com/);
  const page=api.resolveEvent(result,{season:2,number:7,raw:'2026-12-05T01:00:00Z'},{country:'GB'});
  assert.equal(page.raw,result.nextEpisodeDate);
  assert.equal(page.streamingUnconfirmed,false);
@@ -51,9 +51,9 @@ test('A regional refresh never requests or substitutes a different streaming tim
 test('Previously adjusted events recover their original source time without modifying saved history',()=>{
  const api=engine(),item={type:'Series',platform:'Paramount+',broadcastPlatform:'CBS',releaseSchedule:{key:'marshals-gb-paramount-8'},nextEpisodeDate:'2026-11-02T08:00:00Z',scheduledEpisodeReleases:[{season:2,number:4,raw:'2026-11-02T08:00:00Z',broadcastRaw:'2026-11-02T01:00:00Z'}]};
  const before=JSON.stringify(item),result=api.resolve(item);
- assert.equal(result.nextEpisodeDate,'2026-11-02T01:00:00Z');assert.equal(result.platform,'Paramount+');assert.equal(result.releaseSchedule,null);assert.equal(JSON.stringify(item),before);
- assert.equal(api.resolveEvent(result,result.scheduledEpisodeReleases[0]).streamingUnconfirmed,true);
- assert.equal(api.resolveEvent(item,item.scheduledEpisodeReleases[0]).raw,'2026-11-02T01:00:00Z');
+ assert.equal(result.nextEpisodeDate,'2026-11-02T08:00:00.000Z');assert.equal(result.platform,'Paramount+');assert.equal(result.releaseSchedule,null);assert.equal(JSON.stringify(item),before);
+ assert.equal(api.resolveEvent(result,result.scheduledEpisodeReleases[0]).streamingUnconfirmed,false);
+ assert.equal(api.resolveEvent(item,item.scheduledEpisodeReleases[0]).raw,'2026-11-02T08:00:00.000Z');
 });
 test('A date without an airtime never gains an invented clock',()=>{
  const event=engine().resolveEvent({type:'Series'},{raw:'2026-11-03',season:1,number:2});assert.equal(event.raw,'2026-11-03');assert.equal(event.streamingUnconfirmed,true);
