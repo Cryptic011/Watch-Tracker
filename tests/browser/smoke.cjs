@@ -753,7 +753,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-episode="1:2"] .gallery-episode-title').textContent(),'Crossing Lines','episode titles load even when absent from the saved item');
   assert.equal(await page.locator('[data-gallery-episode="1:2"] .gallery-episode-title').isVisible(),true);
   const episodeDate=page.locator('[data-gallery-episode="1:2"] .gallery-episode-date');
-  assert.equal(await episodeDate.textContent(),' · 01/01','episode dates use the UTC date even when the source offset crosses midnight');
+  assert.equal(await episodeDate.textContent(),' · 01/01/20','episode dates use the UTC date even when the source offset crosses midnight');
   assert.equal(await episodeDate.isVisible(),true);
   assert.equal(await episodeDate.evaluate(node=>node.previousElementSibling.classList.contains('gallery-episode-title')),true,'the date sits directly beside its episode name');
   assert.doesNotMatch(await page.locator('.gallery-season-episodes').allTextContents().then(rows=>rows.join(' ')),/\d+\. Episode \d+/);
