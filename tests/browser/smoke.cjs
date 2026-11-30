@@ -116,7 +116,7 @@ const server=http.createServer((req,res)=>{
   phase='Home, dedicated Shows and Films, and Calendar';
   const category=type=>page.locator('[data-gallery-category="'+type+'"]');
   const openCategory=async type=>{await page.locator('[data-tab="collection"]').click();await category(type).click();};
-  const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();};
+  const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
   const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();await page.locator('[data-schedule-open="recurring"]').click();};
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
