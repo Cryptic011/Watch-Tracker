@@ -331,7 +331,7 @@
     if(index<0||(!forceMotion&&dock.dataset.selection===String(index)))return;
     const from=getComputedStyle(indicator).transform,prior=dock.dataset.selection;
     libraryTypeAnimation?.cancel();indicator.style.transform=`translateX(${index*100}%)`;dock.dataset.selection=String(index);
-    if((prior!==undefined||forceMotion)&&!navigationMotionPreference.matches&&typeof indicator.animate==='function')libraryTypeAnimation=indicator.animate([{transform:from==='none'?'translateX(0)':from},{transform:`translateX(${index*100}%)`}],{duration:650,easing:'cubic-bezier(.32,0,.18,1)'});
+    if((prior!==undefined||forceMotion)&&!navigationMotionPreference.matches&&typeof indicator.animate==='function')libraryTypeAnimation=indicator.animate([{transform:from==='none'?'translateX(0)':from},{transform:`translateX(${index*100}%)`}],{duration:220,easing:'cubic-bezier(.22,1,.36,1)'});
   }
   const libraryTypeDock=$('library-entry'),libraryTypeIndicator=libraryTypeDock.querySelector('.library-type-indicator');
   const libraryTypeButtons=[...libraryTypeDock.querySelectorAll('[data-gallery-category]')];
@@ -396,7 +396,7 @@
         tabSlideAnimation=tabIndicator.animate([
           {transform:from==="none"?"translateX(0)":from},
           {transform:destination}
-        ],{duration:navigationMotionPreference.matches?160:650,easing:navigationMotionPreference.matches?"ease-out":"cubic-bezier(.32,0,.18,1)"});
+        ],{duration:navigationMotionPreference.matches?160:220,easing:navigationMotionPreference.matches?"ease-out":"cubic-bezier(.22,1,.36,1)"});
       }
 
     }
@@ -459,15 +459,15 @@
     primaryPageAnimation?.cancel();primaryPageAnimation=null;
     if(from===to||document.visibilityState==="hidden"||document.querySelector("dialog[open]"))return;
     const destination=to.split(":")[0];
-    if(!["library","collection","calendar","settings"].includes(destination))return;
+    if(!["library","collection","calendar","settings","search"].includes(destination))return;
     if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
     const typeChange=String(from||'').startsWith('collection:')&&to.startsWith('collection:');
-    const page=typeChange?(window.WatchLogGallery?.getCategory?.()==='Series'&&!savedShows?$('library-shows'):mediaList):destination==="settings"?settingsView:libraryView;
+    const page=destination==="search"?document.querySelector(".search-sheet"):typeChange?(window.WatchLogGallery?.getCategory?.()==='Series'&&!savedShows?$('library-shows'):mediaList):destination==="settings"?settingsView:libraryView;
     if(typeof page.animate!=="function")return;
     primaryPageAnimation=page.animate([
-      {opacity:.65,transform:`translateX(${typeChange?(window.WatchLogGallery?.getCategory?.()==='Film'?18:-18):destination==="settings"?14:-14}px)`},
-      {opacity:1,transform:"translateX(0)"}
-    ],{duration:260,easing:"cubic-bezier(.22,1,.36,1)"});
+      {opacity:.88,transform:destination==="search"?"translateY(0)":`translateX(${typeChange?(window.WatchLogGallery?.getCategory?.()==='Film'?8:-8):destination==="settings"?8:-8}px)`},
+      {opacity:1,transform:destination==="search"?"translateY(0)":"translateX(0)"}
+    ],{duration:180,easing:"cubic-bezier(.22,1,.36,1)"});
   }
   function switchTab(tab){
     if(!ALLOWED_BOTTOM_TABS.has(tab))tab="library";
@@ -496,12 +496,12 @@
       document.querySelector(".stats-row").classList.add("hidden");
     }
     updateFloatingAddVisibility();
-    const pageKey=primaryTab+":"+(calendarOnlyPage?selectedScheduleView:window.WatchLogGallery?.getCategory?.()||"")+":"+savedShows;
+    const pageKey=search?"search":primaryTab+":"+(calendarOnlyPage?selectedScheduleView:window.WatchLogGallery?.getCategory?.()||"")+":"+savedShows;
+    animatePrimaryPage(previousPage,pageKey);lastAnimatedPage=pageKey;
     if(search){activateTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();return;}
     pauseTitleSearch();
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
     if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";render();}
-    animatePrimaryPage(previousPage,pageKey);lastAnimatedPage=pageKey;
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
   enforceBottomNavigation();

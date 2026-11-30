@@ -253,7 +253,7 @@ html.search-keyboard-open .bottom-tabs{visibility:hidden;pointer-events:none}
 /* Filters lead directly into the saved titles on each Library page. */
 .library-only-page .list-toolbar{border-bottom:0;margin-bottom:0;padding-bottom:8px}
 /* Tinted, draggable selected-page pill. Position stays shared with Search. */
-    .tab-indicator{position:absolute;left:6px;top:6px;bottom:6px;width:calc((100% - 12px) / 4);border-radius:999px;pointer-events:none;transform:translateX(0);transition:transform .65s cubic-bezier(.32,0,.18,1);will-change:transform;z-index:0}
+    .tab-indicator{position:absolute;left:6px;top:6px;bottom:6px;width:calc((100% - 12px) / 4);border-radius:999px;pointer-events:none;transform:translateX(0);transition:transform .22s cubic-bezier(.22,1,.36,1);will-change:transform;z-index:0}
     .bottom-tabs.native-tab-motion .tab-indicator{transition:none}
     .tab-glass{position:absolute;inset:0;border:1px solid rgba(255,255,255,.08);border-radius:inherit;background:#07090d;box-shadow:0 2px 5px rgba(0,0,0,.2)}
     .bottom-tabs.is-dragging .tab-indicator{transition:none}.bottom-tabs.is-dragging .tab-btn{cursor:grabbing}
