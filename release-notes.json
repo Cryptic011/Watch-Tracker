@@ -1,4 +1,11 @@
 {
+  "9d8c64f1b5eb48d4a83680feb4cbdba780553474": {
+    "title": "Reduce bottom-menu page-change delay",
+    "changes": [
+      "Show the selected page before running its heavier content refresh, so bottom-menu navigation responds immediately.",
+      "Skip rebuilding hidden dashboards in Library-only pages and discard stale renders when users tap through pages quickly."
+    ]
+  },
   "8c17e2247a947d16a4d03185eb9c936d6b535f45": {
     "title": "Improve poster and episode detail accuracy",
     "changes": [
