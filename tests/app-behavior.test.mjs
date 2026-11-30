@@ -105,7 +105,7 @@ test("Search enters through the shared page animation and honors reduced motion"
   c.animate("library::false","search");
   assert.equal(c.animations.length,1);
   assert.equal(c.selectedPages.at(-1),".search-sheet");
-  assert.equal(c.animations[0].frames[0].transform,"translateY(8px)");
+  assert.equal(c.animations[0].frames[0].transform,"translateY(0)");
   assert.equal(c.animations[0].frames[1].transform,"translateY(0)");
   assert.equal(c.animations[0].frames[0].opacity,.88);
   assert.equal(c.animations[0].options.duration,180);
