@@ -1,4 +1,12 @@
 {
+  "8c17e2247a947d16a4d03185eb9c936d6b535f45": {
+    "title": "Improve poster and episode detail accuracy",
+    "changes": [
+      "Add TMDb poster backups for films and series when available, matched by media type, exact title, release year and IMDb identity where known.",
+      "Reject ambiguous same-name poster matches instead of selecting whichever provider ranks first, and retain existing artwork when providers are unavailable.",
+      "Fill missing episode descriptions and stills from TMDb only after matching the IMDb-linked series, season, episode number and title; keep verified publisher posters and existing TVMaze details preferred."
+    ]
+  },
   "b40598003b016f499f21873b1e516185c77f6cb4": {
     "title": "Speed up page navigation",
     "changes": [

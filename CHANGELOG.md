@@ -1,3 +1,8 @@
+## 2026-11-30 — Improve poster and episode detail accuracy
+- Add TMDb poster backups for films and series when available, matched by media type, exact title, release year and IMDb identity where known.
+- Reject ambiguous same-name poster matches instead of selecting whichever provider ranks first, and retain existing artwork when providers are unavailable.
+- Fill missing episode descriptions and stills from TMDb only after matching the IMDb-linked series, season, episode number and title; keep verified publisher posters and existing TVMaze details preferred.
+
 ## 2026-11-30 — Speed up page navigation
 - Make page changes feel quicker and less choppy with a shorter, subtler transition that starts before page rendering.
 - Shorten the navigation indicators and include Search in the shared transition, while respecting reduced-motion preferences.

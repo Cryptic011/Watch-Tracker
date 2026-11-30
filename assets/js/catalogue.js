@@ -158,9 +158,13 @@
 
   const trackerArtworkCache=new Map();
   function fetchOfficialTrackerArtwork(item,onPartial){
-    const policy="posters-with-verified-episode-stills-v3",publisherPolicy="publisher-labelled-posters-v2",storageKey="watchlog_tracker_artwork_v3";
+    const policy="posters-with-verified-episode-stills-v4",publisherPolicy="publisher-labelled-posters-v2",metadataPolicy="tvmaze-tmdb-episode-metadata-v1",storageKey="watchlog_tracker_artwork_v4";
     const publisherPoster=url=>typeof url==="string"&&/^https:\/\/(?:static\.nbc\.com|www\.nbc\.com|wwwimage-us\.pplusstatic\.com|wwwimage-intl\.pplusstatic\.com|ichef\.bbci\.co\.uk|[^./:@]+\.mzstatic\.com)\//.test(url);
-    const episodeStill=url=>typeof url==="string"&&/^https:\/\/static\.tvmaze\.com\//.test(url);
+    const episodeStill=url=>typeof url==="string"&&(/^https:\/\/static\.tvmaze\.com\//.test(url)||/^https:\/\/image\.tmdb\.org\/t\/p\/w500\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(url));
+    const completeEpisodeDescription=value=>{
+      const description=String(value||"").replace(/<[^>]*>/g," ").replace(/&hellip;|&#8230;|&#x2026;/gi,"…").replace(/\s+/g," ").trim();
+      return description.length>=20&&!/(?:\.{3}|…)\s*$/.test(description);
+    };
     const key=JSON.stringify([item.tvmazeShowId||"",item.imdbId||"",item.title,item.releaseYear||""]);
     const cleanArtwork=value=>{
       const images={},fallbacks={};
@@ -177,6 +181,7 @@
       try{const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(saved))savedTrackerArtwork=saved;}catch(_){}
       // Old caches predate the identity-checked poster/frame fallback policy.
       try{localStorage.removeItem?.("watchlog_tracker_details_v1");}catch(_){}
+      try{localStorage.removeItem?.("watchlog_tracker_artwork_v3");}catch(_){}
       const offlineArtwork=savedTrackerArtwork.find(row=>row?.key===key);
       if(typeof navigator!=="undefined"&&navigator.onLine===false)return cleanArtwork(offlineArtwork?.artwork);
       const showId=String(item.tvmazeShowId||"").trim(),imdbId=String(item.imdbId||"").trim();
@@ -194,7 +199,7 @@
         String(show?.premiered||"").slice(0,4)===String(item.releaseYear)&&
         normalizeTitle(show?.name)===normalizeTitle(item.title));
       if(!show?.id||(showId&&String(show.id)!==showId)||(imdbId&&show.externals?.imdb!==imdbId&&!anchored)){trackerArtworkCache.delete(key);return {};}
-      const publisherTask=typeof pinApi==="function"?pinApi("episode_artwork",{tvmazeShowId:String(show.id),imdbId:show.externals?.imdb||"",title:show.name},undefined,"",AbortSignal.timeout(5500)).catch(()=>null):null;
+      const publisherTask=typeof pinApi==="function"?pinApi("episode_artwork",{tvmazeShowId:String(show.id),imdbId:show.externals?.imdb||"",title:show.name,year:item.releaseYear||""},undefined,"",AbortSignal.timeout(10000)).catch(()=>null):null;
       const results=await Promise.allSettled([
         fetchJSONWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(show.id)}/episodes`,{credentials:"omit"}),
         fetchJSONWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(show.id)}/seasons`,{credentials:"omit"})
@@ -214,7 +219,7 @@
             if(name)(artwork.episodeTitles[season]||(artwork.episodeTitles[season]={}))[number]=name;
             const release=episode.airstamp||episode.airdate;
             if(release)(artwork.episodeReleaseDates[season]||(artwork.episodeReleaseDates[season]={}))[number]=String(release);
-            if(episode.summary)(artwork.episodeDescriptions[season]||(artwork.episodeDescriptions[season]={}))[number]=String(episode.summary);
+            if(completeEpisodeDescription(episode.summary))(artwork.episodeDescriptions[season]||(artwork.episodeDescriptions[season]={}))[number]=String(episode.summary);
           }
         }
       }
@@ -229,6 +234,19 @@
       // Keep the frame separately so a broken poster can fall back immediately.
       const publisherImages=publisher?.state==="ready"&&publisher.artworkPolicy===publisherPolicy?publisher.episodeImages:
         cleanArtwork(offlineArtwork?.artwork).episodeImages;
+      if(publisher?.episodeMetadataPolicy===metadataPolicy){
+        for(const [season,episodes] of Object.entries(publisher.episodeDescriptions||{}))for(const [episode,description] of Object.entries(episodes||{})){
+          if(!artwork.episodeDescriptions?.[season]?.[episode]&&completeEpisodeDescription(description))
+            (artwork.episodeDescriptions[season]||(artwork.episodeDescriptions[season]={}))[episode]=String(description);
+        }
+        for(const [season,episodes] of Object.entries(publisher.episodeStills||{}))for(const [episode,url] of Object.entries(episodes||{})){
+          if(!artwork.episodeTitles?.[season]?.[episode]||!episodeStill(url))continue;
+          if(!artwork.episodeImageFallbacks?.[season]?.[episode])
+            (artwork.episodeImageFallbacks[season]||(artwork.episodeImageFallbacks[season]={}))[episode]=url;
+          if(!artwork.episodeImages[season]?.[episode])
+            (artwork.episodeImages[season]||(artwork.episodeImages[season]={}))[episode]=url;
+        }
+      }
       for(const [season,images] of Object.entries(publisherImages||{}))for(const [episode,url] of Object.entries(images||{})){
         if(!artwork.episodeTitles?.[season]?.[episode]||!publisherPoster(url))continue;
         (artwork.episodeImages[season]||(artwork.episodeImages[season]={}))[episode]=url;
