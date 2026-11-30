@@ -295,6 +295,7 @@
   function savedTitleControlsVisible(){return categoryControlsVisible()&&(savedShows||window.WatchLogGallery.getCategory()!=="Series");}
   function updateLibraryPageShell(){
     const category=window.WatchLogGallery?.getCategory?.()||"",controls=categoryControlsVisible();
+    if(calendarOnlyPage&&typeof renderScheduleNavigation==="function")renderScheduleNavigation(false);
     $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
     const dashboard=$("library-dashboard"),showDashboard=Boolean(currentUser&&currentTab==="library"&&calendarOnlyPage&&selectedScheduleView!=="recurring");
     dashboard.classList.toggle("hidden",!showDashboard);

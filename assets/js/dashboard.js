@@ -84,7 +84,7 @@ function openScheduleView(view){
   goToTabHome(view==='calendar'?'calendar':'recurring');
 }
 function closeScheduleView(){goToTabHome('calendar');}
-function renderScheduleNavigation(){
+function renderScheduleNavigation(refreshSources=true){
   let root=document.getElementById('library-schedule-navigation');
   if(!root){
     root=document.createElement('div');root.id='library-schedule-navigation';
@@ -106,7 +106,7 @@ function renderScheduleNavigation(){
   const calendar=document.getElementById('library-dashboard');
   const calendarPanel=root.querySelector('[data-home-section="calendar"]');
   if(calendar&&calendar.parentElement!==calendarPanel)calendarPanel.append(calendar);
-  if(typeof refreshRegionalReleaseSources==='function')refreshRegionalReleaseSources();
+  if(refreshSources&&typeof refreshRegionalReleaseSources==='function')refreshRegionalReleaseSources();
 }
 function calendarRange(_range,now=new Date()){
   const today=new Date(now);today.setUTCHours(0,0,0,0);
