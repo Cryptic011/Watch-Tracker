@@ -181,7 +181,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await category('Film').evaluate(node=>document.activeElement===node),true);
   await page.locator('[data-tab="library"]').click();
   await page.locator('[data-tab="calendar"]').click();
-  assert.equal(await page.locator('#library-dashboard').isVisible(),true);
+  const dashboard=page.locator('#library-dashboard');
+  const dashboardState=await dashboard.evaluate(node=>({className:node.className,bodyClass:document.body.className,currentTab,calendarOnlyPage,libraryOnlyPage,selectedScheduleView,text:node.textContent,display:getComputedStyle(node).display,rect:{width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height}}));
+  assert.equal(await dashboard.isVisible(),true,JSON.stringify(dashboardState));
   assert.equal(await page.locator('[data-home-section="recurring"]').isVisible(),false);
   for(const selector of ['#add-btn','.top-nav .search-box'])assert.equal(await page.locator(selector).isVisible(),false,'Calendar has no Search controls');
   await openCategory('Series');
