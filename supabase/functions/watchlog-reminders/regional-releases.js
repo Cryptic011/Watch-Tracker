@@ -70,7 +70,12 @@
     // CBS publishes the US linear airtime. Paramount+ UK is next-day, at 08:00,
     // so derive the platform calendar date from the US Eastern broadcast date,
     // never from the CBS clock or the UTC date rollover.
-    const platformDate=sourcePlatform==='cbs'
+    const londonParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(raw));
+    const londonClock={};for(const part of londonParts)if(part.type!=='literal')londonClock[part.type]=Number(part.value);
+    // A timestamp already at the platform's 08:00 UK slot is a confirmed
+    // streaming date, not a CBS airtime; do not apply the next-day offset twice.
+    const alreadyPlatformDated=londonClock.hour===8&&londonClock.minute===0;
+    const platformDate=sourcePlatform==='cbs'&&!alreadyPlatformDated
       ?addCalendarDays(dateInZone(raw,'America/New_York'),1)
       :dateInZone(raw,'Europe/London');
     return localTimeInZone(platformDate,8,'Europe/London');
