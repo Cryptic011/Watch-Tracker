@@ -293,8 +293,27 @@
   }
   function categoryControlsVisible(){return currentTab==="library"&&libraryOnlyPage&&Boolean(window.WatchLogGallery?.hasCategory?.());}
   function savedTitleControlsVisible(){return categoryControlsVisible()&&(savedShows||window.WatchLogGallery.getCategory()!=="Series");}
+  function updateLibraryPageShell(){
+    const category=window.WatchLogGallery?.getCategory?.()||"",controls=categoryControlsVisible();
+    const featuresVisible=Boolean(currentUser&&savedTitleControlsVisible());
+    $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
+    const dashboard=$("library-dashboard"),showDashboard=Boolean(currentUser&&currentTab==="library"&&calendarOnlyPage&&selectedScheduleView!=="recurring");
+    dashboard.classList.toggle("hidden",!showDashboard);
+    if(showDashboard&&!dashboard.childElementCount){dashboard.innerHTML='<p class="dashboard-note" role="status">Loading calendar…</p>';dashboard._dashboardMarkup=null;}
+    $("library-category-header").classList.toggle("hidden",!controls);
+    const overview=controls&&category==="Series"&&!savedShows;
+    document.querySelector('[data-saved-shows]').classList.toggle("hidden",!overview);
+    document.querySelector('[data-library-back]').setAttribute("aria-label",savedShows?"Back to Shows":"Back to Library");
+    $("library-entry").classList.toggle("hidden",!libraryOnlyPage);
+    $("library-collections").classList.toggle("hidden",!featuresVisible);
+    $("library-features").classList.toggle("hidden",!featuresVisible);
+    $("continue-watching").classList.add("hidden");
+    updateLibraryTypeSelection(category);
+    $("library-category-title").textContent=category==="All"?"All titles":category==="Film"?"Films":savedShows?"Saved shows":"Shows";
+  }
   function updateFloatingAddVisibility(){
     renderLibraryMaintenance();
+    updateLibraryPageShell();
     if(currentTab!=="search"){
       if(currentTab==="library")document.querySelector(".top-nav h1").textContent=calendarOnlyPage?(selectedScheduleView==='recurring'?'Recurring shows':'Calendar'):libraryOnlyPage?"Library":"Home";
       document.querySelector(".top-nav h1").classList.toggle("hidden",currentTab!=="library"||categoryControlsVisible());
@@ -471,6 +490,7 @@
   }
   function switchTab(tab){
     if(!ALLOWED_BOTTOM_TABS.has(tab))tab="library";
+    navigationRenderRevision++;
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
     if(tab!=="search"){
       selectedScheduleView=tab==='recurring'?'recurring':'';
@@ -496,12 +516,13 @@
       document.querySelector(".stats-row").classList.add("hidden");
     }
     updateFloatingAddVisibility();
+    if(typeof renderScheduleNavigation==="function")renderScheduleNavigation(false,calendarOnlyPage);
     const pageKey=search?"search":primaryTab+":"+(calendarOnlyPage?selectedScheduleView:window.WatchLogGallery?.getCategory?.()||"")+":"+savedShows;
     animatePrimaryPage(previousPage,pageKey);lastAnimatedPage=pageKey;
     if(search){activateTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();return;}
     pauseTitleSearch();
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
-    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";render();}
+    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";scheduleNavigationRender();}
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
   enforceBottomNavigation();
@@ -540,6 +561,7 @@
 
   const mediaSearchTextCache=new WeakMap();
   let renderFrame=0;
+  let navigationRenderRevision=0;
   function mediaSearchInfo(item){
     let value=mediaSearchTextCache.get(item);
     if(value===undefined){const title=normalizeTitle(item?.title),platform=normalizeTitle(item?.platform),aliases=[item?.alternateTitles,item?.alternate_titles,item?.titleAliases,item?.otherTitles,item?.metadata?.alternateTitles,item?.aliases,item?.originalTitle,item?.original_title,item?.aka].flatMap(value=>Array.isArray(value)?value:[value]).filter(value=>typeof value==="string").map(normalizeTitle);value={title,platform,aliases,text:[title,platform,...aliases].join(" ").trim()};mediaSearchTextCache.set(item,value);}
@@ -610,23 +632,21 @@
     return`<div class="title-item" data-item-id="${id}" role="button" tabindex="0" aria-label="${trackable?`Track episodes for ${title}`:`Edit ${title}`}"><div class="item-row"><div class="item-icon">${icon}</div><div class="item-main"><span class="item-name">${title}</span><div class="item-sub"><span class="item-kind">${esc(item.type||"Series")}</span>${season?`<span class="item-progress-copy">${esc(season)}</span>`:""}</div><div class="platform"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>${esc(item.platform||item.type||"")}</span></div>${!isFilm?`<div class="progress"><div style="width:${pct}%"></div></div>`:""}${tracking}</div><div class="item-right"><div class="badge ${esc(status.toLowerCase())}">${esc(status)}</div><span class="item-date">${esc(formatLocalDate(item.date))}</span>${edit}</div><span class="chevron">›</span></div>${reminderMarkup(item,isFilm)}</div>`;
   }
   function render(){
+    navigationRenderRevision++;
     if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
     if(typeof refreshTitleSearchBadges==="function")refreshTitleSearchBadges();
     const savedTitlesVisible=Boolean(currentUser&&savedTitleControlsVisible());
     $("list-toolbar").classList.toggle("hidden",!savedTitlesVisible);
     if(typeof sortMode!=="undefined")sortMode.disabled=typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&activeFilter==="Recent";
-    updateCounts();updateFloatingAddVisibility();renderDashboard();
+    updateCounts();updateFloatingAddVisibility();
+    if(currentTab==="library"){
+      if(libraryOnlyPage&&typeof renderLibraryFeatures==="function")renderLibraryFeatures();
+      else renderDashboard();
+    }
     if(!currentUser){$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();const features=$("library-features"),progress=$("continue-watching");if(features&&progress&&mediaList.contains(progress))features.append(progress);if(mediaList.contains(features))mediaList.before(features);mediaList.replaceChildren();mediaList._galleryMarkup=null;emptyState.classList.add("hidden");return;}
     if(currentTab!=="library"){updateEpisodeTracker();return;}
     const category=window.WatchLogGallery?.getCategory?.()||'';
-    $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
     const overview=categoryControlsVisible()&&category==='Series'&&!savedShows;
-    $("library-category-header").classList.toggle("hidden",!categoryControlsVisible());
-    document.querySelector('[data-saved-shows]').classList.toggle('hidden',!overview);
-    document.querySelector('[data-library-back]').setAttribute('aria-label',savedShows?'Back to Shows':'Back to Library');
-    $("library-entry").classList.toggle("hidden",!libraryOnlyPage);
-    updateLibraryTypeSelection(category);
-    $("library-category-title").textContent=category==='All'?'All titles':category==='Film'?'Films':savedShows?'Saved shows':'Shows';
     if(typeof renderHomeDashboard==='function')renderHomeDashboard();
     const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
     mediaList.classList.toggle("hidden",!savedTitlesVisible);
@@ -700,6 +720,10 @@
     catch(error){bulkStatus.textContent='Saving needs attention. Your changes remain open and will retry automatically.';}
     finally{buttons.forEach(button=>button.disabled=false);}
   });
+  function scheduleNavigationRender(){
+    const revision=++navigationRenderRevision;
+    requestAnimationFrame(()=>setTimeout(()=>{if(revision===navigationRenderRevision)render();},0));
+  }
   function scheduleRender(){if(renderFrame)return;renderFrame=requestAnimationFrame(()=>{renderFrame=0;render();});}
   searchInput.addEventListener('focus',()=>openTitleSearch(searchInput.value.trim()));
   searchInput.oninput=e=>openTitleSearch(e.target.value.trim());

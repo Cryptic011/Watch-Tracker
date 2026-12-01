@@ -115,6 +115,41 @@ test("Search enters through the shared page animation and honors reduced motion"
   assert.match(extractFunction(html,"switchTab"),/const pageKey=search\?"search"[\s\S]*?animatePrimaryPage\(previousPage,pageKey\);lastAnimatedPage=pageKey;\s*if\(search\)\{activateTitleSearch\(\);/);
 });
 
+test("Bottom-tab navigation paints the destination before rendering its content", () => {
+  const frames=[],tasks=[];
+  const c=vm.createContext({
+    frames,tasks,
+    requestAnimationFrame:callback=>frames.push(callback),
+    setTimeout:callback=>tasks.push(callback)
+  });
+  vm.runInContext(`
+    let navigationRenderRevision=0,renderCount=0;
+    function render(){navigationRenderRevision++;renderCount++;}
+    ${extractFunction(html,"scheduleNavigationRender")}
+  `,c);
+  c.scheduleNavigationRender();
+  assert.equal(vm.runInContext("renderCount",c),0);
+  frames.shift()();
+  assert.equal(vm.runInContext("renderCount",c),0);
+  tasks.shift()();
+  assert.equal(vm.runInContext("renderCount",c),1);
+
+  c.scheduleNavigationRender();c.scheduleNavigationRender();
+  frames.splice(0).forEach(callback=>callback());
+  tasks.splice(0).forEach(callback=>callback());
+  assert.equal(vm.runInContext("renderCount",c),2);
+  const switchTab=extractFunction(html,"switchTab");
+  assert.match(switchTab,/navigationRenderRevision\+\+;/);
+  assert.match(switchTab,/if\(!settings\)\{[^}]*scheduleNavigationRender\(\);/);
+  assert.doesNotMatch(switchTab,/render\(\);/);
+
+  c.scheduleNavigationRender();
+  frames.shift()();
+  vm.runInContext("render()",c);
+  tasks.shift()();
+  assert.equal(vm.runInContext("renderCount",c),3);
+});
+
 test("Current airing shows use next release, independent of status and watched date", () => {
   const api=loadFunctions(["isEpisodeTrackable","currentSortInfo","compareCurrentOrder"], "const titleCollator=new Intl.Collator('en-GB');");
   const now=new Date("2026-09-05T17:22:00+01:00").getTime();

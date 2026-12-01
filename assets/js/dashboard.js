@@ -84,7 +84,7 @@ function openScheduleView(view){
   goToTabHome(view==='calendar'?'calendar':'recurring');
 }
 function closeScheduleView(){goToTabHome('calendar');}
-function renderScheduleNavigation(){
+function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   let root=document.getElementById('library-schedule-navigation');
   if(!root){
     root=document.createElement('div');root.id='library-schedule-navigation';
@@ -95,18 +95,24 @@ function renderScheduleNavigation(){
       const panel=document.createElement('details');panel.className='home-schedule-panel';panel.dataset.homeSection=key;panel.open=key==='calendar';
       const summary=document.createElement('summary');summary.innerHTML='<h2>'+label+'</h2><span class="home-section-chevron" aria-hidden="true">⌄</span>';
       panel.append(summary);root.append(panel);
-      panel.addEventListener('toggle',()=>{if(homeSchedulesVisible())renderDashboard();});
+      panel.addEventListener('toggle',()=>{if(panel._skipNextToggle){panel._skipNextToggle=false;return;}if(homeSchedulesVisible())renderDashboard();});
     }
   }
   const account=String(currentUser?.id||'');
   if(root._account!==account){root._account=account;for(const panel of root.querySelectorAll('[data-home-section]'))panel.open=true;}
   const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);
   const recurring=selectedScheduleView==='recurring';
+  const recurringDashboard=document.getElementById('recurring-weekly-dashboard');
+  if(recurringDashboard)recurringDashboard.classList.toggle('hidden',!visible||!recurring);
+  if(ensureActiveOpen){
+    const activePanel=root.querySelector(`[data-home-section="${recurring?'recurring':'calendar'}"]`);
+    if(activePanel&&!activePanel.open){activePanel._skipNextToggle=true;activePanel.open=true;}
+  }
   for(const panel of root.querySelectorAll('[data-home-section]'))panel.classList.toggle('hidden',!visible||(panel.dataset.homeSection==='recurring')!==recurring);
   const calendar=document.getElementById('library-dashboard');
   const calendarPanel=root.querySelector('[data-home-section="calendar"]');
   if(calendar&&calendar.parentElement!==calendarPanel)calendarPanel.append(calendar);
-  if(typeof refreshRegionalReleaseSources==='function')refreshRegionalReleaseSources();
+  if(refreshSources&&typeof refreshRegionalReleaseSources==='function')refreshRegionalReleaseSources();
 }
 function calendarRange(_range,now=new Date()){
   const today=new Date(now);today.setUTCHours(0,0,0,0);

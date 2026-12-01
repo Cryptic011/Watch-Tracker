@@ -1,3 +1,7 @@
+## 2026-11-30 — Reduce bottom-menu page-change delay
+- Show the selected page before running its heavier content refresh, so bottom-menu navigation responds immediately.
+- Skip rebuilding hidden dashboards in Library-only pages and discard stale renders when users tap through pages quickly.
+
 ## 2026-11-30 — Improve poster and episode detail accuracy
 - Add TMDb poster backups for films and series when available, matched by media type, exact title, release year and IMDb identity where known.
 - Reject ambiguous same-name poster matches instead of selecting whichever provider ranks first, and retain existing artwork when providers are unavailable.

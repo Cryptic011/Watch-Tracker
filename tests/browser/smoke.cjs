@@ -115,8 +115,14 @@ const server=http.createServer((req,res)=>{
 
   phase='Home, dedicated Shows and Films, and Calendar';
   const category=type=>page.locator('[data-gallery-category="'+type+'"]');
-  const openCategory=async type=>{await page.locator('[data-tab="collection"]').click();await category(type).click();};
-  const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();};
+  const openCategory=async type=>{
+   await page.locator('[data-tab="collection"]').click();await category(type).click();
+   await page.waitForFunction(type=>{
+    const node=type==='Series'?document.querySelector('[data-shows-section="Episode Queue"]'):document.querySelector('#media-list>.gallery-empty, #media-list>.gallery-grid:not(:empty)');
+    return currentTab==='library'&&libraryOnlyPage&&window.WatchLogGallery?.getCategory?.()===type&&Boolean(node?.getClientRects().length);
+   },type);
+  };
+  const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
   const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();await page.locator('[data-schedule-open="recurring"]').click();};
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
@@ -181,7 +187,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await category('Film').evaluate(node=>document.activeElement===node),true);
   await page.locator('[data-tab="library"]').click();
   await page.locator('[data-tab="calendar"]').click();
-  assert.equal(await page.locator('#library-dashboard').isVisible(),true);
+  const dashboard=page.locator('#library-dashboard');
+  assert.equal(await dashboard.isVisible(),true);
   assert.equal(await page.locator('[data-home-section="recurring"]').isVisible(),false);
   for(const selector of ['#add-btn','.top-nav .search-box'])assert.equal(await page.locator(selector).isVisible(),false,'Calendar has no Search controls');
   await openCategory('Series');
@@ -190,6 +197,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-grid').count(),0,'Shows overview has no second poster grid');
   await page.locator('[data-saved-shows]').click();
   assert.match(new URL(page.url()).hash,/series\/saved/);
+  await page.waitForFunction(()=>document.querySelectorAll('.gallery-grid').length===1);
   assert.equal(await page.locator('.gallery-grid').count(),1);
   assert.equal(await page.locator('.gallery-empty').isVisible(),true,'Saved shows displays its empty state');
   assert.equal(await page.locator('#library-shows').isVisible(),false);
@@ -546,6 +554,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-grid').count(),0);
   await page.evaluate(()=>{mediaItems[0].status='Watched';mediaItems[0].filmReleaseDate='2020-02-14';mediaItems[0].date='2026-09-21';render();});
   await openCategory('Film');await page.locator('[data-filter="Watched"]').click();
+  await page.locator('.library-filter-panel #library-collection-select').waitFor({state:'visible'});
   assert.equal(await page.locator('.library-filter-panel #library-collection-select').isVisible(),true,'status and collection controls share one filter panel');
   const beforeCollectionTest=await page.evaluate(()=>{const prior=structuredClone(mediaItems[0]);mediaItems[0]={...prior,favorite:true,lists:['Weekend & films']};render();return prior;});
   await page.locator('#library-collection-select').selectOption('favourites');
@@ -758,6 +767,10 @@ const server=http.createServer((req,res)=>{
   assert.equal(await episodeDate.evaluate(node=>node.previousElementSibling.classList.contains('gallery-episode-title')),true,'the date sits directly beside its episode name');
   assert.doesNotMatch(await page.locator('.gallery-season-episodes').allTextContents().then(rows=>rows.join(' ')),/\d+\. Episode \d+/);
   const firstSeason=page.locator('.gallery-season[data-season="1"]');
+  if(await firstSeason.getAttribute('open')===null){
+   await firstSeason.locator('summary').press('Enter');
+   await page.locator('[data-gallery-toggle-episode="1:1"]').waitFor({state:'visible'});
+  }
   await firstSeason.locator('summary').press('Enter');
   await page.locator('.gallery-season[data-season="1"]:not([open])').waitFor({state:'attached'});
   await firstSeason.locator('summary').press('Enter');
@@ -1160,6 +1173,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="collection"]').click();
   assert.equal(await recurring.isVisible(),false,'Recurring shows stay outside Library');
   await openRecurring();
+  await recurring.locator('.release-week-list [data-recurring-open="show"]').first().waitFor({state:'visible'});
   assert.equal(await recurring.locator('.release-week-list [data-recurring-open="show"]').first().isVisible(),true);
   await page.evaluate(()=>{const item=mediaItems.find(row=>row.id==='show');item.platform+=' test';render();item.platform=item.platform.slice(0,-5);render();});
   assert.equal(await recurring.locator('.release-week-list [data-recurring-open="show"]').first().isVisible(),true,'metadata updates retain the dedicated view');
@@ -1196,6 +1210,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-calendar-range]').count(),0,'closing details keeps the clean filter-free calendar');
   assert.equal(await page.locator('#library-dashboard [data-dashboard-open="show"] .release-progress-dot').first().getAttribute('data-behind-level'),'green','watching released episodes makes the release-calendar marker green');
   await openRecurring();
+  await recurring.locator('.release-week-list .release-progress-dot[data-behind-level="green"]').first().waitFor({state:'visible'});
   assert.equal(await recurringMarker().getAttribute('data-behind-level'),'green','opening the recurring page shows the saved progress immediately');
   await page.locator('[data-tab="collection"]').click();
   phase='duplicate prevention';
