@@ -84,7 +84,7 @@ function openScheduleView(view){
   goToTabHome(view==='calendar'?'calendar':'recurring');
 }
 function closeScheduleView(){goToTabHome('calendar');}
-function renderScheduleNavigation(refreshSources=true){
+function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   let root=document.getElementById('library-schedule-navigation');
   if(!root){
     root=document.createElement('div');root.id='library-schedule-navigation';
@@ -102,10 +102,10 @@ function renderScheduleNavigation(refreshSources=true){
   if(root._account!==account){root._account=account;for(const panel of root.querySelectorAll('[data-home-section]'))panel.open=true;}
   const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);
   const recurring=selectedScheduleView==='recurring';
-  const activeSection=recurring?'recurring':'calendar';
-  if(root._activeScheduleSection!==activeSection){
-    root._activeScheduleSection=activeSection;
-    const activePanel=root.querySelector(`[data-home-section="${activeSection}"]`);
+  const recurringDashboard=document.getElementById('recurring-weekly-dashboard');
+  if(recurringDashboard)recurringDashboard.classList.toggle('hidden',!visible||!recurring);
+  if(ensureActiveOpen){
+    const activePanel=root.querySelector(`[data-home-section="${recurring?'recurring':'calendar'}"]`);
     if(activePanel&&!activePanel.open){activePanel._skipNextToggle=true;activePanel.open=true;}
   }
   for(const panel of root.querySelectorAll('[data-home-section]'))panel.classList.toggle('hidden',!visible||(panel.dataset.homeSection==='recurring')!==recurring);

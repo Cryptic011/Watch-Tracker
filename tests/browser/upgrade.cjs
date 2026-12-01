@@ -85,6 +85,7 @@ function patch(items,changes){
    assert.equal(await page.locator('[data-gallery-category]').count(),2,'Library links to two dedicated pages');
    assert.equal(await page.locator('[data-gallery-item]').count(),0);
    await page.locator('[data-gallery-category="Film"]').click();
+   await page.locator('[data-gallery-item="film"]').waitFor({state:'visible'});
    assert.equal(await page.locator('[data-gallery-item="film"]').count(),1);
    assert.equal(await page.locator('[data-gallery-item="show"]').count(),0,'Films only shows films');
    assert.equal(await page.locator('#library-collections').isVisible(),true);
@@ -94,6 +95,7 @@ function patch(items,changes){
    await page.locator('[data-library-back]').click();
    await page.waitForFunction(()=>location.hash.split('?')[0]==='#/collection');
    await page.locator('[data-gallery-category="Series"]').click();await page.locator('[data-saved-shows]').click();
+   await page.locator('[data-gallery-item="show"]').waitFor({state:'visible'});
    assert.equal(await page.locator('[data-gallery-item="film"]').count(),0);
    assert.equal(await page.locator('[data-gallery-item="show"]').count(),1);
    assert.equal(await page.locator('#continue-watching').isVisible(),false,'Library is only title browsing');
@@ -123,6 +125,7 @@ function patch(items,changes){
    await page.locator('[data-gallery-close]').click();await page.waitForFunction(()=>!document.querySelector('.gallery-detail[open]'));
    await page.locator('[data-tab="collection"]').click();
    await page.locator('[data-gallery-category="Series"]').click();await page.locator('[data-saved-shows]').click();
+   await page.locator('[data-gallery-item="show"]').waitFor({state:'visible'});
    await page.locator('[data-filter="Watched"]').click();
    assert.equal(await page.locator('#continue-watching').isVisible(),false,'Continue Watching respects the status filter');
    await page.locator('[data-filter="All"]').click();
@@ -131,8 +134,10 @@ function patch(items,changes){
    await page.locator('[data-tab="collection"]').click();await page.waitForFunction(()=>location.hash.split('?')[0]==='#/collection');
    assert.equal(await page.locator('#library-collections').isVisible(),false);
    assert.equal(await page.locator('#continue-watching').isVisible(),false);
+   await page.waitForFunction(()=>document.querySelectorAll('[data-gallery-item]').length===0);
    assert.equal(await page.locator('[data-gallery-item]').count(),0,'saved posters appear only on the dedicated pages');
    await page.locator('[data-gallery-category="Series"]').click();await page.locator('[data-saved-shows]').click();
+   await page.locator('[data-gallery-item="show"]').waitFor({state:'visible'});
    assert.equal(await page.locator('#library-collection-select').inputValue(),'');
    await page.locator('#library-collection-select').selectOption('list:My picks');
    await page.locator('[data-gallery-item="show"]').click();
