@@ -1,4 +1,11 @@
 {
+  "a046dcab09ba833c5957586688830c9a45ff8ce2": {
+    "title": "Render navigation destinations before showing them",
+    "changes": [
+      "Render destination content before its first visible frame so pages no longer fill in after opening.",
+      "Skip mounting the hidden library gallery while Calendar or Recurring is open, reducing navigation work."
+    ]
+  },
   "9d8c64f1b5eb48d4a83680feb4cbdba780553474": {
     "title": "Reduce bottom-menu page-change delay",
     "changes": [

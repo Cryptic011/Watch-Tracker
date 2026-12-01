@@ -265,17 +265,17 @@ const server=http.createServer((req,res)=>{
       {id:'agenda-old',title:'Last week',type:'Film',filmReleaseDate:new Date(monday.getTime()-86400000).toISOString()},
       {id:'agenda-prior',title:'Released earlier today',type:'Film',filmReleaseDate:today.toISOString()}];
     mediaItems=mediaItems.map(item=>({...item,filmReleaseDate:item.filmReleaseDate.length===10?item.filmReleaseDate+'T18:00:00Z':item.filmReleaseDate,filmReleaseSource:'Official test listing',platform:'Test streaming'}));
-    renderDashboard();
+    switchTab('calendar');
     const root=document.querySelector('#library-dashboard'),card=root.querySelector('.release-card').getBoundingClientRect(),poster=root.querySelector('.calendar-poster').getBoundingClientRect();
     return {posterAligned:Math.abs(card.left-poster.left)<1&&Math.abs(card.top-poster.top)<1&&Math.abs(poster.height/poster.width-1.5)<.02,posterWidth:poster.width,period:root.querySelector('.calendar-period>span').textContent,controls:root.querySelectorAll('[data-calendar-range],.calendar-range').length,
       days:root.querySelectorAll('.release-day').length,posters:root.querySelectorAll('.calendar-poster img').length,
       future:[...root.querySelectorAll('.release-week-list [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
       prior:[...root.querySelectorAll('.prior-releases [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
       priorLast:root.querySelector('.prior-releases').nextElementSibling===null,
-      fits:root.scrollWidth<=root.clientWidth};
+      fits:root.scrollWidth<=root.clientWidth,readyImmediately:Boolean(root.querySelector('.calendar-period')&&root.querySelector('.release-week-list [data-dashboard-open="agenda-prior"]'))};
    }finally{mediaItems=saved;selectedCalendarRange=range;renderDashboard();}
   });
-  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:'Next 14 days · GMT',controls:0,days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],priorLast:true,fits:true},'calendar retains today’s elapsed releases alongside the next fourteen days and keeps Prior Releases separate');
+  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:'Next 14 days · GMT',controls:0,days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],priorLast:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, retaining today’s elapsed releases');
   phase='corrected episode calendar';
   const correctedCalendar=await page.evaluate(()=>{
    const saved=mediaItems;
@@ -1085,6 +1085,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await calendarView.isVisible(),false);
   await page.locator('[data-tab="calendar"]').click();
   assert.equal(await calendarView.isVisible(),true);assert.equal(await recurring.isVisible(),false);
+  assert.ok(await calendarView.locator('.calendar-period').count(),'Calendar headings render before navigation returns');
+  assert.ok(await calendarView.locator('.release-week-list [data-dashboard-open="show"]').count(),'Calendar cards render before navigation returns');
   assert.equal(new URL(page.url()).hash,'#/calendar');
   await page.locator('[data-tab="collection"]').click();
   assert.equal(await page.locator('#list-toolbar').isVisible(),false,'Library does not repeat the title filters');

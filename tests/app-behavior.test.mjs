@@ -112,42 +112,16 @@ test("Search enters through the shared page animation and honors reduced motion"
   c.motion.matchMedia=()=>({matches:true});
   c.animate("library::false","search");
   assert.equal(c.animations.length,1);
-  assert.match(extractFunction(html,"switchTab"),/const pageKey=search\?"search"[\s\S]*?animatePrimaryPage\(previousPage,pageKey\);lastAnimatedPage=pageKey;\s*if\(search\)\{activateTitleSearch\(\);/);
+  assert.match(extractFunction(html,"switchTab"),/if\(search\)\{\s*animatePrimaryPage\(previousPage,"search"\);lastAnimatedPage="search";\s*activateTitleSearch\(\);/);
 });
 
-test("Bottom-tab navigation paints the destination before rendering its content", () => {
-  const frames=[],tasks=[];
-  const c=vm.createContext({
-    frames,tasks,
-    requestAnimationFrame:callback=>frames.push(callback),
-    setTimeout:callback=>tasks.push(callback)
-  });
-  vm.runInContext(`
-    let navigationRenderRevision=0,renderCount=0;
-    function render(){navigationRenderRevision++;renderCount++;}
-    ${extractFunction(html,"scheduleNavigationRender")}
-  `,c);
-  c.scheduleNavigationRender();
-  assert.equal(vm.runInContext("renderCount",c),0);
-  frames.shift()();
-  assert.equal(vm.runInContext("renderCount",c),0);
-  tasks.shift()();
-  assert.equal(vm.runInContext("renderCount",c),1);
-
-  c.scheduleNavigationRender();c.scheduleNavigationRender();
-  frames.splice(0).forEach(callback=>callback());
-  tasks.splice(0).forEach(callback=>callback());
-  assert.equal(vm.runInContext("renderCount",c),2);
+test("Bottom-tab navigation renders each destination before animating it", () => {
   const switchTab=extractFunction(html,"switchTab");
-  assert.match(switchTab,/navigationRenderRevision\+\+;/);
-  assert.match(switchTab,/if\(!settings\)\{[^}]*scheduleNavigationRender\(\);/);
-  assert.doesNotMatch(switchTab,/render\(\);/);
-
-  c.scheduleNavigationRender();
-  frames.shift()();
-  vm.runInContext("render()",c);
-  tasks.shift()();
-  assert.equal(vm.runInContext("renderCount",c),3);
+  const renderIndex=switchTab.indexOf(";render();");
+  const animationIndex=switchTab.indexOf("animatePrimaryPage(previousPage,pageKey)");
+  assert.ok(renderIndex>=0&&renderIndex<animationIndex);
+  assert.doesNotMatch(switchTab,/scheduleNavigationRender/);
+  assert.match(extractFunction(html,"render"),/currentTab==="library"&&!calendarOnlyPage&&window\.WatchLogGallery/);
 });
 
 test("Current airing shows use next release, independent of status and watched date", () => {
