@@ -1210,6 +1210,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-calendar-range]').count(),0,'closing details keeps the clean filter-free calendar');
   assert.equal(await page.locator('#library-dashboard [data-dashboard-open="show"] .release-progress-dot').first().getAttribute('data-behind-level'),'green','watching released episodes makes the release-calendar marker green');
   await openRecurring();
+  await recurring.locator('.release-week-list .release-progress-dot[data-behind-level="green"]').first().waitFor({state:'visible'});
   assert.equal(await recurringMarker().getAttribute('data-behind-level'),'green','opening the recurring page shows the saved progress immediately');
   await page.locator('[data-tab="collection"]').click();
   phase='duplicate prevention';
