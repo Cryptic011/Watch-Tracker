@@ -1173,6 +1173,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="collection"]').click();
   assert.equal(await recurring.isVisible(),false,'Recurring shows stay outside Library');
   await openRecurring();
+  await recurring.locator('.release-week-list [data-recurring-open="show"]').first().waitFor({state:'visible'});
   assert.equal(await recurring.locator('.release-week-list [data-recurring-open="show"]').first().isVisible(),true);
   await page.evaluate(()=>{const item=mediaItems.find(row=>row.id==='show');item.platform+=' test';render();item.platform=item.platform.slice(0,-5);render();});
   assert.equal(await recurring.locator('.release-week-list [data-recurring-open="show"]').first().isVisible(),true,'metadata updates retain the dedicated view');
