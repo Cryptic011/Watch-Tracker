@@ -892,9 +892,11 @@ const server=http.createServer((req,res)=>{
   // Exercise the Settings menu and each drill-in panel in a mobile browser.
   phase='instant navigation';
   await page.locator('.bottom-tabs [data-tab="calendar"]').click();
-  await page.waitForFunction(()=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="calendar"]').getBoundingClientRect().x)<1);
+  await page.waitForFunction(()=>document.querySelector('.bottom-tabs [data-tab="calendar"]').getAttribute('aria-current')==='page');
+  assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.style.transform),'translateX(200%)','Calendar indicator moves immediately');
   await page.locator('.bottom-tabs [data-tab="collection"]').click();
-  await page.waitForFunction(()=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="collection"]').getBoundingClientRect().x)<1);
+  await page.waitForFunction(()=>document.querySelector('.bottom-tabs [data-tab="collection"]').getAttribute('aria-current')==='page');
+  assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.style.transform),'translateX(100%)','Library indicator moves immediately');
   assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.getAnimations().some(animation=>animation.playState==='running')),false,'bottom navigation updates without an indicator animation');
 
   const dragStart=await page.locator('.bottom-tabs [data-tab="collection"]').boundingBox();
