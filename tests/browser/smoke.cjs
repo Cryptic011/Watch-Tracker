@@ -980,6 +980,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#close-changelog').click();
   for(const theme of ['dark','light']){
    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+   await page.waitForTimeout(250);
    const colours=await page.evaluate(()=>{
     const reference=getComputedStyle(document.querySelector('.whats-new-button')).backgroundColor;
     return {reference,panels:[...document.querySelectorAll('.settings-category-menu,.settings-quick-actions,.settings-detail-panel>.profile-card')].map(panel=>getComputedStyle(panel).backgroundColor)};
