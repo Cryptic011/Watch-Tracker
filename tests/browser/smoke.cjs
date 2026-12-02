@@ -148,6 +148,7 @@ const server=http.createServer((req,res)=>{
   await category('Film').click();
   await page.waitForFunction(()=>{const indicator=document.querySelector('.library-type-indicator').getBoundingClientRect(),selected=document.querySelector('#library-entry button.active').getBoundingClientRect();return Math.abs(indicator.left-selected.left)<1;});
   assert.match(new URL(page.url()).hash,/^#\/collection\/movies/);
+  await page.waitForFunction(()=>document.querySelector('#library-category-title')?.textContent.trim()==='Films'&&document.querySelector('#library-shows').classList.contains('hidden'));
   assert.equal(await page.getByRole('heading',{name:'Films',exact:true}).isVisible(),true);
   assert.equal(await page.locator('[data-filter="Recent"]').evaluate(node=>node.classList.contains('active')),true);
   assert.equal(await page.locator('#library-entry').isVisible(),true,'The type dock stays available within Library');
