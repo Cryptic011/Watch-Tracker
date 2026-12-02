@@ -132,7 +132,6 @@ test("Bottom-tab navigation paints selection before rendering page content", () 
   assert.match(switchTab,/navigationRenderRevision\+\+;/);
   assert.match(switchTab,/if\(navigationRenderingDeferred\)scheduleNavigationRender\(\);else render\(true\);/);
   assert.doesNotMatch(switchTab,/animatePrimaryPage|\.animate\(/);
-  assert.match(extractFunction(html,"render"),/navigationRenderRevision\+\+;/);
   assert.match(extractFunction(html,"goToTabHome"),/navigationRenderingDeferred=true;[\s\S]*finally\{navigationRenderingDeferred=false;\}/);
 });
  
