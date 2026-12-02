@@ -1066,6 +1066,7 @@ const server=http.createServer((req,res)=>{
   await assertSettingsOnly();
   await page.locator('[data-tab="collection"]').click();
   await page.waitForFunction(()=>document.querySelector('#settings-view').classList.contains('hidden')&&!document.querySelector('#library-view').classList.contains('hidden')&&document.querySelector('#library-entry [data-gallery-category="Series"]')&&!document.querySelector('#library-entry').classList.contains('hidden'));
+  await page.waitForFunction(()=>{const controls=document.querySelector('.shows-controls');return !controls||!controls.checkVisibility();});
   assert.equal(await page.locator('.shows-controls').isVisible(),false,'Library landing has no Shows controls');
   assert.equal(await page.locator('.stats-row').isVisible(),false,'Home omits Library totals');
   assert.equal(await category('Series').isVisible(),true,'Library links to the dedicated Shows page');
