@@ -1317,6 +1317,7 @@ const server=http.createServer((req,res)=>{
   assert.match(new URL(page.url()).hash,/collection\/series/);
   assert.equal(await page.locator('#continue-watching').isVisible(),false);
   await page.locator('[data-tab="collection"]').click();
+  await page.waitForFunction(()=>document.querySelector('#library-category-title')?.textContent.trim()==='Shows'&&!document.querySelector('#library-shows')?.classList.contains('hidden')&&document.querySelector('[data-shows-section="Watchlist"]')?.getClientRects().length);
   assert.equal(await page.locator('[data-home-section]').first().isVisible(),false);
   assert.equal(await page.locator('[data-shows-section="Watchlist"]').isVisible(),true);
   assert.equal(await page.locator('[data-gallery-category]').count(),2);
