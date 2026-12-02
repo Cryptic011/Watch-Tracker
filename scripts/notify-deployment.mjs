@@ -49,7 +49,7 @@ if(typeof identity.value!=='string'||!identity.value)throw Error('GitHub workflo
 const response=await fetch(`${config.url}/functions/v1/watchlog-reminders`,{
   method:'POST',
   headers:{apikey:config.key,Authorization:`Bearer ${config.key}`,'Content-Type':'application/json','X-WatchLog-Deployment':identity.value},
-  body:JSON.stringify({action:'deployment_status',runId,runNumber,runAttempt,failureSummary,sha,status,commitUrl:`https://github.com/Cryptic011/Watched-Tracker/commit/${sha}`}),
+  body:JSON.stringify({action:'deployment_status',runId,runNumber,runAttempt,failureSummary,sha,status,commitUrl:`https://github.com/Cryptic011/Watch-Tracker/commit/${sha}`}),
   signal:AbortSignal.timeout(15000),
 });
 if(!response.ok){
