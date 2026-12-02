@@ -258,6 +258,7 @@ const server=http.createServer((req,res)=>{
    const day=offset=>new Date(today.getTime()+offset*86400000).toISOString().slice(0,10);
    const monday=new Date(today);monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
    try{
+    switchTab('collection');
     selectedCalendarRange='upcoming';
     mediaItems=[{id:'agenda-near',title:'Poster release',type:'Film',filmReleaseDate:day(2),posterUrl:'https://static.tvmaze.com/uploads/images/medium_portrait/1/1.jpg'},
       {id:'agenda-last',title:'Last included date',type:'Film',filmReleaseDate:day(13)},
@@ -265,6 +266,7 @@ const server=http.createServer((req,res)=>{
       {id:'agenda-old',title:'Last week',type:'Film',filmReleaseDate:new Date(monday.getTime()-86400000).toISOString()},
       {id:'agenda-prior',title:'Released earlier today',type:'Film',filmReleaseDate:today.toISOString()}];
     mediaItems=mediaItems.map(item=>({...item,filmReleaseDate:item.filmReleaseDate.length===10?item.filmReleaseDate+'T18:00:00Z':item.filmReleaseDate,filmReleaseSource:'Official test listing',platform:'Test streaming'}));
+    render();
     switchTab('calendar');
     const root=document.querySelector('#library-dashboard'),card=root.querySelector('.release-card').getBoundingClientRect(),poster=root.querySelector('.calendar-poster').getBoundingClientRect();
     return {posterAligned:Math.abs(card.left-poster.left)<1&&Math.abs(card.top-poster.top)<1&&Math.abs(poster.height/poster.width-1.5)<.02,posterWidth:poster.width,period:root.querySelector('.calendar-period>span').textContent,controls:root.querySelectorAll('[data-calendar-range],.calendar-range').length,

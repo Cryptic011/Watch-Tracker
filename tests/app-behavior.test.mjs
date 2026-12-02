@@ -117,11 +117,14 @@ test("Search enters through the shared page animation and honors reduced motion"
 
 test("Bottom-tab navigation renders each destination before animating it", () => {
   const switchTab=extractFunction(html,"switchTab");
-  const renderIndex=switchTab.indexOf(";render();");
+  const renderIndex=switchTab.indexOf("render(true);");
   const animationIndex=switchTab.indexOf("animatePrimaryPage(previousPage,pageKey)");
   assert.ok(renderIndex>=0&&renderIndex<animationIndex);
   assert.doesNotMatch(switchTab,/scheduleNavigationRender/);
-  assert.match(extractFunction(html,"render"),/currentTab==="library"&&!calendarOnlyPage&&window\.WatchLogGallery/);
+  const render=extractFunction(html,"render");
+  assert.match(render,/if\(calendarOnlyPage\)\{\s*\$\("list-toolbar"\)[\s\S]*?renderDashboard\(\);/);
+  assert.match(render,/if\(!navigationOnly\|\|homeRenderDirty\|\|homeRenderKey!==key\)/);
+  assert.match(render,/if\(!navigationOnly\|\|libraryRenderDirty\|\|libraryRenderKey!==key\)/);
 });
 
 test("Current airing shows use next release, independent of status and watched date", () => {

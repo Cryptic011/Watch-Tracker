@@ -72,6 +72,28 @@ test('Saves on Settings and Search do not sort or rebuild the hidden Library',()
   currentVisibleMediaRows(){throw Error('Hidden Library must not be sorted');},updateEpisodeTracker(){trackers++;}});
  c.render();c.currentTab='search';c.render();assert.equal(trackers,2);
 });
+test('Navigation reuses clean destination pages and data renders invalidate the cache',()=>{
+ const calls={home:0,library:0,schedule:0,trackers:0},classes={add(){},toggle(){}},element={classList:classes};
+ const c=functions(['render'],{
+ renderFrame:0,homeRenderDirty:false,libraryRenderDirty:false,scheduleRenderDirty:false,galleryCallbacksReady:true,
+ homeRenderKey:'account',libraryRenderKey:'account:Series:false:All:current::',
+ scheduleRenderKey:'account:calendar:upcoming',selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',
+ currentUser:{id:'account'},currentTab:'library',
+ calendarOnlyPage:false,libraryOnlyPage:false,savedShows:false,activeFilter:'All',activeSort:'current',
+ searchQuery:'',libraryScope:'',sortMode:{},mediaList:element,emptyState:element,
+ $:()=>element,window:{WatchLogGallery:{getCategory:()=> 'Series',mount(){}}},
+ savedTitleControlsVisible:()=>true,categoryControlsVisible:()=>true,
+ updateCounts(){},updateFloatingAddVisibility(){},
+ renderHomeDashboard(){calls.home++;},renderLibraryFeatures(){calls.library++;},
+ currentVisibleMediaRows(){throw Error('Clean Library should not be rebuilt');},
+ renderDashboard(){calls.schedule++;},updateEpisodeTracker(){calls.trackers++;}
+ });
+ c.render(true);assert.deepEqual(calls,{home:0,library:0,schedule:0,trackers:1});
+ c.calendarOnlyPage=true;c.render(true);assert.deepEqual(calls,{home:0,library:0,schedule:0,trackers:2});
+ c.calendarOnlyPage=false;c.libraryOnlyPage=true;c.render(true);assert.deepEqual(calls,{home:0,library:0,schedule:0,trackers:3});
+ c.libraryOnlyPage=false;c.render();assert.equal(calls.home,1,'data changes rebuild Home once');
+ assert.equal(c.homeRenderDirty,false,'rendered Home is marked current after a data change');
+});
 test('Hidden Settings does not calculate watch statistics',()=>{
  let reads=0;
  const c=functions(['renderWatchStatistics'],{currentUser:{id:'account'},currentTab:'library',watchStatistics(){reads++;throw Error('Hidden statistics');}});

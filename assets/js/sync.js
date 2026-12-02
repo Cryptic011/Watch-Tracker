@@ -237,6 +237,7 @@
       savedSnapshot=createLibrarySnapshot(cloudBaseItems,{...savedSnapshot,expectedRevision:revision});
     }
     if(activePersistenceContext(originalSnapshot)){
+      const libraryChanged=!sameSyncValue(originalSnapshot.items,savedSnapshot.items);
       /* A reply may include another device's changes. Rebase only edits made
          after this request, so the next request cannot repeat an old edit or
          resurrect a title removed remotely. Do this before yielding to IDB. */
@@ -251,8 +252,7 @@
         : cloneLibrarySnapshot(savedSnapshot.items);
       setCloudBaseline(savedSnapshot.items,revision,originalSnapshot.accountId);
       if(typeof confirmedLibraryDeletes!=='undefined')for(const id of originalSnapshot.confirmedDeletes||[])if(!savedSnapshot.items.some(item=>String(item.id)===id)&&!(latestLocalSnapshot?.sequence>originalSnapshot.sequence&&latestLocalSnapshot.confirmedDeletes?.includes(id)))confirmedLibraryDeletes.delete(id);
-      render();
-      if(!sameSyncValue(originalSnapshot.items,savedSnapshot.items))window.WatchLogGallery?.refreshCurrent?.();
+      if(libraryChanged){render();window.WatchLogGallery?.refreshCurrent?.();}
     }
     await acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts);
     if(drafts.length&&activePersistenceContext(originalSnapshot)&&typeof document!=="undefined")notifyRemovedEdits();

@@ -309,7 +309,10 @@ function renderRecurringWeeklySchedule(){
   }
 }
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="visible")renderDashboard();
+  if(document.visibilityState==="visible"){
+    if(homeSchedulesVisible())renderDashboard();
+    else if(typeof homeIsVisible==="function"&&homeIsVisible())renderHomeDashboard();
+  }
   else{clearTimeout(recurringWeeklyTimer);recurringWeeklyTimer=null;}
 });
 

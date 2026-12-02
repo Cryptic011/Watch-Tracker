@@ -522,7 +522,7 @@
     }
     pauseTitleSearch();
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
-    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";render();}
+    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";render(true);}
     const pageKey=primaryTab+":"+(calendarOnlyPage?selectedScheduleView:window.WatchLogGallery?.getCategory?.()||"")+":"+savedShows;
     animatePrimaryPage(previousPage,pageKey);lastAnimatedPage=pageKey;
     if(typeof recordAppNavigation==="function")recordAppNavigation();
@@ -563,6 +563,8 @@
 
   const mediaSearchTextCache=new WeakMap();
   let renderFrame=0;
+  let homeRenderDirty=true,libraryRenderDirty=true,scheduleRenderDirty=true;
+  let homeRenderKey="",libraryRenderKey="",scheduleRenderKey="";
   function mediaSearchInfo(item){
     let value=mediaSearchTextCache.get(item);
     if(value===undefined){const title=normalizeTitle(item?.title),platform=normalizeTitle(item?.platform),aliases=[item?.alternateTitles,item?.alternate_titles,item?.titleAliases,item?.otherTitles,item?.metadata?.alternateTitles,item?.aliases,item?.originalTitle,item?.original_title,item?.aka].flatMap(value=>Array.isArray(value)?value:[value]).filter(value=>typeof value==="string").map(normalizeTitle);value={title,platform,aliases,text:[title,platform,...aliases].join(" ").trim()};mediaSearchTextCache.set(item,value);}
@@ -632,47 +634,63 @@
     const edit=trackable?`<button type="button" class="show-edit-button" data-edit-item="${id}" title="Edit ${title}" aria-label="Edit ${title}">✎</button>`:"";
     return`<div class="title-item" data-item-id="${id}" role="button" tabindex="0" aria-label="${trackable?`Track episodes for ${title}`:`Edit ${title}`}"><div class="item-row"><div class="item-icon">${icon}</div><div class="item-main"><span class="item-name">${title}</span><div class="item-sub"><span class="item-kind">${esc(item.type||"Series")}</span>${season?`<span class="item-progress-copy">${esc(season)}</span>`:""}</div><div class="platform"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>${esc(item.platform||item.type||"")}</span></div>${!isFilm?`<div class="progress"><div style="width:${pct}%"></div></div>`:""}${tracking}</div><div class="item-right"><div class="badge ${esc(status.toLowerCase())}">${esc(status)}</div><span class="item-date">${esc(formatLocalDate(item.date))}</span>${edit}</div><span class="chevron">›</span></div>${reminderMarkup(item,isFilm)}</div>`;
   }
-  function render(){
+  let galleryCallbacksReady=false;
+  function galleryOptions(overview,dashboardOnly=false){
+    return{dashboardOnly,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:item=>isEpisodeTrackable(item)?lastLoggedEpisode(item):null,released:item=>releasedEpisodeMap(item),watched:item=>watchedEpisodeMap(item),toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
+      if(!currentUser||!navigator.onLine||!isEpisodeTrackable(item)||(!force&&!episodeMetadataNeedsRefresh(item)))return Promise.resolve(false);
+      return scheduleMetadataRefresh(item).then(updated=>{if(updated){render();window.WatchLogGallery?.refreshCurrent?.();}return updated;});
+    },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems};
+  }
+  function render(navigationOnly=false){
     if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
-    if(typeof refreshTitleSearchBadges==="function")refreshTitleSearchBadges();
-    const savedTitlesVisible=Boolean(currentUser&&savedTitleControlsVisible());
-    $("list-toolbar").classList.toggle("hidden",!savedTitlesVisible);
-    if(typeof sortMode!=="undefined")sortMode.disabled=typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&activeFilter==="Recent";
-    updateCounts();updateFloatingAddVisibility();
-    if(currentTab==="library"){
-      if(libraryOnlyPage&&typeof renderLibraryFeatures==="function")renderLibraryFeatures();
-      else renderDashboard();
+    if(!navigationOnly){
+      homeRenderDirty=libraryRenderDirty=scheduleRenderDirty=true;
+      if(typeof refreshTitleSearchBadges==="function")refreshTitleSearchBadges();
+      updateCounts();updateFloatingAddVisibility();
     }
-    if(!currentUser){$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();const features=$("library-features"),progress=$("continue-watching");if(features&&progress&&mediaList.contains(progress))features.append(progress);if(mediaList.contains(features))mediaList.before(features);mediaList.replaceChildren();mediaList._galleryMarkup=null;emptyState.classList.add("hidden");return;}
     if(currentTab!=="library"){updateEpisodeTracker();return;}
-    const category=window.WatchLogGallery?.getCategory?.()||'';
-    const overview=categoryControlsVisible()&&category==='Series'&&!savedShows;
-    if(typeof renderHomeDashboard==='function')renderHomeDashboard();
-    const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
-    mediaList.classList.toggle("hidden",!savedTitlesVisible);
-    emptyState.classList.toggle("hidden",!savedTitlesVisible||rows.length>0);
-    if(currentTab==="library"&&!calendarOnlyPage&&window.WatchLogGallery){
-      emptyState.classList.add("hidden");
-      window.WatchLogGallery.mount(mediaList,rows,{dashboardOnly:!savedTitlesVisible,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:item=>isEpisodeTrackable(item)?lastLoggedEpisode(item):null,released:item=>releasedEpisodeMap(item),watched:item=>watchedEpisodeMap(item),toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
-        if(!currentUser||!navigator.onLine||!isEpisodeTrackable(item)||(!force&&!episodeMetadataNeedsRefresh(item)))return Promise.resolve(false);
-        return scheduleMetadataRefresh(item).then(updated=>{if(updated){render();window.WatchLogGallery?.refreshCurrent?.();}return updated;});
-      },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems});
-      if(homeSchedulesVisible())for(const root of document.querySelectorAll('#library-dashboard,#recurring-weekly-dashboard'))window.WatchLogGallery.observeScheduleArtwork?.(root,mediaItems);
+    if(!currentUser){
+      renderDashboard();$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();
+      const features=$("library-features"),progress=$("continue-watching");
+      if(features&&progress&&mediaList.contains(progress))features.append(progress);
+      if(mediaList.contains(features))mediaList.before(features);
+      mediaList.replaceChildren();mediaList._galleryMarkup=null;emptyState.classList.add("hidden");return;
+    }
+    if(calendarOnlyPage){
+      $("list-toolbar").classList.add("hidden");mediaList.classList.add("hidden");emptyState.classList.add("hidden");$("library-shows")?.classList.add("hidden");
+      const key=[currentUser.id,selectedScheduleView,selectedCalendarRange].join(":");
+      if(!navigationOnly||scheduleRenderDirty||scheduleRenderKey!==key)renderDashboard();
+      scheduleRenderDirty=false;scheduleRenderKey=key;updateEpisodeTracker();return;
+    }
+    if(libraryOnlyPage){
+      const category=window.WatchLogGallery?.getCategory?.()||"";
+      const key=[currentUser.id,category,savedShows,activeFilter,activeSort,searchQuery,libraryScope].join(":");
+      const savedTitlesVisible=Boolean(savedTitleControlsVisible());
+      $("list-toolbar").classList.toggle("hidden",!savedTitlesVisible);
+      if(typeof sortMode!=="undefined")sortMode.disabled=libraryOnlyPage&&activeFilter==="Recent";
+      mediaList.classList.toggle("hidden",!savedTitlesVisible);
+      emptyState.classList.toggle("hidden",!savedTitlesVisible);
+      if(!navigationOnly||libraryRenderDirty||libraryRenderKey!==key){
+        if(typeof renderLibraryFeatures==="function")renderLibraryFeatures();
+        const overview=categoryControlsVisible()&&category==="Series"&&!savedShows;
+        const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
+        emptyState.classList.toggle("hidden",!savedTitlesVisible||rows.length>0);
+        if(window.WatchLogGallery){
+          emptyState.classList.add("hidden");
+          window.WatchLogGallery.mount(mediaList,rows,galleryOptions(overview,!savedTitlesVisible));galleryCallbacksReady=true;
+        }
+        mediaList.classList.toggle("hidden",!savedTitlesVisible);libraryRenderKey=key;libraryRenderDirty=false;
+      }
       updateEpisodeTracker();return;
     }
-    mediaList.classList.remove("gallery-active");
-    const groupCounts=new Map();
-    if(activeSort==="shows")for(const group of groups.values())groupCounts.set(group.key,(groupCounts.get(group.key)||0)+1);
-    let html="",lastGroup="";
-    for(const item of rows){
-      if(activeSort==="shows"){
-        const group=groups.get(String(item.id));
-        if(group&&group.key!==lastGroup&&groupCounts.get(group.key)>1)html+=`<div class="show-group-heading">${esc(group.label)}</div>`;
-        lastGroup=group?.key||"";
-      }
-      html+=titleCardMarkup(item);
+    $("list-toolbar").classList.add("hidden");mediaList.classList.add("hidden");emptyState.classList.add("hidden");$("library-shows")?.classList.add("hidden");
+    const key=String(currentUser.id);
+    if(!navigationOnly||homeRenderDirty||homeRenderKey!==key){
+      if(typeof renderHomeDashboard==="function")renderHomeDashboard();
+      if(!galleryCallbacksReady&&window.WatchLogGallery){window.WatchLogGallery.mount(mediaList,[],galleryOptions(false,true));galleryCallbacksReady=true;}
+      homeRenderKey=key;homeRenderDirty=false;
     }
-    mediaList.innerHTML=html;mediaList._galleryMarkup=null;updateEpisodeTracker();
+    updateEpisodeTracker();return;
   }
   const bulkDialog=document.createElement("dialog");bulkDialog.className="changelog-dialog bulk-dialog";bulkDialog.setAttribute("aria-labelledby","bulk-manage-title");bulkDialog.innerHTML='<header class="changelog-heading"><h2 id="bulk-manage-title">Manage titles</h2><button class="close-btn" type="button" aria-label="Close bulk actions">×</button></header><p>Select one or more titles. Existing watch progress is retained unless you mark a show watched.</p><div id="bulk-title-options" class="bulk-title-options"></div><div class="notification-actions"><button type="button" data-bulk-action="watched" class="btn btn-secondary">Mark watched</button><button type="button" data-bulk-action="planned" class="btn btn-secondary">Plan</button><button type="button" data-bulk-action="hide" class="btn btn-secondary">Hide from Weekly Releases</button><button type="button" data-bulk-action="include" class="btn btn-secondary">Re-enable Weekly Releases</button><button type="button" data-bulk-action="remove" class="btn btn-danger">Remove selected</button></div>';
   document.body.appendChild(bulkDialog);

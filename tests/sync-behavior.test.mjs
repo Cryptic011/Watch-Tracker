@@ -72,6 +72,16 @@ test('Confirmed removals are durable offline and acknowledgement clears only acc
  assert.equal(confirmed.size,0);assert.deepEqual(db.records.get('library').confirmedDeletes,[]);assert.equal(db.records.get('library').dirty,false);
 });
 
+test("An unchanged cloud acknowledgement does not invalidate rendered pages",async()=>{
+ const items=[{id:"a",title:"A",type:"Film",updatedAt:"2026-09-05T10:00:00.000Z"}];let renders=0;
+ const app=harness({mediaItems:items,render(){renders++;}});
+ const sent=app.createLibrarySnapshot(items);
+ await app.acknowledgeCloudSnapshot(sent,{...sent,items:copy(items),json:JSON.stringify(items)},{revision:1});
+ assert.equal(renders,0);
+ assert.deepEqual(copy(app.mediaItems),items);
+ assert.equal(app.cloudRevision,1);
+});
+
 test("An old acknowledgement preserves newer edits and rebases the next request",async()=>{
   const base=[{id:"a",title:"A"},{id:"b",title:"B"}];
   const first=[{id:"a",title:"A edited"},{id:"b",title:"B"}];

@@ -1,4 +1,11 @@
 {
+  "e4e07876027e7a7aa28f4b2ff61dc70157ff6ab4": {
+    "title": "Reuse rendered pages to reduce navigation lag",
+    "changes": [
+      "Keep complete Home, Library, Calendar, and Recurring content mounted when navigating back, instead of rebuilding it on every tap.",
+      "Refresh only the active page after library changes, skip schedule work while Home or other pages are open, and avoid rerendering unchanged background sync acknowledgements."
+    ]
+  },
   "a046dcab09ba833c5957586688830c9a45ff8ce2": {
     "title": "Render navigation destinations before showing them",
     "changes": [
