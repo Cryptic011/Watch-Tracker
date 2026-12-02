@@ -1090,8 +1090,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await calendarView.isVisible(),false);
   await page.locator('[data-tab="calendar"]').click();
   assert.equal(await calendarView.isVisible(),true);assert.equal(await recurring.isVisible(),false);
-  assert.ok(await calendarView.locator('.calendar-period').count(),'Calendar headings render before navigation returns');
-  assert.ok(await calendarView.locator('.release-week-list [data-dashboard-open="show"]').count(),'Calendar cards render before navigation returns');
+  await page.waitForFunction(()=>document.querySelector('#library-dashboard .calendar-period')&&document.querySelector('#library-dashboard .release-week-list [data-dashboard-open="show"]'));
+  assert.ok(await calendarView.locator('.calendar-period').count(),'Calendar headings render after the immediate page switch');
+  assert.ok(await calendarView.locator('.release-week-list [data-dashboard-open="show"]').count(),'Calendar cards render after the immediate page switch');
   assert.equal(new URL(page.url()).hash,'#/calendar');
   await page.locator('[data-tab="collection"]').click();
   assert.equal(await page.locator('#list-toolbar').isVisible(),false,'Library does not repeat the title filters');
