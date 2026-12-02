@@ -471,6 +471,11 @@
       if(libraryOnlyPage&&currentTab!=="search"&&!navigationApplying){activeFilter="Recent";pillBtns.forEach(button=>button.classList.toggle("active",button.dataset.filter===activeFilter));}
       if(libraryOnlyPage||calendarOnlyPage)tab="library";
     }
+    if(navigationRenderingDeferred){
+      if(calendarOnlyPage)scheduleRenderDirty=true;
+      else if(libraryOnlyPage)libraryRenderDirty=true;
+      else homeRenderDirty=true;
+    }
     document.body.classList.toggle("library-only-page",libraryOnlyPage);
     document.body.classList.toggle("calendar-only-page",calendarOnlyPage);
     enforceBottomNavigation();
