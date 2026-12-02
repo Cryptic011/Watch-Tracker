@@ -463,18 +463,12 @@
   let searchReturnTab="library";
   function switchTab(tab){
     if(!ALLOWED_BOTTOM_TABS.has(tab))tab="library";
-    navigationRenderRevision++;
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
     if(tab!=="search"){
       selectedScheduleView=tab==='recurring'?'recurring':'';
       libraryOnlyPage=tab==="collection";calendarOnlyPage=tab==="calendar"||tab==='recurring';
       if(libraryOnlyPage&&currentTab!=="search"&&!navigationApplying){activeFilter="Recent";pillBtns.forEach(button=>button.classList.toggle("active",button.dataset.filter===activeFilter));}
       if(libraryOnlyPage||calendarOnlyPage)tab="library";
-    }
-    if(navigationRenderingDeferred){
-      if(calendarOnlyPage)scheduleRenderDirty=true;
-      else if(libraryOnlyPage)libraryRenderDirty=true;
-      else homeRenderDirty=true;
     }
     document.body.classList.toggle("library-only-page",libraryOnlyPage);
     document.body.classList.toggle("calendar-only-page",calendarOnlyPage);
@@ -501,7 +495,7 @@
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
     if(!settings){
       $("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";
-      if(navigationRenderingDeferred)scheduleNavigationRender();else render(true);
+      render(true);
     }
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
@@ -540,7 +534,7 @@
   sortMode.onchange=e=>{activeSort=e.target.value;safeWriteJSON(SORT_KEY,activeSort);render();if(typeof recordAppNavigation==="function")recordAppNavigation();};
 
   const mediaSearchTextCache=new WeakMap();
-  let renderFrame=0,navigationRenderRevision=0,navigationRenderingDeferred=false;
+  let renderFrame=0;
   let homeRenderDirty=true,libraryRenderDirty=true,scheduleRenderDirty=true;
   let homeRenderKey="",libraryRenderKey="",scheduleRenderKey="";
   function mediaSearchInfo(item){
@@ -716,10 +710,6 @@
     catch(error){bulkStatus.textContent='Saving needs attention. Your changes remain open and will retry automatically.';}
     finally{buttons.forEach(button=>button.disabled=false);}
   });
-  function scheduleNavigationRender(){
-    const revision=++navigationRenderRevision;
-    requestAnimationFrame(()=>setTimeout(()=>{if(revision===navigationRenderRevision)render(true);},0));
-  }
   function scheduleRender(){if(renderFrame)return;renderFrame=requestAnimationFrame(()=>{renderFrame=0;render();});}
   searchInput.addEventListener('focus',()=>openTitleSearch(searchInput.value.trim()));
   searchInput.oninput=e=>openTitleSearch(e.target.value.trim());
