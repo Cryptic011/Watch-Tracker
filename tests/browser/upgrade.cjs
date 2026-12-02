@@ -131,7 +131,7 @@ function patch(items,changes){
    await page.locator('[data-filter="All"]').click();
    await page.locator('#library-collection-select').selectOption('favourites');
    assert.equal(await page.locator('[data-gallery-total-count]').textContent(),'1');
-   await page.locator('[data-tab="collection"]').click();await page.waitForFunction(()=>location.hash.split('?')[0]==='#/collection');
+   await page.locator('[data-tab="collection"]').click();await page.waitForFunction(()=>location.hash.split('?')[0]==='#/collection/series');
    assert.equal(await page.locator('#library-collections').isVisible(),false);
    assert.equal(await page.locator('#continue-watching').isVisible(),false);
    await page.waitForFunction(()=>document.querySelectorAll('[data-gallery-item]').length===0);

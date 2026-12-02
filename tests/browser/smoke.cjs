@@ -156,12 +156,13 @@ const server=http.createServer((req,res)=>{
   const typeAligned=()=>page.waitForFunction(()=>{const box=document.querySelector('.library-type-indicator').getBoundingClientRect(),button=document.querySelector('#library-entry button.active').getBoundingClientRect();return Math.abs(box.left-button.left)<1;});
   for(const type of ['Series','Film']){
    await category(type).click();
+   assert.equal(await category(type).getAttribute('aria-current'),'page','a tap selects '+type+' immediately');
    const motion=await page.locator('.library-type-indicator').evaluate(node=>{
-    const running=node.getAnimations().some(value=>value.playState==='running');
+    const running=node.getAnimations().some(animation=>animation.playState==='running');
     const x=node.getBoundingClientRect().left,active=document.querySelector('#library-entry button.active').getBoundingClientRect().left;
     return {running,aligned:Math.abs(x-active)<1};
    });
-   assert.deepEqual(motion,{running:false,aligned:true},'a tap updates the selector immediately to '+type);
+   assert.deepEqual(motion,{running:false,aligned:true},'the type selector updates immediately to '+type);
    await typeAligned();
   }
   for(const type of ['Series','Film']){
@@ -899,7 +900,6 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs [data-tab="collection"]').getAttribute('aria-current')==='page');
   assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.style.transform),'translateX(100%)','Library indicator moves immediately');
   assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.getAnimations().some(animation=>animation.playState==='running')),false,'bottom navigation updates without an indicator animation');
-
   const dragStart=await page.locator('.bottom-tabs [data-tab="collection"]').boundingBox();
   const dragEnd=await page.locator('.bottom-tabs [data-tab="settings"]').boundingBox();
   await page.mouse.move(dragStart.x+dragStart.width/2,dragStart.y+dragStart.height/2);
