@@ -99,16 +99,41 @@ test("Search opens without a page entrance animation", () => {
   assert.match(switchTab,/if\(search\)\{\s*activateTitleSearch\(\);if\(typeof recordAppNavigation==="function"\)recordAppNavigation\(\);return;/);
 });
 
-test("Bottom-tab navigation renders destinations immediately without animation", () => {
-  const switchTab=extractFunction(html,"switchTab");
-  assert.match(switchTab,/render\(true\);/);
-  assert.doesNotMatch(switchTab,/animatePrimaryPage|\.animate\(|scheduleNavigationRender/);
-  const render=extractFunction(html,"render");
-  assert.match(render,/if\(calendarOnlyPage\)\{\s*\$\("list-toolbar"\)[\s\S]*?renderDashboard\(\);/);
-  assert.match(render,/if\(!navigationOnly\|\|homeRenderDirty\|\|homeRenderKey!==key\)/);
-  assert.match(render,/if\(!navigationOnly\|\|libraryRenderDirty\|\|libraryRenderKey!==key\)/);
-});
+test("Bottom-tab navigation paints selection before rendering page content", () => {
+  const frames=[],tasks=[];
+  const context=vm.createContext({
+    frames,tasks,
+    requestAnimationFrame:callback=>frames.push(callback),
+    setTimeout:callback=>tasks.push(callback)
+  });
+  vm.runInContext(`
+    let navigationRenderRevision=0,renderCalls=[];
+    function render(navigationOnly=false){navigationRenderRevision++;renderCalls.push(navigationOnly);}
+    ${extractFunction(html,"scheduleNavigationRender")}
+  `,context);
+  context.scheduleNavigationRender();
+  context.scheduleNavigationRender();
+  assert.deepEqual(context.renderCalls,[]);
+  frames.shift()();
+  frames.shift()();
+  tasks.shift()();
+  assert.deepEqual(context.renderCalls,[]);
+  tasks.shift()();
+  assert.deepEqual(Array.from(context.renderCalls),[true]);
 
+  context.scheduleNavigationRender();
+  frames.shift()();
+  vm.runInContext("render()",context);
+  tasks.shift()();
+  assert.deepEqual(Array.from(context.renderCalls),[true,false]);
+
+  const switchTab=extractFunction(html,"switchTab");
+  assert.match(switchTab,/navigationRenderRevision\+\+;/);
+  assert.match(switchTab,/scheduleNavigationRender\(\);/);
+  assert.doesNotMatch(switchTab,/render\(true\);|animatePrimaryPage|\.animate\(/);
+  assert.match(extractFunction(html,"render"),/navigationRenderRevision\+\+;/);
+});
+ 
 test("Current airing shows use next release, independent of status and watched date", () => {
   const api=loadFunctions(["isEpisodeTrackable","currentSortInfo","compareCurrentOrder"], "const titleCollator=new Intl.Collator('en-GB');");
   const now=new Date("2026-09-05T17:22:00+01:00").getTime();
