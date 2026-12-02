@@ -463,6 +463,7 @@
   let searchReturnTab="library";
   function switchTab(tab){
     if(!ALLOWED_BOTTOM_TABS.has(tab))tab="library";
+    navigationRenderRevision++;
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
     if(tab!=="search"){
       selectedScheduleView=tab==='recurring'?'recurring':'';
@@ -493,7 +494,7 @@
     }
     pauseTitleSearch();
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
-    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";render(true);}
+    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";scheduleNavigationRender();}
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
   enforceBottomNavigation();
@@ -531,7 +532,7 @@
   sortMode.onchange=e=>{activeSort=e.target.value;safeWriteJSON(SORT_KEY,activeSort);render();if(typeof recordAppNavigation==="function")recordAppNavigation();};
 
   const mediaSearchTextCache=new WeakMap();
-  let renderFrame=0;
+  let renderFrame=0,navigationRenderRevision=0;
   let homeRenderDirty=true,libraryRenderDirty=true,scheduleRenderDirty=true;
   let homeRenderKey="",libraryRenderKey="",scheduleRenderKey="";
   function mediaSearchInfo(item){
@@ -611,6 +612,7 @@
     },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems};
   }
   function render(navigationOnly=false){
+    navigationRenderRevision++;
     if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
     if(!navigationOnly){
       homeRenderDirty=libraryRenderDirty=scheduleRenderDirty=true;
@@ -707,6 +709,10 @@
     catch(error){bulkStatus.textContent='Saving needs attention. Your changes remain open and will retry automatically.';}
     finally{buttons.forEach(button=>button.disabled=false);}
   });
+  function scheduleNavigationRender(){
+    const revision=++navigationRenderRevision;
+    requestAnimationFrame(()=>setTimeout(()=>{if(revision===navigationRenderRevision)render(true);},0));
+  }
   function scheduleRender(){if(renderFrame)return;renderFrame=requestAnimationFrame(()=>{renderFrame=0;render();});}
   searchInput.addEventListener('focus',()=>openTitleSearch(searchInput.value.trim()));
   searchInput.oninput=e=>openTitleSearch(e.target.value.trim());
