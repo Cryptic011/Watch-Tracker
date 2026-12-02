@@ -348,9 +348,9 @@
       if(selected)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     }
     if(index<0||(!forceMotion&&dock.dataset.selection===String(index)))return;
-    const from=getComputedStyle(indicator).transform,prior=dock.dataset.selection;
-    libraryTypeAnimation?.cancel();indicator.style.transform=`translateX(${index*100}%)`;dock.dataset.selection=String(index);
-    if((prior!==undefined||forceMotion)&&!navigationMotionPreference.matches&&typeof indicator.animate==='function')libraryTypeAnimation=indicator.animate([{transform:from==='none'?'translateX(0)':from},{transform:`translateX(${index*100}%)`}],{duration:220,easing:'cubic-bezier(.22,1,.36,1)'});
+    libraryTypeAnimation?.cancel();
+    indicator.style.transform=`translateX(${index*100}%)`;
+    dock.dataset.selection=String(index);
   }
   const libraryTypeDock=$('library-entry'),libraryTypeIndicator=libraryTypeDock.querySelector('.library-type-indicator');
   const libraryTypeButtons=[...libraryTypeDock.querySelectorAll('[data-gallery-category]')];
@@ -398,9 +398,7 @@
     const index=Array.from(tabBtns).findIndex(button=>button.dataset.tab===tab);
     if(index<0)return false;
     const previous=Array.from(tabBtns).findIndex(button=>button.classList.contains("active"));
-    // Capture the on-screen position before cancelling an interrupted slide.
     const moving=index!==previous||forceMotion;
-    const from=moving&&nativeTabMotion?getComputedStyle(tabIndicator).transform:"";
     const destination=`translateX(${index*100}%)`;
     if(moving)tabSlideAnimation?.cancel();
     tabIndicator.style.transform=destination;
@@ -409,16 +407,6 @@
       button.classList.toggle("active",selected);
       if(selected)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
     });
-    if(moving){
-
-      if(nativeTabMotion){
-        tabSlideAnimation=tabIndicator.animate([
-          {transform:from==="none"?"translateX(0)":from},
-          {transform:destination}
-        ],{duration:navigationMotionPreference.matches?160:220,easing:navigationMotionPreference.matches?"ease-out":"cubic-bezier(.22,1,.36,1)"});
-      }
-
-    }
     return true;
   }
 
@@ -473,21 +461,6 @@
   },true);
 
   let searchReturnTab="library";
-  let primaryPageAnimation=null,lastAnimatedPage="";
-  function animatePrimaryPage(from,to){
-    primaryPageAnimation?.cancel();primaryPageAnimation=null;
-    if(from===to||document.visibilityState==="hidden"||document.querySelector("dialog[open]"))return;
-    const destination=to.split(":")[0];
-    if(!["library","collection","calendar","settings","search"].includes(destination))return;
-    if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
-    const typeChange=String(from||'').startsWith('collection:')&&to.startsWith('collection:');
-    const page=destination==="search"?document.querySelector(".search-sheet"):typeChange?(window.WatchLogGallery?.getCategory?.()==='Series'&&!savedShows?$('library-shows'):mediaList):destination==="settings"?settingsView:libraryView;
-    if(typeof page.animate!=="function")return;
-    primaryPageAnimation=page.animate([
-      {opacity:.88,transform:destination==="search"?"translateY(0)":`translateX(${typeChange?(window.WatchLogGallery?.getCategory?.()==='Film'?8:-8):destination==="settings"?8:-8}px)`},
-      {opacity:1,transform:destination==="search"?"translateY(0)":"translateX(0)"}
-    ],{duration:180,easing:"cubic-bezier(.22,1,.36,1)"});
-  }
   function switchTab(tab){
     if(!ALLOWED_BOTTOM_TABS.has(tab))tab="library";
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
@@ -500,7 +473,6 @@
     document.body.classList.toggle("library-only-page",libraryOnlyPage);
     document.body.classList.toggle("calendar-only-page",calendarOnlyPage);
     enforceBottomNavigation();
-    const previousPage=lastAnimatedPage||bottomTabs.dataset.activeTab;
     if(tab==="search"&&currentTab!=="search")searchReturnTab=libraryOnlyPage?"collection":calendarOnlyPage?"calendar":currentTab;
     const primaryTab=tab==="search"?searchReturnTab:libraryOnlyPage?"collection":calendarOnlyPage?"calendar":tab;
     currentTab=tab;updateTabSelection(primaryTab);
@@ -517,14 +489,11 @@
     updateFloatingAddVisibility();
     if(typeof renderScheduleNavigation==="function")renderScheduleNavigation(false,calendarOnlyPage);
     if(search){
-      animatePrimaryPage(previousPage,"search");lastAnimatedPage="search";
       activateTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();return;
     }
     pauseTitleSearch();
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
     if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";render(true);}
-    const pageKey=primaryTab+":"+(calendarOnlyPage?selectedScheduleView:window.WatchLogGallery?.getCategory?.()||"")+":"+savedShows;
-    animatePrimaryPage(previousPage,pageKey);lastAnimatedPage=pageKey;
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
   enforceBottomNavigation();
