@@ -111,21 +111,22 @@ test("Bottom-tab navigation paints selection before rendering page content", () 
     function render(navigationOnly=false){navigationRenderRevision++;renderCalls.push(navigationOnly);}
     ${extractFunction(html,"scheduleNavigationRender")}
   `,context);
+  const calls=()=>Array.from(vm.runInContext("renderCalls",context));
   context.scheduleNavigationRender();
   context.scheduleNavigationRender();
-  assert.deepEqual(context.renderCalls,[]);
+  assert.deepEqual(calls(),[]);
   frames.shift()();
   frames.shift()();
   tasks.shift()();
-  assert.deepEqual(context.renderCalls,[]);
+  assert.deepEqual(calls(),[]);
   tasks.shift()();
-  assert.deepEqual(Array.from(context.renderCalls),[true]);
+  assert.deepEqual(calls(),[true]);
 
   context.scheduleNavigationRender();
   frames.shift()();
   vm.runInContext("render()",context);
   tasks.shift()();
-  assert.deepEqual(Array.from(context.renderCalls),[true,false]);
+  assert.deepEqual(calls(),[true,false]);
 
   const switchTab=extractFunction(html,"switchTab");
   assert.match(switchTab,/navigationRenderRevision\+\+;/);
