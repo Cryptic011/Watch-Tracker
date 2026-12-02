@@ -589,7 +589,7 @@
     const cleanup=cleanLibraryRecords(mediaItems);mediaItems=cleanup.items;
     render();
     const cleanupMessage=duplicateCleanupMessage(cleanup);if(cleanupMessage)showAppToast(cleanupMessage,"success",6000);
-    void persistLibrary(mediaItems,{background:true,precleaned:true});
+    void persistLibrary(mediaItems,{background:true,precleaned:true}).catch(error=>console.warn("Background metadata save failed",error));
   }
 
   function mediaVerificationIdentity(item){
