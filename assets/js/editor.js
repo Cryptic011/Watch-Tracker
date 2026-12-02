@@ -482,7 +482,7 @@
       /* Display the edit immediately, save it on this device, then sync it.
          Metadata checks run after the editor closes. */
       render();closeEditor();
-      void persistLibrary(mediaItems,{background:true,precleaned:true});
+      void persistLibrary(mediaItems,{background:true,precleaned:true}).catch(error=>console.warn("Background title save failed",error));
       if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification});
     }catch(err){if(err?.code!=="duplicate"){console.error(err);alert(err.message||"Save failed.");}}
     finally{saveBtn.disabled=false;saveBtn.textContent="Save";}
