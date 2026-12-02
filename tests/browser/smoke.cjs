@@ -897,6 +897,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="collection"]').getBoundingClientRect().x)<1);
   assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.getAnimations().some(animation=>animation.playState==='running')),false,'bottom navigation updates without an indicator animation');
 
+  const dragStart=await page.locator('.bottom-tabs [data-tab="collection"]').boundingBox();
   const dragEnd=await page.locator('.bottom-tabs [data-tab="settings"]').boundingBox();
   await page.mouse.move(dragStart.x+dragStart.width/2,dragStart.y+dragStart.height/2);
   await page.mouse.down();
