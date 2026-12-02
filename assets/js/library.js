@@ -638,13 +638,14 @@
       const category=window.WatchLogGallery?.getCategory?.()||"";
       const key=[currentUser.id,category,savedShows,activeFilter,activeSort,searchQuery,libraryScope].join(":");
       const savedTitlesVisible=Boolean(savedTitleControlsVisible());
+      const overview=categoryControlsVisible()&&category==="Series"&&!savedShows;
       $("list-toolbar").classList.toggle("hidden",!savedTitlesVisible);
       if(typeof sortMode!=="undefined")sortMode.disabled=libraryOnlyPage&&activeFilter==="Recent";
       mediaList.classList.toggle("hidden",!savedTitlesVisible);
       emptyState.classList.toggle("hidden",!savedTitlesVisible);
+      $("library-shows").classList.toggle("hidden",!overview);
       if(!navigationOnly||libraryRenderDirty||libraryRenderKey!==key){
         if(typeof renderLibraryFeatures==="function")renderLibraryFeatures();
-        const overview=categoryControlsVisible()&&category==="Series"&&!savedShows;
         const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
         emptyState.classList.toggle("hidden",!savedTitlesVisible||rows.length>0);
         if(window.WatchLogGallery){
