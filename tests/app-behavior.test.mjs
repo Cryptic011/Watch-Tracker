@@ -93,34 +93,16 @@ test("Current ordering is chronological and keeps TBA below genuinely current ti
   assert.deepEqual(timeline.map(item => item.title), ["Today", "Yesterday", "Upcoming", "Older", "Renewed"]);
 });
 
-test("Search enters through the shared page animation and honors reduced motion", () => {
-  const c=vm.createContext({console});
-  vm.runInContext(`
-    let primaryPageAnimation=null,savedShows=false,libraryView={},settingsView={},mediaList={};
-    const animations=[],searchPage={animate:(frames,options)=>{animations.push({frames,options});return{cancel(){}};}};
-    const selectedPages=[],$=()=>searchPage,document={visibilityState:"visible",querySelector:selector=>{selectedPages.push(selector);return selector===".search-sheet"?searchPage:null;}},window={matchMedia:()=>({matches:false})};
-    ${extractFunction(html,"animatePrimaryPage")}
-    this.animations=animations;this.selectedPages=selectedPages;this.motion=window;this.animate=animatePrimaryPage;
-  `,c);
-  c.animate("library::false","search");
-  assert.equal(c.animations.length,1);
-  assert.equal(c.selectedPages.at(-1),".search-sheet");
-  assert.equal(c.animations[0].frames[0].transform,"translateY(0)");
-  assert.equal(c.animations[0].frames[1].transform,"translateY(0)");
-  assert.equal(c.animations[0].frames[0].opacity,.88);
-  assert.equal(c.animations[0].options.duration,180);
-  c.motion.matchMedia=()=>({matches:true});
-  c.animate("library::false","search");
-  assert.equal(c.animations.length,1);
-  assert.match(extractFunction(html,"switchTab"),/if\(search\)\{\s*animatePrimaryPage\(previousPage,"search"\);lastAnimatedPage="search";\s*activateTitleSearch\(\);/);
+test("Search opens without a page entrance animation", () => {
+  const switchTab=extractFunction(html,"switchTab");
+  assert.doesNotMatch(html,/function animatePrimaryPage|animatePrimaryPage\(/);
+  assert.match(switchTab,/if\(search\)\{\s*activateTitleSearch\(\);if\(typeof recordAppNavigation==="function"\)recordAppNavigation\(\);return;/);
 });
 
-test("Bottom-tab navigation renders each destination before animating it", () => {
+test("Bottom-tab navigation renders destinations immediately without animation", () => {
   const switchTab=extractFunction(html,"switchTab");
-  const renderIndex=switchTab.indexOf("render(true);");
-  const animationIndex=switchTab.indexOf("animatePrimaryPage(previousPage,pageKey)");
-  assert.ok(renderIndex>=0&&renderIndex<animationIndex);
-  assert.doesNotMatch(switchTab,/scheduleNavigationRender/);
+  assert.match(switchTab,/render\(true\);/);
+  assert.doesNotMatch(switchTab,/animatePrimaryPage|\.animate\(|scheduleNavigationRender/);
   const render=extractFunction(html,"render");
   assert.match(render,/if\(calendarOnlyPage\)\{\s*\$\("list-toolbar"\)[\s\S]*?renderDashboard\(\);/);
   assert.match(render,/if\(!navigationOnly\|\|homeRenderDirty\|\|homeRenderKey!==key\)/);
