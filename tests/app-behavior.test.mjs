@@ -99,40 +99,16 @@ test("Search opens without a page entrance animation", () => {
   assert.match(switchTab,/if\(search\)\{\s*activateTitleSearch\(\);if\(typeof recordAppNavigation==="function"\)recordAppNavigation\(\);return;/);
 });
 
-test("Bottom-tab navigation paints selection before rendering page content", () => {
-  const frames=[],tasks=[];
-  const context=vm.createContext({
-    frames,tasks,
-    requestAnimationFrame:callback=>frames.push(callback),
-    setTimeout:callback=>tasks.push(callback)
-  });
-  vm.runInContext(`
-    let navigationRenderRevision=0,renderCalls=[];
-    function render(navigationOnly=false){navigationRenderRevision++;renderCalls.push(navigationOnly);}
-    ${extractFunction(html,"scheduleNavigationRender")}
-  `,context);
-  const calls=()=>Array.from(vm.runInContext("renderCalls",context));
-  context.scheduleNavigationRender();
-  context.scheduleNavigationRender();
-  assert.deepEqual(calls(),[]);
-  frames.shift()();
-  frames.shift()();
-  tasks.shift()();
-  assert.deepEqual(calls(),[]);
-  tasks.shift()();
-  assert.deepEqual(calls(),[true]);
-
-  context.scheduleNavigationRender();
-  frames.shift()();
-  vm.runInContext("render()",context);
-  tasks.shift()();
-  assert.deepEqual(calls(),[true,false]);
-
+test("Bottom-tab navigation shows and renders the destination in the same turn", () => {
   const switchTab=extractFunction(html,"switchTab");
-  assert.match(switchTab,/navigationRenderRevision\+\+;/);
-  assert.match(switchTab,/if\(navigationRenderingDeferred\)scheduleNavigationRender\(\);else render\(true\);/);
-  assert.doesNotMatch(switchTab,/animatePrimaryPage|\.animate\(/);
-  assert.match(extractFunction(html,"goToTabHome"),/navigationRenderingDeferred=true;[\s\S]*finally\{navigationRenderingDeferred=false;\}/);
+  const selection=switchTab.indexOf("updateTabSelection(primaryTab);");
+  const visibility=switchTab.indexOf('libraryView.classList.toggle("hidden",settings);');
+  const render=switchTab.indexOf("render(true);");
+  assert.ok(selection>=0&&visibility>selection&&render>visibility,
+    "selection and destination visibility are updated before the immediate render");
+  assert.ok(switchTab.includes("if(!settings){")&&render>switchTab.indexOf("if(!settings){"));
+  assert.doesNotMatch(switchTab,/scheduleNavigationRender|navigationRenderingDeferred|animatePrimaryPage|\.animate\(/);
+  assert.doesNotMatch(extractFunction(html,"goToTabHome"),/requestAnimationFrame|setTimeout/);
 });
  
 test("Current airing shows use next release, independent of status and watched date", () => {
