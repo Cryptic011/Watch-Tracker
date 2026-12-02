@@ -499,7 +499,7 @@
   enforceBottomNavigation();
   document.querySelectorAll(".bottom-tabs .tab-btn").forEach(b=>b.onclick=()=>{
     if(b.dataset.tab==='search'&&currentTab==='search'){discoveryInput.focus({preventScroll:true});return;}
-    goToTabHome(b.dataset.tab);
+    goToTabHome(b.dataset.tab,b.dataset.tab==='collection'?'Series':'');
   });
   libraryView.addEventListener('click',event=>{
     const shortcut=event.target.closest('[data-home-link]');

@@ -127,6 +127,12 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
   assert.equal(await page.locator('#home-view').isVisible(),true);
+  await page.locator('[data-tab="collection"]').click();
+  await page.waitForFunction(()=>currentTab==='library'&&libraryOnlyPage&&window.WatchLogGallery?.getCategory?.()==='Series');
+  assert.equal(await page.getByRole('heading',{name:'Shows',exact:true}).isVisible(),true,'Library opens directly to Series');
+  assert.equal(await page.locator('[data-gallery-category="Series"]').getAttribute('aria-current'),'page','Series is selected by default');
+  assert.equal(await page.locator('.bottom-tabs').isVisible(),true,'the bottom navigation remains available in Series');
+  await page.locator('[data-tab="library"]').click();
   const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('#home-view [data-home-item="home-known"] img,#home-view [data-home-item="home-legacy"] img')];return images.length>=2&&images.every(img=>!img.hidden&&img.naturalWidth>0);});
   await page.waitForFunction(()=>document.querySelector('#home-view [data-home-recommend] img')?.naturalWidth>0);
@@ -136,14 +142,9 @@ const server=http.createServer((req,res)=>{
 
   assert.equal(await page.locator('#library-dashboard').isVisible(),false);
   await page.locator('[data-tab="collection"]').click();
-  assert.equal(await page.locator('.gallery-grid').count(),0,'Library has no duplicate title grid');
-  assert.equal(await page.locator('#list-toolbar').isVisible(),false,'Filters belong to the dedicated pages');
-  assert.equal(await page.locator('[data-home-section="recurring"]').isVisible(),false);
-  assert.equal(await page.locator('#library-shows').isVisible(),false,'Library landing has no Shows dashboard');
-  assert.equal(await page.locator('.library-page-links').isVisible(),true);
-  const dock=await page.locator('#library-entry').boundingBox(),mainDock=await page.locator('.bottom-tabs').boundingBox();
-  assert.ok(dock.height<=60&&dock.y+dock.height<mainDock.y,'The Shows and Films dock sits above the main dock');
-  assert.equal(await page.locator('#library-entry img').count(),0);
+  assert.equal(await page.locator('#library-entry').isVisible(),true,'The type dock stays available in Library');
+  assert.equal(await page.locator('[data-gallery-category="Series"]').getAttribute('aria-current'),'page');
+  assert.equal(await page.locator('.bottom-tabs').isVisible(),true,'The bottom navigation stays available in Library');
   await category('Film').click();
   await page.waitForFunction(()=>{const indicator=document.querySelector('.library-type-indicator').getBoundingClientRect(),selected=document.querySelector('#library-entry button.active').getBoundingClientRect();return Math.abs(indicator.left-selected.left)<1;});
   assert.match(new URL(page.url()).hash,/^#\/collection\/movies/);
@@ -1083,7 +1084,7 @@ const server=http.createServer((req,res)=>{
   });
   const recurring=page.locator('#recurring-weekly-dashboard');
   const calendarView=page.locator('#library-dashboard');
-  assert.equal(await page.locator('[data-shows-section="Watchlist"]').isVisible(),false);
+  assert.equal(await page.locator('[data-shows-section="Watchlist"]').isVisible(),true,'Series shows their Watchlist section');
   assert.equal(await page.locator('[data-home-section="recurring"]').isVisible(),false,'Recurring shows are removed from Library');
   assert.equal(await calendarView.isVisible(),false);
   await page.locator('[data-tab="calendar"]').click();
@@ -1303,10 +1304,9 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="collection"]').click();
   assert.match(new URL(page.url()).hash,/^#\/collection/);
   assert.equal(await page.locator('[data-gallery-category]').count(),2);
-  assert.equal(await page.getByRole('heading',{name:'Library',exact:true}).filter({visible:true}).count(),1,'Library has one heading above its page links');
-  assert.equal(await page.locator('#list-toolbar').evaluate(node=>getComputedStyle(node).borderBottomWidth),'0px','filters flow directly into the category grid');
+  assert.equal(await page.getByRole('heading',{name:'Shows',exact:true}).isVisible(),true,'Library opens on the Series page');
+  assert.equal(await page.locator('[data-gallery-category="Series"]').getAttribute('aria-current'),'page');
   assert.equal(await page.locator('[data-home-section]').first().isVisible(),false);
-  assert.equal(await page.locator('#sort-mode').isVisible(),false);
   await openSavedShows();
   assert.equal(await page.locator('#sort-mode').isVisible(),true);
   assert.equal(await page.locator('#sort-mode').isDisabled(),true,'Recent keeps newest additions first');
@@ -1316,7 +1316,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#continue-watching').isVisible(),false);
   await page.locator('[data-tab="collection"]').click();
   assert.equal(await page.locator('[data-home-section]').first().isVisible(),false);
-  assert.equal(await page.locator('[data-shows-section="Watchlist"]').isVisible(),false);
+  assert.equal(await page.locator('[data-shows-section="Watchlist"]').isVisible(),true);
   assert.equal(await page.locator('[data-gallery-category]').count(),2);
   phase='Trakt import and export';
   await page.locator('[data-tab="settings"]').click();

@@ -1,4 +1,10 @@
 {
+  "d1f6b9c84e2a7135f0d8c6b4a9e3f2175c0d8b6a": {
+    "title": "Open Library directly to Series",
+    "changes": [
+      "Selecting Library now opens the Series view by default while keeping the bottom navigation available."
+    ]
+  },
   "e4e07876027e7a7aa28f4b2ff61dc70157ff6ab4": {
     "title": "Reuse rendered pages to reduce navigation lag",
     "changes": [
