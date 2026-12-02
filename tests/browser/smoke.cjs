@@ -156,12 +156,11 @@ const server=http.createServer((req,res)=>{
   for(const type of ['Series','Film']){
    await category(type).click();
    const motion=await page.locator('.library-type-indicator').evaluate(node=>{
-    const animation=node.getAnimations().find(value=>value.playState==='running');if(!animation)return {running:false};
-    animation.pause();animation.currentTime=Number(animation.effect.getTiming().duration)/2;
-    const x=node.getBoundingClientRect().left,buttons=[...document.querySelectorAll('#library-entry button')].map(button=>button.getBoundingClientRect().left);
-    animation.finish();return {running:true,between:x>Math.min(...buttons)+1&&x<Math.max(...buttons)-1};
+    const running=node.getAnimations().some(value=>value.playState==='running');
+    const x=node.getBoundingClientRect().left,active=document.querySelector('#library-entry button.active').getBoundingClientRect().left;
+    return {running,aligned:Math.abs(x-active)<1};
    });
-   assert.deepEqual(motion,{running:true,between:true},'a tap visibly slides the selector towards '+type);
+   assert.deepEqual(motion,{running:false,aligned:true},'a tap updates the selector immediately to '+type);
    await typeAligned();
   }
   for(const type of ['Series','Film']){
@@ -891,18 +890,13 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!cloudSaveInFlight&&!localSaveInFlight&&mediaItems.length===2);
   assert.equal(items.length,2);
   // Exercise the Settings menu and each drill-in panel in a mobile browser.
-  phase='tinted sliding navigation';
+  phase='instant navigation';
   await page.locator('.bottom-tabs [data-tab="calendar"]').click();
   await page.waitForFunction(()=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="calendar"]').getBoundingClientRect().x)<1);
   await page.locator('.bottom-tabs [data-tab="collection"]').click();
-  await page.waitForFunction(()=>{
-   const x=document.querySelector('.tab-indicator').getBoundingClientRect().x;
-   const target=document.querySelector('.bottom-tabs [data-tab="collection"]').getBoundingClientRect().x;
-   const calendar=document.querySelector('.bottom-tabs [data-tab="calendar"]').getBoundingClientRect().x;
-   return x>target+1&&x<calendar-1;
-  });
   await page.waitForFunction(()=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="collection"]').getBoundingClientRect().x)<1);
-  const dragStart=await page.locator('.bottom-tabs [data-tab="collection"]').boundingBox();
+  assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.getAnimations().some(animation=>animation.playState==='running')),false,'bottom navigation updates without an indicator animation');
+
   const dragEnd=await page.locator('.bottom-tabs [data-tab="settings"]').boundingBox();
   await page.mouse.move(dragStart.x+dragStart.width/2,dragStart.y+dragStart.height/2);
   await page.mouse.down();
@@ -962,15 +956,18 @@ const server=http.createServer((req,res)=>{
    }
   }
   await page.setViewportSize({width:390,height:844});
-  assert.equal(await page.evaluate(()=>{goToTabHome('settings');return settingsView.getAnimations().some(animation=>animation.playState==='running');}),true,'switching pages animates the incoming view');
+  assert.deepEqual(await page.evaluate(()=>{
+   goToTabHome('settings');
+   return {tab:currentTab,visible:!settingsView.classList.contains('hidden'),animations:settingsView.getAnimations().length};
+  }),{tab:'settings',visible:true,animations:0},'switching pages takes effect immediately without animation');
   const rapid=await page.evaluate(()=>{
    goToTabHome('library');goToTabHome('settings');goToTabHome('library');
-   return {tab:currentTab,settingsHidden:settingsView.classList.contains('hidden'),oldAnimations:settingsView.getAnimations().length};
+   return {tab:currentTab,settingsHidden:settingsView.classList.contains('hidden'),animations:settingsView.getAnimations().length};
   });
-  assert.deepEqual(rapid,{tab:'library',settingsHidden:true,oldAnimations:0},'rapid switches take effect immediately and cancel old motion');
+  assert.deepEqual(rapid,{tab:'library',settingsHidden:true,animations:0},'rapid switches take effect immediately without starting animations');
   await page.emulateMedia({reducedMotion:'reduce'});
-  assert.equal(await page.evaluate(()=>{goToTabHome('settings');return settingsView.getAnimations().length;}),0,'reduced motion skips page animations');
-  await page.emulateMedia({reducedMotion:'no-preference'});
+  assert.equal(await page.evaluate(()=>{goToTabHome('settings');return settingsView.getAnimations().length;}),0,'reduced motion has no page animations to suppress');
+
   await assertSettingsOnly();
   phase='settings visibility';
   await page.locator('#whats-new-button').click();
