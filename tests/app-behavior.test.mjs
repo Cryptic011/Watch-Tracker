@@ -130,9 +130,10 @@ test("Bottom-tab navigation paints selection before rendering page content", () 
 
   const switchTab=extractFunction(html,"switchTab");
   assert.match(switchTab,/navigationRenderRevision\+\+;/);
-  assert.match(switchTab,/scheduleNavigationRender\(\);/);
-  assert.doesNotMatch(switchTab,/render\(true\);|animatePrimaryPage|\.animate\(/);
+  assert.match(switchTab,/if\(navigationRenderingDeferred\)scheduleNavigationRender\(\);else render\(true\);/);
+  assert.doesNotMatch(switchTab,/animatePrimaryPage|\.animate\(/);
   assert.match(extractFunction(html,"render"),/navigationRenderRevision\+\+;/);
+  assert.match(extractFunction(html,"goToTabHome"),/navigationRenderingDeferred=true;[\s\S]*finally\{navigationRenderingDeferred=false;\}/);
 });
  
 test("Current airing shows use next release, independent of status and watched date", () => {
