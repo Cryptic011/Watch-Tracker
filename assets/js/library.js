@@ -494,7 +494,10 @@
     }
     pauseTitleSearch();
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
-    if(!settings){$("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";scheduleNavigationRender();}
+    if(!settings){
+      $("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";
+      if(navigationRenderingDeferred)scheduleNavigationRender();else render(true);
+    }
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
   enforceBottomNavigation();
@@ -532,7 +535,7 @@
   sortMode.onchange=e=>{activeSort=e.target.value;safeWriteJSON(SORT_KEY,activeSort);render();if(typeof recordAppNavigation==="function")recordAppNavigation();};
 
   const mediaSearchTextCache=new WeakMap();
-  let renderFrame=0,navigationRenderRevision=0;
+  let renderFrame=0,navigationRenderRevision=0,navigationRenderingDeferred=false;
   let homeRenderDirty=true,libraryRenderDirty=true,scheduleRenderDirty=true;
   let homeRenderKey="",libraryRenderKey="",scheduleRenderKey="";
   function mediaSearchInfo(item){
