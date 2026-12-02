@@ -77,9 +77,7 @@ function goToTabHome(tab,category='',savedShows=false){
   if(!['library','calendar','recurring','collection','search','settings'].includes(tab))tab='library';
   saveNavigationPosition();
   if(tab==='search'&&typeof resetTitleSearch==='function')resetTitleSearch();
-  navigationRenderingDeferred=true;
-  try{applyAppPage({tab,category:tab==='collection'?category:'',savedShows,schedule:'',calendarRange:'upcoming',settings:'',title:'',scope:'',query:'',filter:tab==='collection'?'Recent':'All',searchText:'',searchFormat:'All',scroll:0,dialogScroll:0});}
-  finally{navigationRenderingDeferred=false;}
+  applyAppPage({tab,category:tab==='collection'?category:'',savedShows,schedule:'',calendarRange:'upcoming',settings:'',title:'',scope:'',query:'',filter:tab==='collection'?'Recent':'All',searchText:'',searchFormat:'All',scroll:0,dialogScroll:0});
   recordAppNavigation();
 }
 function initAppNavigation(){
