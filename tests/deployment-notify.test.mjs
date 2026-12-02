@@ -15,7 +15,7 @@ test('Completed workflow run status is sent privately with the source run number
  assert.equal(request.url,'https://backend.test/functions/v1/watchlog-reminders');
  assert.equal(request.options.headers['x-github-token'],undefined);
  assert.equal(request.options.headers['X-WatchLog-Deployment'],'signed-job-identity');
- assert.deepEqual(JSON.parse(request.options.body),{action:'deployment_status',runId:'12345',runNumber:'197',runAttempt:'2',failureSummary:'',sha,status:'success',commitUrl:`https://github.com/Cryptic011/Watched-Tracker/commit/${sha}`});
+ assert.deepEqual(JSON.parse(request.options.body),{action:'deployment_status',runId:'12345',runNumber:'197',runAttempt:'2',failureSummary:'',sha,status:'success',commitUrl:`https://github.com/Cryptic011/Watch-Tracker/commit/${sha}`});
 });
 test('Notification endpoint errors do not turn a successful deployment into a failure',async()=>{
  await run(async(url)=>String(url).includes('api.github.com')?({ok:true,json:async()=>({total_count:351})}):({ok:false,status:503,text:async()=> 'backend unavailable'}));
