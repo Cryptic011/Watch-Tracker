@@ -495,7 +495,7 @@
     if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
     if(!settings){
       $("list-label").textContent=tab==="watchlist"?"Upcoming Premieres":tab==="history"?"Watch History":"Titles";
-      render(true);
+      scheduleNavigationRender();
     }
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
@@ -711,6 +711,14 @@
     catch(error){bulkStatus.textContent='Saving needs attention. Your changes remain open and will retry automatically.';}
     finally{buttons.forEach(button=>button.disabled=false);}
   });
+  let navigationRenderFrame=0;
+  function scheduleNavigationRender(){
+    if(navigationRenderFrame)return;
+    navigationRenderFrame=requestAnimationFrame(()=>{
+      navigationRenderFrame=0;
+      render(true);
+    });
+  }
   function scheduleRender(){if(renderFrame)return;renderFrame=requestAnimationFrame(()=>{renderFrame=0;render();});}
   searchInput.addEventListener('focus',()=>openTitleSearch(searchInput.value.trim()));
   searchInput.oninput=e=>openTitleSearch(e.target.value.trim());

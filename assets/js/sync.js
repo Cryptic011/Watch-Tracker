@@ -842,6 +842,14 @@
     const cached=await loadCacheRecord();
     if(cached?.dirty===true)markPending(true);
     for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
+    // Paint the last on-device library before waiting for the cloud round-trip.
+    // The cloud snapshot is reconciled below without blocking the first screen.
+    if(Array.isArray(cached?.items)){
+      mediaItems=cached.items;
+      setAuthScreenVisible(false);
+      render();
+      if(typeof initAppNavigation==="function")initAppNavigation();
+    }
     localSaveSequence=Math.max(localSaveSequence,Number(cached?.localSequence)||0);
     if(cached?.items)setCloudBaseline(Array.isArray(cached.cloudItems)?cached.cloudItems:cached.items,Number(cached.cloudRevision??saved.revision??0),currentUser.id);
     if(navigator.onLine===false&&Array.isArray(cached?.items)){

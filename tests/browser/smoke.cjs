@@ -255,7 +255,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.bottom-tabs [data-tab="collection"]').click();
   assert.equal(changelogRequests,0,'startup does not request workflow history');
   await page.locator('[data-tab="calendar"]').click();
-  const agendaProof=await page.evaluate(()=>{
+  const agendaProof=await page.evaluate(async()=>{
    const saved=mediaItems,range=selectedCalendarRange,now=new Date(),today=new Date(now);today.setUTCHours(0,0,0,0);
    const day=offset=>new Date(today.getTime()+offset*86400000).toISOString().slice(0,10);
    const monday=new Date(today);monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
@@ -270,6 +270,8 @@ const server=http.createServer((req,res)=>{
     mediaItems=mediaItems.map(item=>({...item,filmReleaseDate:item.filmReleaseDate.length===10?item.filmReleaseDate+'T18:00:00Z':item.filmReleaseDate,filmReleaseSource:'Official test listing',platform:'Test streaming'}));
     render();
     switchTab('calendar');
+    // Wait for the deferred destination render to reach the browser paint.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const root=document.querySelector('#library-dashboard'),card=root.querySelector('.release-card').getBoundingClientRect(),poster=root.querySelector('.calendar-poster').getBoundingClientRect();
     return {posterAligned:Math.abs(card.left-poster.left)<1&&Math.abs(card.top-poster.top)<1&&Math.abs(poster.height/poster.width-1.5)<.02,posterWidth:poster.width,period:root.querySelector('.calendar-period>span').textContent,controls:root.querySelectorAll('[data-calendar-range],.calendar-range').length,
       days:root.querySelectorAll('.release-day').length,posters:root.querySelectorAll('.calendar-poster img').length,
