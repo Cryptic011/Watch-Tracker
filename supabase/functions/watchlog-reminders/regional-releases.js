@@ -91,7 +91,9 @@
       :dateInZone(raw,'Europe/London');
     return localTimeInZone(platformDate,8,'Europe/London');
   }
-  async function refresh(){}
+  // Keep the mirrored browser/worker source identical. No regional provider
+  // refresh is implemented here, so explicitly report an unchanged result.
+  async function refresh(){return false;}
   const platformKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9+]/g,'').replace(/^paramountplus$/,'paramount+');
   function dateOnlyReleaseValue(raw,timeConfirmed=false){
     if(timeConfirmed===true)return false;

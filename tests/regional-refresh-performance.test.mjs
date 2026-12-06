@@ -59,8 +59,8 @@ test('A refresh rerenders once only when schedule data actually changed',async()
   assert.equal(context.renderCount,1);
 
   const rejected=createHarness(()=>Promise.reject(new Error('provider temporarily unavailable')));
-  vm.runInContext(`mediaItems=[{id:'ncis',tvmazeShowId:'123',nextEpisodeDate:'2026-12-09T20:00:00.000Z'}];`,rejected);
-  vm.runInContext('refreshRegionalReleaseSources()',rejected);
+  vm.runInContext(`mediaItems=[{id:'ncis',tvmazeShowId:'123',nextEpisodeDate:'2026-12-09T20:00:00.000Z'}];`,rejected.context);
+  vm.runInContext('refreshRegionalReleaseSources()',rejected.context);
   await new Promise(resolve=>setTimeout(resolve,0));
-  assert.equal(rejected.renderCount,0,'a failed fetch must not force a render');
+  assert.equal(rejected.metrics.renders,0,'a failed fetch must not force a render');
 });
