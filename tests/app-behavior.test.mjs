@@ -68,7 +68,7 @@ test("Current ordering is chronological and keeps TBA below genuinely current ti
   const api = loadFunctions([
     "toMillis", "addedSortTime", "releaseSortInfo", "compareReleaseRecency",
     "isEpisodeTrackable", "positiveEpisodeMap", "releasedEpisodeCounts",
-    "currentSortInfo", "upcomingSortInfo", "compareCurrentOrder",
+    "isDateOnlyReleaseValue", "currentSortInfo", "upcomingSortInfo", "compareCurrentOrder",
   ], "const titleCollator=new Intl.Collator('en-GB',{sensitivity:'base',numeric:true});");
   const now = new Date("2026-08-31T16:50:00Z").getTime();
   const rows = [
@@ -126,7 +126,7 @@ test("Current airing shows use next release, independent of status and watched d
 });
 
 test("Upcoming TV releases remain visible for 24 hours after their release time", () => {
-  const api = loadFunctions(["upcomingSortInfo", "dateOnlyInput"]);
+  const api = loadFunctions(["upcomingSortInfo", "dateOnlyInput", "isDateOnlyReleaseValue"]);
   const dateOnlyItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: api.dateOnlyInput("2026-09-02") };
   const evening = new Date("2026-09-02T20:00:00+01:00").getTime();
   const nextDay = new Date("2026-09-03T00:01:00Z").getTime();
@@ -136,6 +136,13 @@ test("Upcoming TV releases remain visible for 24 hours after their release time"
   assert.equal(api.upcomingSortInfo(dateOnlyItem, evening).dateOnly, true);
   assert.equal(api.upcomingSortInfo(dateOnlyItem, nextDay).rank, 2);
   assert.equal(api.upcomingSortInfo(dateOnlyItem, nextDayAfter24Hours).rank, 0);
+
+  const isoDateOnlyItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: "2026-09-02T12:00:00.000Z" };
+  assert.equal(api.isDateOnlyReleaseValue(isoDateOnlyItem.nextSeasonDate), true);
+  assert.equal(api.upcomingSortInfo(isoDateOnlyItem, evening).dateOnly, true);
+  const confirmedNoonItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: "2026-09-02T12:00:00.000Z", nextSeasonTimeConfirmed: true };
+  assert.equal(api.isDateOnlyReleaseValue(confirmedNoonItem.nextSeasonDate, true), false);
+  assert.equal(api.upcomingSortInfo(confirmedNoonItem, evening).dateOnly, false);
 
   const timedItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: "2026-09-02T20:00:00+01:00" };
   const before24Hours = new Date("2026-09-03T19:59:00+01:00").getTime();

@@ -193,3 +193,6 @@ html[data-theme="light"] .calendar-agenda .release-card{background:#eef1f5}
 .calendar-only-page .calendar-agenda .release-card{grid-template-columns:62px minmax(0,1fr);min-height:93px;margin:8px 0}
 .calendar-only-page .calendar-agenda .calendar-poster{width:62px;min-height:93px}
 .calendar-only-page .calendar-agenda .release-card-copy{padding-block:9px;gap:3px}
+
+/* Keep the final Calendar rows scrollable clear of the floating tab dock. */
+body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom,0px) + 96px))}

@@ -1093,14 +1093,20 @@
     if(ar.bucket===1&&ar.time!==br.time)return ar.time-br.time;
     return addedSortTime(b)-addedSortTime(a)||titleCollator.compare(a.title||"",b.title||"");
   }
+  function isDateOnlyReleaseValue(value,releaseTimeConfirmed=false){
+    if(releaseTimeConfirmed===true)return false;
+    const raw=String(value||"").trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw)||
+      /^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw);
+  }
   function currentSortInfo(item,now=Date.now()){
     if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);
     if(typeof regionalScheduleEvent==='function'&&regionalScheduleEvent(item,{raw:item.latestEpisodeDate||item.nextEpisodeDate}).releaseSourceMismatch)return{current:false,phase:0,time:0,kind:"tba"};
     const day=24*60*60*1000;
-    const eventInfo=value=>{
+    const eventInfo=(value,releaseTimeConfirmed=false)=>{
       const raw=String(value||"").trim();
       if(!raw)return{time:0,dateOnly:false,dayStart:0,validThrough:0};
-      const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00)?$/.test(raw);
+      const dateOnly=isDateOnlyReleaseValue(raw,releaseTimeConfirmed);
       const datePart=raw.slice(0,10);
       const time=new Date(dateOnly?`${datePart}T12:00:00Z`:raw).getTime();
       const dayStart=dateOnly?new Date(`${datePart}T00:00:00Z`).getTime():time;
@@ -1114,14 +1120,14 @@
     };
 
     if(isEpisodeTrackable(item)){
-      const latestEpisode=eventInfo(item.latestEpisodeDate);
+      const latestEpisode=eventInfo(item.latestEpisodeDate,item.latestEpisodeTimeConfirmed===true);
       let latestTimelineEpisode=latestEpisode;
       for(const episode of (Array.isArray(item?.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[])){
-        const time=eventInfo(episode?.raw);
+        const time=eventInfo(episode?.raw,episode?.releaseTimeConfirmed===true);
         if(time.time>latestTimelineEpisode.time&&time.time<=now&&now-time.time<=day)latestTimelineEpisode=time;
       }
-      const nextEpisode=eventInfo(item.nextEpisodeDate);
-      const nextSeason=eventInfo(item.nextSeasonDate);
+      const nextEpisode=eventInfo(item.nextEpisodeDate,item.nextEpisodeTimeConfirmed===true);
+      const nextSeason=eventInfo(item.nextSeasonDate,item.nextSeasonTimeConfirmed===true);
       const latestEpisodeAired=latestTimelineEpisode.time>0&&(latestTimelineEpisode.dateOnly?latestTimelineEpisode.dayStart<=now:latestTimelineEpisode.time<=now);
 
       // An active episode run is ordered by the NEXT release, not the last
@@ -1153,7 +1159,7 @@
     }
 
     if(item?.type==="Film"){
-      const release=eventInfo(item.filmReleaseDate);
+      const release=eventInfo(item.filmReleaseDate,item.filmReleaseTimeConfirmed===true);
       const released=release.time>0&&(release.dateOnly?release.dayStart<=now:release.time<=now);
       if(released&&now-release.dayStart<=120*day)return{current:true,phase:3,time:release.time,kind:"aired"};
       if(release.time>now)return{current:true,phase:2,time:release.time,kind:"upcoming"};
@@ -1192,29 +1198,29 @@
     if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);
     if(typeof regionalScheduleItem==='function')item=regionalScheduleItem(item);
     const events=[],announcements=[],releaseRetentionMs=24*60*60*1000,graceStart=now-releaseRetentionMs;
-    const eventTime=value=>{
-      const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{raw:value}):{raw:value};
-      const raw=String(resolved.raw||""),dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00)?$/.test(raw);
+    const eventTime=(value,releaseTimeConfirmed=false)=>{
+      const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{raw:value,releaseTimeConfirmed}):{raw:value,releaseTimeConfirmed};
+      const raw=String(resolved.raw||""),dateOnly=isDateOnlyReleaseValue(raw,resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true);
       const day=raw.slice(0,10),time=raw?new Date(dateOnly?`${day}T12:00:00Z`:raw).getTime():0;
       const validThrough=time+releaseRetentionMs;
       return{time:Number.isFinite(time)?time:0,dateOnly,validThrough:Number.isFinite(validThrough)?validThrough:0,streamingUnconfirmed:resolved.streamingUnconfirmed===true,releaseSourceMismatch:resolved.releaseSourceMismatch===true};
     };
     if(item?.type==="Film"){
       if(item.filmReleaseDate){
-        const value=eventTime(item.filmReleaseDate),today=new Date(now);today.setUTCHours(0,0,0,0);
+        const value=eventTime(item.filmReleaseDate,item.filmReleaseTimeConfirmed===true),today=new Date(now);today.setUTCHours(0,0,0,0);
         if(value.time>=today.getTime())events.push({kind:"film",...value});
       }
     }else{
       const episodeDate=String(item?.nextEpisodeDate||"").trim(),seasonDate=String(item?.nextSeasonDate||"").trim();
-      const episodeTime=eventTime(episodeDate),seasonTime=eventTime(seasonDate);
+      const episodeTime=eventTime(episodeDate,item.nextEpisodeTimeConfirmed===true),seasonTime=eventTime(seasonDate,item.nextSeasonTimeConfirmed===true);
       const scheduledEvents=(Array.isArray(item?.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[])
-        .map(ep=>({ep,time:eventTime(ep?.raw)}))
+        .map(ep=>({ep,time:eventTime(ep?.raw,ep?.releaseTimeConfirmed===true)}))
         .filter(entry=>entry.time.time>0&&entry.time.time>=graceStart)
         .map(entry=>({kind:"episode",...entry.time,number:entry.ep?.number||null,season:Number(entry.ep?.season)||null}));
       events.push(...scheduledEvents);
       // Broadcast providers may already have advanced to next week's episode
       // while the latest episode is still pending on the selected platform.
-      const latestTime=eventTime(item?.latestEpisodeDate);
+      const latestTime=eventTime(item?.latestEpisodeDate,item.latestEpisodeTimeConfirmed===true);
       if(latestTime.time>now&&Number(item?.latestEpisodeNum)>0){
         events.push({kind:"episode",...latestTime,number:item.latestEpisodeNum,season:Number(item?.airingSeason||item?.curSeason||item?.nextSeasonNum)||null});
       }

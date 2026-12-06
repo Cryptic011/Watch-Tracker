@@ -93,6 +93,12 @@
   }
   async function refresh(){}
   const platformKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9+]/g,'').replace(/^paramountplus$/,'paramount+');
+  function dateOnlyReleaseValue(raw,timeConfirmed=false){
+    if(timeConfirmed===true)return false;
+    const value=String(raw||'').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(value)||
+      /^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(value);
+  }
   function officialEpisode(rule,season,episode){
     return (rule?.officialEpisodes||[]).find(row=>Number(row.season)===Number(season)&&Number(row.episode)===Number(episode))||null;
   }
@@ -106,12 +112,18 @@
     const official=rule&&officialEpisode(rule,event.season,event.number);
     if(official)return resolvedOfficialEvent(event,official,item);
     const raw=event.broadcastRaw||event.raw;
+    const selected=platformKey(item.platform),source=platformKey(event.broadcastPlatform||item.broadcastPlatform);
+    const mismatch=item.type!=='Film'&&selected&&selected!=='other'&&selected!==source;
+    // Noon UTC is the legacy date-only sentinel used by date inputs and sync.
+    // Canonicalise it before the platform clock can mistake it for an airtime.
+    if(dateOnlyReleaseValue(raw,event.releaseTimeConfirmed===true)){
+      return {...event,raw:String(raw).slice(0,10),platform:item.platform||item.broadcastPlatform,
+        streamingUnconfirmed:true,releaseSourceMismatch:Boolean(mismatch),releaseSchedule:null};
+    }
     const timed=(item.type!=='Film'||Boolean(String(item.filmReleaseSource||'').trim()))&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(raw||''))&&Number.isFinite(Date.parse(raw));
     if(timed&&rule)return {...event,raw:platformReleaseTime(raw,rule,event,item),broadcastRaw:raw,platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,releaseTimeConfirmed:false,
       releaseSchedule:{key:`${rule.name}-gb-paramount-0800`,platform:item.platform,country:'GB'}};
     // A broadcast timestamp cannot be presented as a different service's release.
-    const selected=platformKey(item.platform),source=platformKey(event.broadcastPlatform||item.broadcastPlatform);
-    const mismatch=item.type!=='Film'&&selected&&selected!=='other'&&selected!==source;
     return {...event,raw,platform:item.platform||item.broadcastPlatform,streamingUnconfirmed:!timed||Boolean(mismatch),releaseSourceMismatch:Boolean(mismatch),
       releaseSchedule:timed&&!mismatch?{key:'provider-airtime',platform:item.platform||item.broadcastPlatform||''}:null};
   }

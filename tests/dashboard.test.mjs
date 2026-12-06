@@ -11,7 +11,7 @@ const helper=suite.slice(suite.indexOf('function extractFunction'),suite.indexOf
 const {extractFunction}=new Function('html','assert','vm',helper+'\nreturn {extractFunction};')(html,assert,vm);
 function app(){
  const c=vm.createContext({Date,console});
- vm.runInContext(['toMillis','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','calendarWindowEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
+ vm.runInContext(['toMillis','isDateOnlyReleaseValue','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','calendarWindowEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
 }
 test('The real release resolver excludes a broadcast from an unmatched selected streaming platform',()=>{
  const c=app();vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
@@ -522,13 +522,21 @@ test('Announced dates stay available without appearing as confirmed release time
  c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
  const result=c.calendarWindowEvents([
   {id:'date',title:'Date-only film',type:'Film',filmReleaseDate:'2026-11-25'},
+  {id:'date-time-only',title:'Date-only timestamp',type:'Series',platform:'Disney+',broadcastPlatform:'Disney+',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-11-25T12:00:00.000Z'}]},
+  {id:'confirmed-noon',title:'Confirmed noon release',type:'Series',platform:'Disney+',broadcastPlatform:'Disney+',scheduledEpisodeReleases:[{season:1,number:3,raw:'2026-11-25T12:00:00.000Z',releaseTimeConfirmed:true}]},
   {id:'mismatch',title:'Different streaming platform',type:'Series',platform:'Netflix',broadcastPlatform:'BBC One',scheduledEpisodeReleases:[{season:1,number:1,raw:'2026-11-25'}]}
  ],'upcoming',new Date('2026-11-22T00:00:00Z'));
- assert.equal(result.events.length,0);
- assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['date']);
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['confirmed-noon']);
+ assert.equal(result.events[0].date.toISOString(),'2026-11-25T12:00:00.000Z');
+ assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id).sort(),['date','date-time-only']);
  assert.equal(result.unknown[0].item?.id||result.unknown[0].id,'mismatch');
  c.esc=String;
  c.DASHBOARD_PRIOR_DATE_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
  vm.runInContext(extractFunction(html,'releaseAgendaDateOnly'),c);
  assert.match(c.releaseAgendaDateOnly(result.unconfirmedTimes),/Dates without a confirmed time[\s\S]*Date-only film[\s\S]*25 Nov/);
+});
+
+test('Calendar content reserves clearance above the fixed navigation dock',()=>{
+ const css=fs.readFileSync(new URL('../assets/css/dashboard.css',import.meta.url),'utf8');
+ assert.match(css,/body\.calendar-only-page\s*\{\s*padding-bottom:\s*max\(110px,calc\(env\(safe-area-inset-bottom,0px\) \+ 96px\)\)\s*\}/);
 });

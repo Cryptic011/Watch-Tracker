@@ -4,6 +4,22 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8');
 function engine(){const c=vm.createContext({Intl,Date,URL,AbortSignal});vm.runInContext(source,c);return c.WatchLogRegionalReleases;}
+test('Noon UTC sentinels remain date-only unless the source confirms a release time',()=>{
+ const api=engine();
+ const item={type:'Series',title:'Example',platform:'Disney+',broadcastPlatform:'Disney+'};
+ const dateOnly=api.resolveEvent(item,{season:1,number:2,raw:'2026-12-11T12:00:00.000Z'},{country:'GB'});
+ assert.equal(dateOnly.raw,'2026-12-11');
+ assert.equal(dateOnly.streamingUnconfirmed,true);
+ assert.equal(dateOnly.releaseSchedule,null);
+ const confirmed=api.resolveEvent(item,{season:1,number:3,raw:'2026-12-11T12:00:00.000Z',releaseTimeConfirmed:true},{country:'GB'});
+ assert.equal(confirmed.raw,'2026-12-11T12:00:00.000Z');
+ assert.equal(confirmed.streamingUnconfirmed,false);
+ const paramount=api.resolveEvent({...item,platform:'Paramount+',broadcastPlatform:'CBS'},
+  {season:2,number:9,raw:'2026-12-11T12:00:00.000Z'},{country:'GB'});
+ assert.equal(paramount.raw,'2026-12-11');
+ assert.equal(paramount.streamingUnconfirmed,true);
+ assert.equal(paramount.releaseSourceMismatch,true);
+});
 test('Catalogue defaults match verified UK streaming identities and preserve explicit choices and other regions',()=>{
  const api=engine(),item={title:'Marshals',format:'Series',tvmazeId:'84526',platform:'CBS'};
  assert.equal(api.catalogueItem(item,{country:'GB'}).platform,'Paramount+');
