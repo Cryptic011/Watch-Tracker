@@ -91,8 +91,8 @@
       :dateInZone(raw,'Europe/London');
     return localTimeInZone(platformDate,8,'Europe/London');
   }
-  // Return false until a live regional provider refresh is implemented.
-  // Callers must not trigger a full app render for this no-op result.
+  // Keep browser and reminder-worker copies in sync. No regional provider refresh
+  // is implemented, so explicitly report that no schedule data changed.
   async function refresh(){return false;}
   const platformKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9+]/g,'').replace(/^paramountplus$/,'paramount+');
   function dateOnlyReleaseValue(raw,timeConfirmed=false){
