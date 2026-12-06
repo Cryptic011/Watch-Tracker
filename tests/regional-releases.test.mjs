@@ -100,3 +100,15 @@ test('Every selected Paramount+ UK series uses 08:00 UK time, with CBS dates shi
   assert.equal(api.resolveEvent({...item,imdbId:'tt99999999'},{raw},{country:'GB'}).raw,expected,'Paramount+ rule applies regardless of title identity');
  }
 });
+
+test('Sheriff Country official episode titles never leak into other Paramount+ series',()=>{
+ const api=engine(),item={type:'Series',title:'Marshals',tvmazeShowId:'84526',imdbId:'tt36849871',platform:'Paramount+',broadcastPlatform:'CBS'};
+ const event=api.resolveEvent(item,{season:2,number:7,raw:'2026-12-05T01:00:00Z',title:''},{country:'GB'});
+ assert.equal(event.raw,'2026-12-05T08:00:00.000Z','the general Paramount+ UK 08:00 rule remains active');
+ assert.equal(event.title,'','Sheriff Country episode title is not borrowed');
+ assert.equal(event.officialRelease,undefined,'the event is not misidentified as a Sheriff Country official episode');
+ const sheriff=api.resolveEvent({...item,title:'Sheriff Country',tvmazeShowId:'76568',imdbId:'tt32268630'},
+  {season:2,number:7,raw:'2026-12-05T01:00:00Z'},{country:'GB'});
+ assert.equal(sheriff.title,'Stand Your Ground');
+ assert.equal(sheriff.officialRelease,true);
+});
