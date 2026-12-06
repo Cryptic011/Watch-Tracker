@@ -237,3 +237,35 @@ test('Settings, Search and Calendar page renders do not rescan the Library statu
  assert.equal(counts,0);
  assert.equal(trackers,3);
 });
+
+
+test('Home builds all visible shelves and recommendation seeds in one library pass',()=>{
+ const c=functions(['insertHomeTopRow','homeActivityTime','homeShelfData'],{
+  recentAdditionTime:item=>Number(item.createdAt)||0,
+  isEpisodeTrackable:item=>item.type==='Series',
+  homeActivityTime:item=>Number(item.activity)||0,
+  nextWatchEpisode:item=>item.next?{season:1,episode:item.next}:null,
+  titleCollator:new Intl.Collator('en')
+ });
+ const source=Array.from({length:4000},(_,id)=>({
+  id,title:'Show '+id,type:id%4===0?'Film':'Series',archived:id%17===0,
+  createdAt:(id*47)%997,activity:id%5===0?id+1:0,next:id%3===0?id%10+1:0,
+  favorite:id%13===0,status:id%7===0?'Watching':'Planned',watchedEpisodes:id%5===0?{1:[1]}:{}
+ }));
+ let addedCalls=0;
+ c.recentAdditionTime=item=>{addedCalls++;return Number(item.createdAt)||0;};
+ const actual=c.homeShelfData(source);
+ const visible=source.filter(item=>!item.archived);
+ const referenceRecent=[...visible].sort((a,b)=>b.createdAt-a.createdAt).slice(0,12).map(item=>item.id);
+ const referenceContinue=visible.filter(item=>item.type==='Series'&&item.activity&&item.next)
+  .sort((a,b)=>b.activity-a.activity).slice(0,12).map(item=>item.id);
+ const referenceSeeds=visible.map(item=>{
+  const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
+  return{item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0)};
+ }).sort((a,b)=>b.weight-a.weight||b.item.createdAt-a.item.createdAt).slice(0,32).map(({item})=>item.id);
+ assert.deepEqual(Array.from(actual.recent,row=>row.item.id),referenceRecent);
+ assert.deepEqual(Array.from(actual.continued,row=>row.item.id),referenceContinue);
+ assert.deepEqual(actual.items.map(item=>item.id),visible.map(item=>item.id));
+ assert.deepEqual(actual.seeds.map(row=>row.title),referenceSeeds.map(id=>'Show '+id));
+ assert.equal(addedCalls,source.length,'each source item is ranked during the one pass');
+});

@@ -6,18 +6,21 @@ function homePoster(item,attributes,subtitle=''){
   const artwork=homeArtworkItem(item),key=`${artwork.type}:${artwork.imdbId||artwork.tvmazeShowId||artwork.id}`;
   return `<button type="button" class="home-poster" ${attributes}><span class="home-poster-art"><span>${esc(item.title)}</span><img hidden alt="" data-art="${esc(key)}" decoding="async"></span><strong>${esc(item.title)}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:''}</button>`;
 }
+function insertHomeTopRow(selected,item,rank,limit,compareRanks){
+  let index=0;
+  // Insert after equal-ranked rows to preserve Array#sort's stable order.
+  while(index<selected.length&&compareRanks(selected[index].rank,rank)<=0)index++;
+  if(index>=limit)return;
+  selected.splice(index,0,{item,rank});
+  if(selected.length>limit)selected.pop();
+}
 function topHomeRows(items,limit,rankFor,compareRanks){
   const maximum=Math.max(0,Math.floor(Number(limit)||0)),selected=[];
   if(!maximum)return selected;
   for(const item of items){
     const rank=rankFor(item);
     if(rank===null||rank===undefined)continue;
-    let index=0;
-    // Insert after equal-ranked rows to preserve Array#sort's stable order.
-    while(index<selected.length&&compareRanks(selected[index].rank,rank)<=0)index++;
-    if(index>=maximum)continue;
-    selected.splice(index,0,{item,rank});
-    if(selected.length>maximum)selected.pop();
+    insertHomeTopRow(selected,item,rank,maximum,compareRanks);
   }
   return selected;
 }
@@ -32,31 +35,34 @@ function homeActivityTime(item){
   }
   return hasMarked?latest:toMillis(item.lastEpisodeWatchedAt);
 }
-function homeRecommendationSeeds(items){
-  return topHomeRows(items,32,item=>{
+function homeShelfData(sourceItems){
+  const items=[],continued=[],recent=[],seeds=[];
+  for(const item of sourceItems){
+    if(item.archived)continue;
+    items.push(item);
+    const added=recentAdditionTime(item);
+    insertHomeTopRow(recent,item,added,12,(left,right)=>right-left);
     const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
     const weight=1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0);
-    return {weight,added:recentAdditionTime(item)};
-  },(left,right)=>right.weight-left.weight||right.added-left.added).map(({item,rank})=>({
+    insertHomeTopRow(seeds,item,{weight,added},32,(left,right)=>right.weight-left.weight||right.added-left.added);
+    if(!isEpisodeTrackable(item))continue;
+    const activity=homeActivityTime(item);
+    if(!activity)continue;
+    const next=nextWatchEpisode(item);
+    if(next)insertHomeTopRow(continued,item,{activity,next},12,(left,right)=>right.activity-left.activity);
+  }
+  const recommendationSeeds=seeds.map(({item,rank})=>({
     title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,
-    genres:item.genres||item.verifiedDetails?.genres||[],
-    description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
+    genres:item.genres||item.verifiedDetails?.genres||[],description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
   }));
+  return{items,continued,recent,seeds:recommendationSeeds};
 }
 function homeSection(title,content){return `<section class="home-section"><h2>${title}</h2>${content}</section>`;}
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
-  const items=mediaItems.filter(item=>!item.archived),account=String(currentUser.id);
-  const continued=topHomeRows(items,12,item=>{
-    if(!isEpisodeTrackable(item))return null;
-    const activity=homeActivityTime(item);
-    if(!activity)return null;
-    const next=nextWatchEpisode(item);
-    return next?{activity,next}:null;
-  },(left,right)=>right.activity-left.activity);
+  const {items,continued,recent,seeds}=homeShelfData(mediaItems),account=String(currentUser.id);
   const upcoming=calendarWindowEvents(items).events.filter(event=>event.date.getTime()>Date.now()&&event.date.getTime()<=Date.now()+7*86400000).slice(0,12);
-  const recent=topHomeRows(items,12,recentAdditionTime,(left,right)=>right-left);
-  const seeds=homeRecommendationSeeds(items),signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
+  const signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
   const cached=safeReadJSON(cacheKey,null);
   const recommendations=(cached?.items||[]).filter(row=>!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
