@@ -565,6 +565,8 @@ test('Calendar window uses one library pass and retains prior, current-day, futu
  assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['prior']);
  assert.deepEqual(Array.from(result.events,event=>event.item.id),['current','future']);
  assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['date-only']);
+ assert.equal(result.days,14,'the visible Calendar window remains fourteen dates after the combined scan');
+ assert.equal(result.start.toISOString(),'2026-12-06T00:00:00.000Z','the visible range begins today, not at the prior Monday');
 });
 
 test('Calendar normalizes released episode progress once per trackable title',()=>{

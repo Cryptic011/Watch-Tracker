@@ -128,7 +128,7 @@ function calendarWindowEvents(items,range='upcoming',now=new Date()){
   const result=calendarEvents(items,window.priorStart,window.priorDays+window.days,now,window.start);
   const unconfirmedTimes=[...new Map(result.events.filter(event=>event.dateOnly)
     .map(event=>[event.item.id+'|'+event.label+'|'+event.raw,event])).values()];
-  return {...window,...result,
+  return {...window,...result,start:window.start,days:window.days,
     events:result.events.filter(event=>!event.dateOnly&&event.date.getTime()>=midnight),
     priorEvents:result.events.filter(event=>!event.dateOnly&&event.date.getTime()<midnight),
     unconfirmedTimes};
