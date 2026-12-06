@@ -39,7 +39,7 @@ function homeRecommendationSeeds(items){
     return {weight,added:recentAdditionTime(item)};
   },(left,right)=>right.weight-left.weight||right.added-left.added).map(({item,rank})=>({
     title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,
-    genres:item.genres||item.verifiedDetails?.genres||'',
+    genres:item.genres||item.verifiedDetails?.genres||[],
     description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
   }));
 }
