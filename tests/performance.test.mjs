@@ -243,13 +243,13 @@ test('Home builds all visible shelves and recommendation seeds in one library pa
  const c=functions(['insertHomeTopRow','homeActivityTime','homeShelfData'],{
   recentAdditionTime:item=>Number(item.createdAt)||0,
   isEpisodeTrackable:item=>item.type==='Series',
-  homeActivityTime:item=>Number(item.activity)||0,
+  toMillis:value=>Number(value)||0,
   nextWatchEpisode:item=>item.next?{season:1,episode:item.next}:null,
   titleCollator:new Intl.Collator('en')
  });
  const source=Array.from({length:4000},(_,id)=>({
   id,title:'Show '+id,type:id%4===0?'Film':'Series',archived:id%17===0,
-  createdAt:(id*47)%997,activity:id%5===0?id+1:0,next:id%3===0?id%10+1:0,
+  createdAt:(id*47)%997,activity:id%5===0?id+1:0,lastEpisodeWatchedAt:id%5===0?id+1:0,next:id%3===0?id%10+1:0,
   favorite:id%13===0,status:id%7===0?'Watching':'Planned',watchedEpisodes:id%5===0?{1:[1]}:{}
  }));
  let addedCalls=0;
