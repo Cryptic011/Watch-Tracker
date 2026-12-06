@@ -206,7 +206,7 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'Back to Shows',exact:true}).click();
   assert.equal(await page.getByRole('combobox',{name:'Show status'}).inputValue(),'All');
   assert.equal(await page.locator('.shows-controls').getByRole('button').count(),1,'Shows has only its filter button in the toolbar');
-  for(const section of ['Recents','Watchlist','Episode Queue','Upcoming Episodes','Upcoming Seasons'])assert.equal(await page.locator('[data-shows-section="'+section+'"]').count(),1);
+  for(const section of ['Recents','Episode Queue','Upcoming Episodes','Upcoming Seasons'])assert.equal(await page.locator('[data-shows-section="'+section+'"]').count(),1);\n  assert.equal(await page.locator('[data-shows-section="Watchlist"]').count(),0,'Empty Watchlist is omitted instead of leaving an empty heading');
   const beforeRecents=await page.evaluate(()=>{
    const original=mediaItems;
    mediaItems=Array.from({length:18},(_,index)=>({id:'recent-'+index,title:'Recent show '+index,type:'Series',status:'Planned',createdAt:new Date(Date.UTC(2026,0,index+1)).toISOString(),updatedAt:new Date(Date.UTC(2027,0,18-index)).toISOString(),posterUrl:'https://static.tvmaze.com/recent.jpg'}));
@@ -215,7 +215,7 @@ const server=http.createServer((req,res)=>{
   try{
    const recent=page.locator('[data-shows-section="Recents"]');
    assert.deepEqual(await recent.locator('[data-shows-item]').evaluateAll(nodes=>nodes.map(node=>node.dataset.showsItem)),Array.from({length:15},(_,index)=>'recent-'+(17-index)),'Recents shows the newest fifteen additions, ignoring edit dates and films');
-   assert.equal(await recent.evaluate(node=>node.nextElementSibling.dataset.showsSection),'Watchlist','Recents sits immediately above Watchlist');
+   assert.equal(await recent.evaluate(node=>node.nextElementSibling.dataset.showsSection),'Episode Queue','Empty Watchlist is omitted between Recents and Episode Queue');
    await recent.locator('.shows-poster-card').first().scrollIntoViewIfNeeded();
    await recent.locator('img').first().evaluate(img=>new Promise((resolve,reject)=>{
     const start=Date.now();const check=()=>{if(!img.hidden&&img.naturalWidth>0)return resolve();if(Date.now()-start>5000)return reject(Error('Recents poster did not load'));setTimeout(check,25);};check();
