@@ -128,7 +128,7 @@
         streamingUnconfirmed:true,releaseSourceMismatch:Boolean(mismatch),releaseSchedule:null};
     }
     const timed=(item.type!=='Film'||Boolean(String(item.filmReleaseSource||'').trim()))&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(raw||''))&&Number.isFinite(Date.parse(raw));
-    if(timed&&rule)return {...event,raw:platformReleaseTime(raw,rule,event,item),broadcastRaw:raw,platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,releaseTimeConfirmed:false,
+    if(timed&&rule)return {...event,raw:platformReleaseTime(raw,rule,event,item),broadcastRaw:raw,platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,releaseTimeConfirmed:event.releaseTimeConfirmed===true,
       releaseSchedule:{key:`${rule.name}-gb-paramount-0800`,platform:item.platform,country:'GB'}};
     // A broadcast timestamp cannot be presented as a different service's release.
     return {...event,raw,platform:item.platform||item.broadcastPlatform,streamingUnconfirmed:!timed||Boolean(mismatch),releaseSourceMismatch:Boolean(mismatch),
@@ -140,17 +140,18 @@
     const original=raw=>rows.find(row=>row.raw===raw&&row.broadcastRaw)?.broadcastRaw||raw;
     const rule=streamingRule(item,options);
     if(rule){
-      const project=(raw,season,episode)=>{
+      const project=(raw,season,episode,confirmed=false)=>{
         const official=officialEpisode(rule,season,episode);
         if(official)return official.streamingRaw;
-        const source=rows.find(row=>row.raw===raw&&row.broadcastRaw)?.broadcastRaw||raw;
-        return resolveEvent(item,{raw:source,season,number:episode,broadcastPlatform:item.broadcastPlatform},options).raw;
+        const sourceRow=rows.find(row=>row.raw===raw);
+        const source=sourceRow?.broadcastRaw||raw;
+        return resolveEvent(item,{raw:source,season,number:episode,broadcastPlatform:item.broadcastPlatform,releaseTimeConfirmed:confirmed||sourceRow?.releaseTimeConfirmed===true},options).raw;
       };
       const nextSeason=Number(item.airingSeason||item.curSeason||item.nextSeasonNum||0);
       return {...item,releaseSchedule:{key:`${rule.name}-gb-paramount-0800`,platform:item.platform,country:'GB'},
-        nextEpisodeDate:project(item.nextEpisodeDate,nextSeason,item.nextEpisodeNum),
-        latestEpisodeDate:project(item.latestEpisodeDate,item.airingSeason||item.curSeason,item.latestEpisodeNum),
-        nextSeasonDate:project(item.nextSeasonDate,item.nextSeasonNum,1),
+        nextEpisodeDate:project(item.nextEpisodeDate,nextSeason,item.nextEpisodeNum,item.nextEpisodeTimeConfirmed===true),
+        latestEpisodeDate:project(item.latestEpisodeDate,item.airingSeason||item.curSeason,item.latestEpisodeNum,item.latestEpisodeTimeConfirmed===true),
+        nextSeasonDate:project(item.nextSeasonDate,item.nextSeasonNum,1,item.nextSeasonTimeConfirmed===true),
         scheduledEpisodeReleases:Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases.map(row=>resolveEvent(item,row,options)):item.scheduledEpisodeReleases,
         recurringWeeklySchedule:item.recurringWeeklySchedule?{...item.recurringWeeklySchedule,episodes:(item.recurringWeeklySchedule.episodes||[]).map(row=>resolveEvent(item,row,options))}:item.recurringWeeklySchedule};
     }
