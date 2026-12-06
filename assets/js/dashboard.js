@@ -152,23 +152,23 @@ function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom
     let candidates=[];
     if(item.type==='Film')candidates=[{raw:item.filmReleaseDate,label:'Film release',releaseTimeConfirmed:item.filmReleaseTimeConfirmed===true}];
     else if(trackable){
-      candidates=[...(Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]),...(Array.isArray(item.recurringWeeklySchedule?.episodes)?item.recurringWeeklySchedule.episodes:[]),{season:item.airingSeason,number:item.latestEpisodeNum,raw:item.latestEpisodeDate,title:item.latestEpisodeTitle}].filter(ep=>ep.season&&ep.number).map(ep=>({raw:ep.raw,label:\`S\${ep.season} E\${ep.number}\`,title:ep.title||ep.name||item.episodeTitles?.[ep.season]?.[ep.number]||'',season:Number(ep.season),episode:Number(ep.number),releaseTimeConfirmed:ep.releaseTimeConfirmed===true}));
+      candidates=[...(Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]),...(Array.isArray(item.recurringWeeklySchedule?.episodes)?item.recurringWeeklySchedule.episodes:[]),{season:item.airingSeason,number:item.latestEpisodeNum,raw:item.latestEpisodeDate,title:item.latestEpisodeTitle}].filter(ep=>ep.season&&ep.number).map(ep=>({raw:ep.raw,label:`S${ep.season} E${ep.number}`,title:ep.title||ep.name||item.episodeTitles?.[ep.season]?.[ep.number]||'',season:Number(ep.season),episode:Number(ep.number),releaseTimeConfirmed:ep.releaseTimeConfirmed===true}));
       if(item.nextEpisodeNum){
         const scheduled=(Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]).find(ep=>Number(ep.number)===Number(item.nextEpisodeNum)&&String(ep.raw||"")===String(item.nextEpisodeDate||""));
         const activeSeason=Number(item.airingSeason||item.curSeason||0);
         const episodeSeason=Number(item.nextEpisodeNum)>1&&activeSeason?activeSeason:(item.nextSeasonNum||activeSeason||item.curSeason||0);
         const nextEpisodeSeason=Number(scheduled?.season||episodeSeason);
-        candidates.push({title:item.nextEpisodeTitle||item.episodeTitles?.[nextEpisodeSeason]?.[item.nextEpisodeNum]||'',raw:item.nextEpisodeDate,label:\`S\${nextEpisodeSeason||'?'} E\${item.nextEpisodeNum}\`,season:nextEpisodeSeason,episode:Number(item.nextEpisodeNum),releaseTimeConfirmed:scheduled?.releaseTimeConfirmed===true||item.nextEpisodeTimeConfirmed===true});
+        candidates.push({title:item.nextEpisodeTitle||item.episodeTitles?.[nextEpisodeSeason]?.[item.nextEpisodeNum]||'',raw:item.nextEpisodeDate,label:`S${nextEpisodeSeason||'?'} E${item.nextEpisodeNum}`,season:nextEpisodeSeason,episode:Number(item.nextEpisodeNum),releaseTimeConfirmed:scheduled?.releaseTimeConfirmed===true||item.nextEpisodeTimeConfirmed===true});
       }
       const activeSeason=Number(item.airingSeason||item.curSeason||0);
       const activeSeasonContinues=activeSeason>0&&Number(item.nextSeasonNum)>activeSeason&&Number(item.nextEpisodeNum)>1&&(Boolean(item.nextEpisodeDate)||Boolean((releases||{})[activeSeason]?.length));
-      if(item.nextSeasonNum&&!activeSeasonContinues&&!candidates.some(e=>e.season===Number(item.nextSeasonNum)&&e.episode===1))candidates.push({raw:item.nextSeasonDate,label:\`Season \${item.nextSeasonNum}\`,kind:'season',season:Number(item.nextSeasonNum),number:Number(item.nextSeasonNum),releaseTimeConfirmed:item.nextSeasonTimeConfirmed===true});
+      if(item.nextSeasonNum&&!activeSeasonContinues&&!candidates.some(e=>e.season===Number(item.nextSeasonNum)&&e.episode===1))candidates.push({raw:item.nextSeasonDate,label:`Season ${item.nextSeasonNum}`,kind:'season',season:Number(item.nextSeasonNum),number:Number(item.nextSeasonNum),releaseTimeConfirmed:item.nextSeasonTimeConfirmed===true});
     }
     // The explicit provider schedule is first. A stale next pointer or
     // recurring snapshot cannot create another release for the same episode.
     const episodes=new Map();
     for(const candidate of candidates){
-      const identity=candidate.episode?\`\${candidate.season}:\${candidate.episode}\`:candidate.kind==='season'?\`\${candidate.season}:1\`:candidate.label;
+      const identity=candidate.episode?`${candidate.season}:${candidate.episode}`:candidate.kind==='season'?`${candidate.season}:1`:candidate.label;
       const previous=episodes.get(identity);
       // Conflicting dates must be resolved by the regional official-release
       // resolver before candidates reach the calendar. Do not let either UI
@@ -183,7 +183,7 @@ function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom
       if(candidate.suppressCalendarEvent)continue;
       if(!candidate.raw){undated.push(candidate);continue;}
       const dateOnly=isDateOnlyReleaseValue(candidate.raw,candidate.releaseTimeConfirmed===true);
-      const date=new Date(dateOnly?\`\${String(candidate.raw).slice(0,10)}T12:00:00Z\`:candidate.raw);
+      const date=new Date(dateOnly?`${String(candidate.raw).slice(0,10)}T12:00:00Z`:candidate.raw);
       if(!Number.isFinite(date.getTime()))continue;
       const eventTime=date.getTime();
       // Schedule the next calendar refresh from the same candidate scan.
@@ -303,7 +303,7 @@ function recurringWeeklyShows(items,now=new Date()){
     Object.values(item.releasedEpisodes||{}).reduce((total,episodes)=>total+(Array.isArray(episodes)?episodes.length:0),0);
   for(const row of result){
     const key=[String(row.item.title||"").toLowerCase().trim(),String(row.item.platform||"").toLowerCase().trim(),
-      row.day,row.date?.getTime()||"tba",row.episodes.map(ep=>\`\${ep.season}:\${ep.number}\`).sort().join(",")].join("|");
+      row.day,row.date?.getTime()||"tba",row.episodes.map(ep=>`${ep.season}:${ep.number}`).sort().join(",")].join("|");
     const existing=unique.get(key);
     if(!existing||quality(row.item)>quality(existing.item))unique.set(key,row);
   }
