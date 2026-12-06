@@ -206,7 +206,8 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'Back to Shows',exact:true}).click();
   assert.equal(await page.getByRole('combobox',{name:'Show status'}).inputValue(),'All');
   assert.equal(await page.locator('.shows-controls').getByRole('button').count(),1,'Shows has only its filter button in the toolbar');
-  for(const section of ['Recents','Episode Queue','Upcoming Episodes','Upcoming Seasons'])assert.equal(await page.locator('[data-shows-section="'+section+'"]').count(),1);\n  assert.equal(await page.locator('[data-shows-section="Watchlist"]').count(),0,'Empty Watchlist is omitted instead of leaving an empty heading');
+  for(const section of ['Recents','Episode Queue','Upcoming Episodes','Upcoming Seasons'])assert.equal(await page.locator('[data-shows-section="'+section+'"]').count(),1);
+  assert.equal(await page.locator('[data-shows-section="Watchlist"]').count(),0,'Empty Watchlist is omitted instead of leaving an empty heading');
   const beforeRecents=await page.evaluate(()=>{
    const original=mediaItems;
    mediaItems=Array.from({length:18},(_,index)=>({id:'recent-'+index,title:'Recent show '+index,type:'Series',status:'Planned',createdAt:new Date(Date.UTC(2026,0,index+1)).toISOString(),updatedAt:new Date(Date.UTC(2027,0,18-index)).toISOString(),posterUrl:'https://static.tvmaze.com/recent.jpg'}));
