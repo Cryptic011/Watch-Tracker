@@ -33,13 +33,13 @@ const script='window.WATCHLOG_BUILD='+JSON.stringify({count:commits.length,relea
 writeFileSync('build-info.js',script);
 // Embed metadata so the page and changelog cannot cache different revisions.
 const html=readFileSync('index.html','utf8');
-const marker='<script src="build-info.js"></script>';
+const marker='<script defer src="build-info.js"></script>';
 if(!html.includes(marker))throw new Error('Build metadata script marker missing');
 // Each deployment must request its own scripts/styles, including files whose
 // hand-written query version was not changed. Keep external URLs untouched.
 const versionedHtml=html.replace(/\b(src|href)="([^"?#]+\.(?:js|css))(?:\?[^"#]*)?"/g,(attribute,name,path)=>
   /^(?:[a-z]+:|\/\/)/i.test(path)?attribute:`${name}="${path}?v=${commits[0].commit}"`);
-writeFileSync('index.html',versionedHtml.replace(`<script src="build-info.js?v=${commits[0].commit}"></script>`,()=>'<script>'+script+'</script>'));
+writeFileSync('index.html',versionedHtml.replace(`<script defer src="build-info.js?v=${commits[0].commit}"></script>`,()=>'<script>'+script+'</script>'));
 
 const builtHtml=readFileSync('index.html','utf8');
 const shellAssets=['index.html',...new Set([...builtHtml.matchAll(/\b(?:src|href)="([^"#]+\.(?:js|css|png|svg|webmanifest)(?:\?[^"#]*)?)"/g)].map(match=>match[1]).filter(path=>! /^(?:[a-z]+:|\/\/)/i.test(path)&&!path.startsWith('build-info.js')))];

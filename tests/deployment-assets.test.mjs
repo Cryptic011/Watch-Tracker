@@ -9,7 +9,7 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'watchlog-build-'));
   try{
     const original=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8')
-      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script src="build-info.js"></script>');
+      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script defer src="build-info.js"></script>');
     const html=original+'\n<script src="https://example.test/external.js?v=1"></script>';
     fs.writeFileSync(path.join(dir,'index.html'),html);
     fs.writeFileSync(path.join(dir,'release-notes.json'),'{}');
