@@ -196,3 +196,38 @@ html[data-theme="light"] .calendar-agenda .release-card{background:#eef1f5}
 
 /* Keep the final Calendar rows scrollable clear of the floating tab dock. */
 body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom,0px) + 96px))}
+
+/* Calendar date-only and prior-release rows: stack metadata below the title.
+   The generic two-column TBA grid reserves a narrow chevron column; these
+   calendar rows have no chevron, so their metadata must use the full width. */
+.calendar-agenda .release-tba-list .release-tba-item,
+.calendar-agenda .prior-releases .release-tba-item{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  row-gap:5px;
+  column-gap:0;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+  padding:12px 0;
+}
+.calendar-agenda .release-tba-list .release-tba-item strong,
+.calendar-agenda .prior-releases .release-tba-item strong{
+  grid-column:1;
+  grid-row:1;
+  min-width:0;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+.calendar-agenda .release-tba-list .release-tba-item>span:nth-child(2),
+.calendar-agenda .prior-releases .release-tba-item>span:nth-child(2){
+  grid-column:1;
+  grid-row:2;
+  min-width:0;
+  max-width:100%;
+  text-align:left;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
