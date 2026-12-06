@@ -9,14 +9,34 @@ let regionalRefreshAt=0,regionalRefreshCountry='',regionalRefreshController=null
 function refreshRegionalReleaseSources(){
   if(!currentUser||!navigator.onLine||document.visibilityState==='hidden'||!homeSchedulesVisible()){pauseRegionalReleaseSources();return;}
   if(regionalRefreshController?.signal.aborted)regionalRefreshAt=0;
-  const country=releaseViewingCountry(),now=Date.now(),signature=country+':'+mediaItems.map(item=>item.tvmazeShowId+':'+item.nextEpisodeDate).sort().join('|');
+  const country=releaseViewingCountry(),now=Date.now();
+  // Preserve deterministic library order without sorting the complete library.
+  // A reorder may cause one harmless recheck; it must not block navigation on
+  // an O(n log n) allocation/sort just to build a refresh key.
+  const signature=country+':'+mediaItems.map(item=>String(item.tvmazeShowId||'')+':'+String(item.nextEpisodeDate||'')).join('|');
   if(signature===regionalRefreshCountry&&now-regionalRefreshAt<3600000)return;
   regionalRefreshCountry=signature;regionalRefreshAt=now;
   regionalRefreshController?.abort();
   const controller=new AbortController(),account=String(currentUser.id);regionalRefreshController=controller;
-  void WatchLogRegionalReleases.refresh(mediaItems,{country,timeZone:DEVICE_TIME_ZONE,signal:controller.signal}).then(()=>{
+  let refresh;
+  try{
+    refresh=WatchLogRegionalReleases.refresh(mediaItems,{country,timeZone:DEVICE_TIME_ZONE,signal:controller.signal});
+  }catch(error){
+    if(regionalRefreshController===controller){regionalRefreshAt=0;regionalRefreshController=null;}
+    console.debug("Regional release refresh could not start",error);
+    return;
+  }
+  void Promise.resolve(refresh).then(changed=>{
     if(controller.signal.aborted){if(regionalRefreshController===controller)regionalRefreshAt=0;return;}
+    // A no-op/unchanged refresh must not call render(): render invalidates the
+    // Home, Library and Calendar caches and makes the next page switch rebuild
+    // views which have not changed. Refresh implementations return true only
+    // when they actually changed schedule data.
+    if(changed!==true)return;
     if(String(currentUser?.id)===account&&document.visibilityState!=='hidden'&&homeSchedulesVisible()&&country===releaseViewingCountry())render();
+  }).catch(error=>{
+    if(regionalRefreshController===controller)regionalRefreshAt=0;
+    if(!controller.signal.aborted)console.debug("Regional release refresh failed",error);
   }).finally(()=>{if(regionalRefreshController===controller)regionalRefreshController=null;});
 }
 function pauseRegionalReleaseSources(){regionalRefreshController?.abort();}
