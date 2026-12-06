@@ -21,7 +21,13 @@
     {season:2,episode:8,title:'Justice Delayed',broadcastRaw:'2026-12-19T01:00:00Z',streamingRaw:'2026-12-19T08:00:00Z',source:'https://www.paramountpressexpress.com/cbs-studios/shows/sheriff-country/releases',releaseDateConfirmed:true,releaseTimeConfirmed:false}
   ]};
   function paramountUKTitle(item){
-    return ['Series','Anime'].includes(item.type||item.format)?paramountUKRule:null;
+    if(!['Series','Anime'].includes(item.type||item.format))return null;
+    // The press-release episode list below is specifically for Sheriff Country.
+    // Other Paramount+ titles still use the shared UK 08:00 release clock, but
+    // must never inherit Sheriff Country's season/episode numbers or titles.
+    const title=String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const sheriffCountry=title==='sheriff country'||String(item.tvmazeShowId||item.tvmazeId||'')==='76568'||String(item.imdbId||'')==='tt32268630';
+    return sheriffCountry?paramountUKRule:{...paramountUKRule,officialEpisodes:[]};
   }
   function streamingRule(item,options){
     if((country(options)||'GB')!=='GB')return null;
