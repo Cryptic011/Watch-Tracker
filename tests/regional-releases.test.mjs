@@ -112,3 +112,26 @@ test('Sheriff Country official episode titles never leak into other Paramount+ s
  assert.equal(sheriff.title,'Stand Your Ground');
  assert.equal(sheriff.officialRelease,true);
 });
+
+
+test('Sheriff Country episode metadata requires a matching title and non-conflicting catalogue identities',()=>{
+ const api=engine();
+ const unrelated=[
+  {title:'Lioness',tvmazeShowId:'76568',imdbId:'tt32268630'},
+  {title:'Marshals',tvmazeShowId:'76568',imdbId:'tt36849871'},
+  {title:'NCIS: Sydney',tvmazeShowId:'84526',imdbId:'tt32268630'},
+  {title:'Sheriff Country',tvmazeShowId:'84526',imdbId:'tt32268630'},
+  {title:'Sheriff Country',tvmazeShowId:'76568',imdbId:'tt36849871'}
+ ];
+ for(const item of unrelated){
+  const result=api.resolveEvent({...item,type:'Series',platform:'Paramount+',broadcastPlatform:'CBS'},
+   {season:2,number:7,raw:'2026-12-12T01:00:00Z',title:''},{country:'GB'});
+  assert.equal(result.title,'','wrong official episode title leaked to '+item.title+' ('+item.tvmazeShowId+'/'+item.imdbId+')');
+  assert.equal(result.officialRelease,undefined);
+  assert.equal(result.raw,'2026-12-12T08:00:00.000Z');
+ }
+ const valid=api.resolveEvent({title:'Sheriff Country',type:'Series',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+'},
+  {season:2,number:7,raw:'2026-12-12T01:00:00Z'},{country:'GB'});
+ assert.equal(valid.title,'Stand Your Ground');
+ assert.equal(valid.officialRelease,true);
+});

@@ -26,7 +26,12 @@
     // Other Paramount+ titles still use the shared UK 08:00 release clock, but
     // must never inherit Sheriff Country's season/episode numbers or titles.
     const title=String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-    const sheriffCountry=title==='sheriff country'||String(item.tvmazeShowId||item.tvmazeId||'')==='76568'||String(item.imdbId||'')==='tt32268630';
+    const tvmazeId=String(item.tvmazeShowId||item.tvmazeId||(item.source==='tvmaze'?item.externalId:''));
+    const imdbId=String(item.imdbId||(item.source==='imdb'?item.externalId:''));
+    // Official Sheriff Country episode metadata requires the exact selected
+    // title and no contradictory provider identity. A stale ID must never
+    // make another Paramount+ series inherit this show's episode titles.
+    const sheriffCountry=title==='sheriff country'&&(!tvmazeId||tvmazeId==='76568')&&(!imdbId||imdbId==='tt32268630');
     return sheriffCountry?paramountUKRule:{...paramountUKRule,officialEpisodes:[]};
   }
   function streamingRule(item,options){
