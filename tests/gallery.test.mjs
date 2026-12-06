@@ -44,7 +44,7 @@ test('Shows sections separate the released queue, seven-day episodes and future 
  const now=Date.parse('2026-11-03T12:00:00Z'),show={id:'show',type:'Series',title:'Example',nextSeasonNum:3,nextSeasonDate:'2027-01-05'},film={id:'film',type:'Film',title:'Film'};
  const callbacks={upcoming:()=>({rank:2,time:now+8*86400000,kind:'episode',season:2,number:6}),released:()=>({2:[1,2]}),watched:()=>({2:[1]}),next:()=>({season:2,episode:2}),showEvents:items=>({events:items.flatMap(item=>[2,8].map(days=>({item,season:2,episode:days,date:new Date(now+days*86400000)})))})};
  const sections=context.window.WatchLogGallery.showSections([show,film],callbacks,now);
- assert.equal(sections.watchlist.length,1);assert.equal(sections.queue.length,0);assert.equal(sections.upcoming.length,1);assert.equal(sections.upcoming[0].event.number,2);assert.equal(sections.seasons[0].event.number,3);
+ assert.equal(sections.watchlist.length,1);assert.equal(sections.hasWatchlist,true);assert.equal(sections.queue.length,0);assert.equal(sections.upcoming.length,1);assert.equal(sections.upcoming[0].event.number,2);assert.equal(sections.seasons[0].event.number,3);
  const caught=context.window.WatchLogGallery.showSections([show],{...callbacks,next:()=>null},now);assert.equal(caught.queue.length,0);
 });
 
@@ -65,4 +65,14 @@ test('Recents keeps the latest fifteen added shows and ignores later edits and f
  assert.equal(result.length,15);
  assert.equal(result.map(row=>row.item.id).join(','),Array.from({length:15},(_,index)=>String(17-index)).join(','));
  assert.equal(rows[0].id,'0','sorting does not mutate the library');
+});
+
+test('Empty Watchlist is identified separately so the Library can omit its heading',()=>{
+ const item={id:'no-upcoming',type:'Series',title:'No upcoming episodes'};
+ const callbacks={upcoming:()=>({rank:0,time:Infinity}),released:()=>({}),watched:()=>({}),next:()=>null,showEvents:()=>({events:[]})};
+ const result=context.window.WatchLogGallery.showSections([item],callbacks,now);
+ assert.equal(result.watchlist.length,0);
+ assert.equal(result.hasWatchlist,false);
+ assert.equal(result.recent.length,1,'Recents remains available when Watchlist is empty');
+ assert.equal(result.queue.length,0);
 });
