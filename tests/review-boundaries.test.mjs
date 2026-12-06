@@ -91,7 +91,8 @@ function workerHarness(episodes,options={}){
 }
 
 test('Closed-app backend refreshes source episode schedules without regional substitutions',async()=>{
-  const worker=workerHarness([{season:1,number:6,airstamp:'2026-09-06T12:00:00Z'}],{regional:true});
+  const completeFeed=[1,2,3,4,5].map(number=>({season:1,number,airstamp:`2020-01-0${number}T12:00:00Z`})).concat([{season:1,number:6,airstamp:'2026-09-06T12:00:00Z'}]);
+  const worker=workerHarness(completeFeed,{regional:true});
   worker.setTime('2026-09-06T12:00:00Z'); // The episode source airtime.
   assert.equal(vm.runInContext('typeof document',worker.context),'undefined');
   assert.equal(vm.runInContext('typeof window',worker.context),'undefined');

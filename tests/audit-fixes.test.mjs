@@ -21,8 +21,8 @@ function worker({db={},key,fetcher=async()=>{throw Error('Unexpected network req
 }
 test('The complete production worker sends timed Planned film reminders and retains uncertain dates',async()=>{
  const {c}=worker(),sent=[];
- const film={id:'film',title:'Timed film',type:'Film',status:'Planned',filmReleaseDate:new Date(now).toISOString(),filmReleaseSource:'Manual'};
- c.readLibraries=async()=>[{account_id:'audit',items:[film,{...film,id:'date-only',filmReleaseDate:'2026-10-29'},{...film,id:'unconfirmed',filmReleaseSource:''},{...film,id:'watched',status:'Watched'}]}];
+ const film={id:'film',title:'Timed film',type:'Film',status:'Planned',filmReleaseDate:new Date(now).toISOString(),filmReleaseSource:'Manual',filmReleaseTimeConfirmed:true};
+ c.readLibraries=async()=>[{account_id:'audit',items:[film,{...film,id:'date-only',filmReleaseDate:'2026-10-29',filmReleaseTimeConfirmed:false},{...film,id:'unconfirmed',filmReleaseSource:'',filmReleaseTimeConfirmed:false},{...film,id:'watched',status:'Watched'}]}];
  c.refreshServerEpisodeSchedules=async rows=>rows;c.claimDelivery=async()=>({id:'delivery',attempts:1,leaseToken:'token'});c.finishDelivery=async()=>{};c.sendPush=async(_row,_config,payload)=>sent.push(payload);
  const result=await c.processPlannedReminders([{id:'device',account_id:'audit'}],{});
  assert.equal(result.sent,1);assert.equal(sent[0].title,'Timed film');assert.equal(sent[0].data.accountId,'audit');
@@ -38,7 +38,7 @@ test('Delivery claim and completion database errors remain failures and carry th
 });
 test('An uncertain accepted push is not reclassified as a failed send when its acknowledgement fails',async()=>{
  const {c}=worker();let acknowledgements=0,pushes=0;
- const film={id:'film',title:'Film',type:'Film',status:'Planned',filmReleaseDate:new Date(now).toISOString(),filmReleaseSource:'Manual'};
+ const film={id:'film',title:'Film',type:'Film',status:'Planned',filmReleaseDate:new Date(now).toISOString(),filmReleaseSource:'Manual',filmReleaseTimeConfirmed:true};
  c.readLibraries=async()=>[{account_id:'audit',items:[film]}];c.refreshServerEpisodeSchedules=async rows=>rows;c.claimDelivery=async()=>({id:'delivery',attempts:1,leaseToken:'token'});
  c.sendPush=async()=>pushes++;c.finishDelivery=async()=>{acknowledgements++;throw Error('Acknowledgement unavailable');};
  await assert.rejects(c.processPlannedReminders([{id:'device',account_id:'audit'}],{}),/Acknowledgement unavailable/);

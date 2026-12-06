@@ -294,18 +294,21 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
     scheduledEpisodeReleases: episodes.filter(episode => {
       const time = episodeReleaseTime(episode);
       return time > 0 && time >= now - 2 * 86400000 && time <= now + 14 * 86400000;
-    }).map(episode => ({ season: episode.season, number: episode.number, raw: episodeUtcValue(episode), ...(episode.name ? { title: String(episode.name) } : {}) })),
+    }).map(episode => ({ season: episode.season, number: episode.number, raw: episodeUtcValue(episode), ...(episode.name ? { title: String(episode.name) } : {}), ...(episode.airstamp ? { releaseTimeConfirmed: true } : {}) })),
     serverScheduleUpdatedAt: new Date(now).toISOString(),
     episodeScheduleVerified: true,
     airingSeason: latestSeason || null,
     latestEpisodeNum: latest?.number ?? null,
     latestEpisodeTitle: String(latest?.name || ""),
     latestEpisodeDate: episodeUtcValue(latest),
+    latestEpisodeTimeConfirmed: Boolean(latest?.airstamp),
     nextEpisodeNum: next?.number ?? null,
     nextEpisodeTitle: String(next?.name || ""),
     nextEpisodeDate: episodeUtcValue(next),
+    nextEpisodeTimeConfirmed: Boolean(next?.airstamp),
     nextSeasonNum: nextSeason > latestSeason ? nextSeason : "",
     nextSeasonDate: nextSeason > latestSeason ? episodeUtcValue(next) : "",
+      nextSeasonTimeConfirmed: nextSeason > latestSeason ? Boolean(next?.airstamp) : false,
     metadataUpdatedAt: new Date(now).toISOString(),
   };
 }
@@ -409,6 +412,7 @@ function plannedEvent(item: Record<string, unknown>) {
       kind: "episode",
       raw: nextEpisodeDate,
       number: item.nextEpisodeNum,
+      releaseTimeConfirmed: item.nextEpisodeTimeConfirmed === true,
     };
   }
   if (nextSeasonDate) {
@@ -416,10 +420,11 @@ function plannedEvent(item: Record<string, unknown>) {
       kind: "season",
       raw: nextSeasonDate,
       number: item.nextSeasonNum,
+      releaseTimeConfirmed: item.nextSeasonTimeConfirmed === true,
     };
   }
   if (filmReleaseDate) {
-    return { kind: "film", raw: filmReleaseDate, number: null };
+    return { kind: "film", raw: filmReleaseDate, number: null, releaseTimeConfirmed: item.filmReleaseTimeConfirmed === true };
   }
   return null;
 }
@@ -443,19 +448,21 @@ function reminderEvents(item: Record<string, unknown>) {
   const nextSeason = Number(match?.season || (Number(item.nextEpisodeNum) === 1 ? item.nextSeasonNum || activeSeason : activeSeason));
   const rows = [
     ...(Array.isArray(item.recurringWeeklySchedule?.episodes) ? item.recurringWeeklySchedule.episodes : []),
-    { season: activeSeason, number: item.latestEpisodeNum, raw: item.latestEpisodeDate },
-    { season: nextSeason, number: item.nextEpisodeNum, raw: item.nextEpisodeDate },
+    { season: activeSeason, number: item.latestEpisodeNum, raw: item.latestEpisodeDate, releaseTimeConfirmed: item.latestEpisodeTimeConfirmed === true },
+    { season: nextSeason, number: item.nextEpisodeNum, raw: item.nextEpisodeDate, releaseTimeConfirmed: item.nextEpisodeTimeConfirmed === true },
     ...(Array.isArray(item.scheduledEpisodeReleases) ? item.scheduledEpisodeReleases : []),
   ];
   const byEpisode = new Map();
   for (const episode of rows) {
     const raw = String(episode?.raw || "").trim(), number = Number(episode?.number), season = Number(episode?.season || 0);
     if (!raw || !Number.isInteger(number) || number < 1 || !Number.isInteger(season) || season < 0) continue;
-    byEpisode.set(`${season}:${number}`, { kind: "episode", raw, number, season });
+    const key = `${season}:${number}`;
+    const previous = byEpisode.get(key);
+    byEpisode.set(key, { kind: "episode", raw, number, season, releaseTimeConfirmed: episode.releaseTimeConfirmed === true || (previous?.raw === raw && previous.releaseTimeConfirmed === true) });
   }
   const events = [...byEpisode.values()];
   if (item.nextSeasonDate && !events.some(event => event.season === Number(item.nextSeasonNum) && event.number === 1)) {
-    events.push({ kind: "season", raw: String(item.nextSeasonDate), number: Number(item.nextSeasonNum), season: Number(item.nextSeasonNum) });
+    events.push({ kind: "season", raw: String(item.nextSeasonDate), number: Number(item.nextSeasonNum), season: Number(item.nextSeasonNum), releaseTimeConfirmed: item.nextSeasonTimeConfirmed === true });
   }
   return events;
 }

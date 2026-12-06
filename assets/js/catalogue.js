@@ -12,16 +12,25 @@
     input.value=resolved.raw?toLocalInput(resolved.raw):"";
     input.dataset.releaseDisplay=input.value;
     input.dataset.releaseSource=raw||"";
+    input.dataset.releaseTimeConfirmed=resolved.releaseTimeConfirmed===true?"true":"false";
     delete input.dataset.releaseDelay;
   }
   function storedReleaseInput(input,previous=""){
     if(input.dataset&&input.value===input.dataset.releaseDisplay)return input.dataset.releaseSource||"";
     return storedDateFromInput(input.value,previous);
   }
+  function storedReleaseTimeConfirmed(input,previous=""){
+    if(!input?.value)return false;
+    if(input.dataset&&input.value===input.dataset.releaseDisplay)return input.dataset.releaseTimeConfirmed==="true";
+    return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(input.value));
+  }
   function catalogueReleaseItem(result){
     return {type:$("type").value||"Series",title:$("title").value,tvmazeShowId:result.resolvedShowId||$("tvmaze-id").value,
       imdbId:result.imdbId||$("imdb-id").value,releaseYear:$("release-year").value,
       platform:$("platform").value,broadcastPlatform:result.broadcastPlatform||"",
+      latestEpisodeTimeConfirmed:result.latestEpisodeTimeConfirmed===true,
+      nextEpisodeTimeConfirmed:result.nextEpisodeTimeConfirmed===true,
+      nextSeasonTimeConfirmed:result.nextSeasonTimeConfirmed===true,
       scheduledEpisodeReleases:result.scheduledEpisodeReleases||[]};
   }
   function dateOnlyInput(v){return v?`${v}T12:00`:"";}
@@ -64,7 +73,7 @@
       const season=Number(row?.season),number=Number(row?.number),raw=String(row?.raw||"");
       const date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+"T12:00:00Z":raw);
       if(!Number.isInteger(season)||season<1||!Number.isInteger(number)||number<1||!Number.isFinite(date.getTime()))continue;
-      unique.set(season+":"+number,{season,number,raw,date,...(row.title?{title:row.title}:{})});
+      unique.set(season+":"+number,{season,number,raw,date,...(row.title?{title:row.title}:{}),...(row.releaseTimeConfirmed===true?{releaseTimeConfirmed:true}:{})});
     }
     const rows=[...unique.values()].sort((left,right)=>left.date-right.date);
     if(!rows.length)return null;
@@ -79,7 +88,7 @@
       for(const row of current)counts.set(row.date.getUTCDay(),(counts.get(row.date.getUTCDay())||0)+1);
       days.push(...[...counts].sort((left,right)=>right[1]-left[1]).slice(0,officialDays.length).map(([day])=>day));
     }
-    return days.length?{days,episodes:rows.slice(-100).map(({season,number,raw,title})=>({season,number,raw,...(title?{title}:{})}))}:null;
+    return days.length?{days,episodes:rows.slice(-100).map(({season,number,raw,title,releaseTimeConfirmed})=>({season,number,raw,...(title?{title}:{}),...(releaseTimeConfirmed?{releaseTimeConfirmed:true}:{})}))}:null;
   }
 
   function analyzeTVSchedule(seasonsRaw,episodesRaw,show,now=Date.now()){
@@ -378,15 +387,19 @@
     const upcoming=!ended&&schedule.upcomingSeason?{
       number:Number(schedule.upcomingSeason.number),
       premiereDate:schedule.upcomingSeason.premiereDate||schedule.nextEpisode?.airdate||null,
+      timeConfirmed:Boolean(schedule.nextEpisode?.airstamp&&Number(schedule.nextEpisode.season)===Number(schedule.upcomingSeason.number)),
       source:"TVMaze",
       raw:schedule.upcomingSeason
     }:null;
     return {
       highest:schedule.highest,latestAired:schedule.latestAired,currentEpisode:schedule.currentEpisode,
-      latestEpisodeDate:episodeReleaseTimestamp(schedule.currentEpisodeRow),seriesReleaseDate:show?.premiered||"",
-      completedSeasons:schedule.completedSeasons,upcoming,nextEpisode:schedule.nextEpisode,airing:schedule.airing,episodeImages:officialEpisodeImageMap(schedule.episodes,show?.image),episodeImagesSource:"TVMaze",seasonImages:officialSeasonImageMap(schedule.seasons),seasonImagesSource:"TVMaze",
-      scheduledEpisodeReleases:schedule.episodes.filter(ep=>episodeAirTime(ep)>Date.now()-86400000).map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{})})),
-      recurringWeeklySchedule:ended?null:weeklyReleasePattern(schedule.episodes.map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{})})),show?.schedule?.days),
+      latestEpisodeDate:episodeReleaseTimestamp(schedule.currentEpisodeRow),latestEpisodeTimeConfirmed:Boolean(schedule.currentEpisodeRow?.airstamp),
+      seriesReleaseDate:show?.premiered||"",
+      completedSeasons:schedule.completedSeasons,upcoming,nextEpisode:schedule.nextEpisode,
+      nextEpisodeTimeConfirmed:Boolean(schedule.nextEpisode?.airstamp),nextSeasonTimeConfirmed:upcoming?.timeConfirmed===true,
+      airing:schedule.airing,episodeImages:officialEpisodeImageMap(schedule.episodes,show?.image),episodeImagesSource:"TVMaze",seasonImages:officialSeasonImageMap(schedule.seasons),seasonImagesSource:"TVMaze",
+      scheduledEpisodeReleases:schedule.episodes.filter(ep=>episodeAirTime(ep)>Date.now()-86400000).map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),
+      recurringWeeklySchedule:ended?null:weeklyReleasePattern(schedule.episodes.map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),show?.schedule?.days),
       episodeCounts:schedule.episodeCounts,airedEpisodeCounts:schedule.airedEpisodeCounts,releasedEpisodes:schedule.releasedEpisodes,known:new Set(schedule.known),
       sources:tvAvailable?["TVMaze"]:[],broadcastPlatform:show?.webChannel?.name||show?.network?.name||"",tvAvailable,episodeScheduleAvailable,resolvedShowId,
       imdbId:String(imdbId||show?.externals?.imdb||""),imdbConfirmed:false,show,ended,provisional:true
@@ -434,7 +447,7 @@
     const latestAired=tvAvailable?tvLatestAired:null;
     const currentEpisode=tvAvailable?schedule.currentEpisode:null;
     const known=new Set([...schedule.known].filter(n=>!tvEnded||!tvHighest||Number(n)<=tvHighest));
-    let upcoming=!tvEnded&&schedule.upcomingSeason?{number:Number(schedule.upcomingSeason.number),premiereDate:schedule.upcomingSeason.premiereDate||schedule.nextEpisode?.airdate||null,source:"TVMaze",raw:schedule.upcomingSeason}:null;
+    let upcoming=!tvEnded&&schedule.upcomingSeason?{number:Number(schedule.upcomingSeason.number),premiereDate:schedule.upcomingSeason.premiereDate||schedule.nextEpisode?.airdate||null,timeConfirmed:Boolean(schedule.nextEpisode?.airstamp&&Number(schedule.nextEpisode.season)===Number(schedule.upcomingSeason.number)),source:"TVMaze",raw:schedule.upcomingSeason}:null;
     if(upcoming&&latestAired!==null&&upcoming.number<=latestAired)upcoming=null;
     if(upcoming){
       const endpointCheck=await imdbVerify(title,upcoming.number,upcoming.premiereDate||"");
@@ -446,9 +459,12 @@
     if(tvAvailable)sources.push("TVMaze");
     const resolvedImdbId=imdb?.imdbId||expectedImdbId||"";
     return {
-      highest,latestAired,currentEpisode,latestEpisodeDate:episodeReleaseTimestamp(schedule.currentEpisodeRow),seriesReleaseDate:show?.premiered||"",completedSeasons:schedule.completedSeasons,upcoming,nextEpisode:schedule.nextEpisode,airing:schedule.airing,episodeImages:officialEpisodeImageMap(schedule.episodes,show?.image),episodeImagesSource:"TVMaze",seasonImages:officialSeasonImageMap(schedule.seasons),seasonImagesSource:"TVMaze",
-      scheduledEpisodeReleases:schedule.episodes.filter(ep=>episodeAirTime(ep)>Date.now()-86400000).map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{})})),
-      recurringWeeklySchedule:tvEnded?null:weeklyReleasePattern(schedule.episodes.map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{})})),show?.schedule?.days),
+      highest,latestAired,currentEpisode,latestEpisodeDate:episodeReleaseTimestamp(schedule.currentEpisodeRow),latestEpisodeTimeConfirmed:Boolean(schedule.currentEpisodeRow?.airstamp),
+      seriesReleaseDate:show?.premiered||"",completedSeasons:schedule.completedSeasons,upcoming,nextEpisode:schedule.nextEpisode,
+      nextEpisodeTimeConfirmed:Boolean(schedule.nextEpisode?.airstamp),nextSeasonTimeConfirmed:upcoming?.timeConfirmed===true,
+      airing:schedule.airing,episodeImages:officialEpisodeImageMap(schedule.episodes,show?.image),episodeImagesSource:"TVMaze",seasonImages:officialSeasonImageMap(schedule.seasons),seasonImagesSource:"TVMaze",
+      scheduledEpisodeReleases:schedule.episodes.filter(ep=>episodeAirTime(ep)>Date.now()-86400000).map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),
+      recurringWeeklySchedule:tvEnded?null:weeklyReleasePattern(schedule.episodes.map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),show?.schedule?.days),
       episodeCounts:schedule.episodeCounts,airedEpisodeCounts:schedule.airedEpisodeCounts,releasedEpisodes:schedule.releasedEpisodes,known,sources,broadcastPlatform:show?.webChannel?.name||show?.network?.name||"",tvAvailable,episodeScheduleAvailable,
       resolvedShowId,imdbId:resolvedImdbId,imdbConfirmed:imdb?.confirmed===true,show,ended:tvEnded,provisional:false
     };
@@ -517,7 +533,7 @@
     $("next-episode-num").value=next?.number?String(next.number):"";
     $("next-episode-title").value=next?.name||"";
     $("next-episode").value=next?.number?`Episode ${next.number}${next.name?` • ${next.name}`:""}`:"Date TBA";
-    setReleaseInput($("next-episode-date"),catalogueReleaseItem(result),episodeReleaseTimestamp(next),{kind:"episode",season:next?.season,number:next?.number});
+    setReleaseInput($("next-episode-date"),catalogueReleaseItem(result),episodeReleaseTimestamp(next),{kind:"episode",season:next?.season,number:next?.number,releaseTimeConfirmed:Boolean(next?.airstamp)});
     if(result?.provisional){airingNote.textContent="TVMaze episode schedule loaded. Cross-checking the remaining sources…";return;}
     const checked=result.imdbConfirmed?"Matched to IMDb; ":"";
     airingNote.textContent=`${checked}episode dates and season information checked with TVMaze.`;
@@ -575,7 +591,7 @@
     }
     $("next-season-num").value=String(r.upcoming.number);
     const seasonRaw=r.nextEpisode&&Number(r.nextEpisode.season)===r.upcoming.number?episodeReleaseTimestamp(r.nextEpisode):(r.upcoming.premiereDate||"");
-    setReleaseInput($("next-season-date"),catalogueReleaseItem(r),seasonRaw,{kind:"season",season:r.upcoming.number,number:r.upcoming.number});
+    setReleaseInput($("next-season-date"),catalogueReleaseItem(r),seasonRaw,{kind:"season",season:r.upcoming.number,number:r.upcoming.number,releaseTimeConfirmed:r.nextSeasonTimeConfirmed===true});
     if(remember)rememberEditorVerification("Series",r);
     return r;
   }

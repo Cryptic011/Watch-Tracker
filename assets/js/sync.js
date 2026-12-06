@@ -629,6 +629,7 @@
           releaseYear:result?.year||current.releaseYear||"",
           filmReleaseDate:result?.date||current.filmReleaseDate||"",
           filmReleaseSource:result?.date?(result.source||"Verified sources"):(current.filmReleaseSource||""),
+          filmReleaseTimeConfirmed:result?.date?result.releaseTimeConfirmed===true:current.filmReleaseTimeConfirmed===true,
           metadataUpdatedAt:nowISO()
         };
       }else{
@@ -673,12 +674,15 @@
           broadcastPlatform:scheduleVerified?(result?.broadcastPlatform||current.broadcastPlatform||""):current.broadcastPlatform,
           latestEpisodeTitle:scheduleVerified?(airing?.latestEpisodeTitle||""):(current.latestEpisodeTitle||""),
           latestEpisodeDate:scheduleVerified?(result?.latestEpisodeDate||""):(current.latestEpisodeDate||""),
+          latestEpisodeTimeConfirmed:scheduleVerified?(result?.latestEpisodeTimeConfirmed===true):(current.latestEpisodeTimeConfirmed===true),
           seriesReleaseDate:result?.seriesReleaseDate||current.seriesReleaseDate||"",
           nextEpisodeNum:scheduleVerified?(next?.number??null):current.nextEpisodeNum,
           nextEpisodeTitle:scheduleVerified?(next?.name||""):(current.nextEpisodeTitle||""),
           nextEpisodeDate:scheduleVerified?episodeReleaseTimestamp(next):(current.nextEpisodeDate||""),
+          nextEpisodeTimeConfirmed:scheduleVerified?(result?.nextEpisodeTimeConfirmed===true):(current.nextEpisodeTimeConfirmed===true),
           nextSeasonNum:upcoming?.number??(scheduleVerified?"":current.nextSeasonNum),
           nextSeasonDate:upcoming?(result?.nextEpisode&&Number(result.nextEpisode.season)===Number(upcoming.number)?episodeReleaseTimestamp(result.nextEpisode):(upcoming.premiereDate||"")):(scheduleVerified?"":(current.nextSeasonDate||"")),
+          nextSeasonTimeConfirmed:scheduleVerified?(result?.nextSeasonTimeConfirmed===true):(current.nextSeasonTimeConfirmed===true),
           verifiedCompletedSeasons:scheduleVerified&&Number.isFinite(Number(result?.completedSeasons))?Number(result.completedSeasons):current.verifiedCompletedSeasons,
           metadataUpdatedAt:scheduleVerified?nowISO():(current.metadataUpdatedAt||"")
         };
@@ -1106,7 +1110,7 @@
     const eventInfo=(value,releaseTimeConfirmed=false)=>{
       const raw=String(value||"").trim();
       if(!raw)return{time:0,dateOnly:false,dayStart:0,validThrough:0};
-      const dateOnly=isDateOnlyReleaseValue(raw,releaseTimeConfirmed);
+      const dateOnly=releaseTimeConfirmed!==true&&(/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
       const datePart=raw.slice(0,10);
       const time=new Date(dateOnly?`${datePart}T12:00:00Z`:raw).getTime();
       const dayStart=dateOnly?new Date(`${datePart}T00:00:00Z`).getTime():time;
@@ -1200,7 +1204,7 @@
     const events=[],announcements=[],releaseRetentionMs=24*60*60*1000,graceStart=now-releaseRetentionMs;
     const eventTime=(value,releaseTimeConfirmed=false)=>{
       const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{raw:value,releaseTimeConfirmed}):{raw:value,releaseTimeConfirmed};
-      const raw=String(resolved.raw||""),dateOnly=isDateOnlyReleaseValue(raw,resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true);
+      const raw=String(resolved.raw||""),dateOnly=!(resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true)&&(/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
       const day=raw.slice(0,10),time=raw?new Date(dateOnly?`${day}T12:00:00Z`:raw).getTime():0;
       const validThrough=time+releaseRetentionMs;
       return{time:Number.isFinite(time)?time:0,dateOnly,validThrough:Number.isFinite(validThrough)?validThrough:0,streamingUnconfirmed:resolved.streamingUnconfirmed===true,releaseSourceMismatch:resolved.releaseSourceMismatch===true};
