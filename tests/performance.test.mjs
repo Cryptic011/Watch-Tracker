@@ -94,6 +94,17 @@ test('Navigation reuses clean destination pages and data renders invalidate the 
  c.libraryOnlyPage=false;c.render();assert.equal(calls.home,1,'data changes rebuild Home once');
  assert.equal(c.homeRenderDirty,false,'rendered Home is marked current after a data change');
 });
+test('Opening Recurring does not rebuild the hidden Home feature shelves',()=>{
+ const root={classList:{toggle(){}}};
+ const c=functions(['renderDashboard'],{
+  document:{getElementById:()=>root},currentUser:{id:'account'},currentTab:'library',
+  calendarOnlyPage:true,selectedScheduleView:'recurring',
+  renderScheduleNavigation(){},renderRecurringWeeklySchedule(){},renderWatchStatistics(){},
+  renderLibraryFeatures(){throw Error('Recurring navigation must not rebuild Home feature shelves');}
+ });
+ assert.doesNotThrow(()=>c.renderDashboard());
+});
+
 test('Hidden Settings does not calculate watch statistics',()=>{
  let reads=0;
  const c=functions(['renderWatchStatistics'],{currentUser:{id:'account'},currentTab:'library',watchStatistics(){reads++;throw Error('Hidden statistics');}});

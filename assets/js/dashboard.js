@@ -391,7 +391,7 @@ function releaseAgendaDateOnly(events){
   return `<details class="release-tba" data-dashboard-section="date-only"><summary><span>Dates without a confirmed time</span><span class="release-tba-count">${events.length}</span></summary><div class="release-tba-list">${rows}</div></details>`;
 }
 function renderDashboard(){
-  if(typeof renderLibraryFeatures==="function")renderLibraryFeatures();
+  // Schedule pages must not rebuild Home's feature shelves during navigation.
   renderScheduleNavigation();
   renderRecurringWeeklySchedule();
   const root=document.getElementById('library-dashboard');if(!root)return;
