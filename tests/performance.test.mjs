@@ -209,7 +209,7 @@ test('Library Continue Watching selects only the visible top eight and skips hid
 test('Settings, Search and Calendar page renders do not rescan the Library status counters',()=>{
  let counts=0,trackers=0;
  const c=functions(['render'],{
-  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,selectedScheduleView:'calendar',
+  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',
   updateCounts(){counts++;},updateFloatingAddVisibility(){},updateEpisodeTracker(){trackers++;},
   $:()=>({classList:{toggle(){},add(){}}}),renderDashboard(){},
   mediaList:{classList:{add(){}}},emptyState:{classList:{add(){}}}
@@ -250,5 +250,5 @@ test('Home builds all visible shelves and recommendation seeds in one library pa
  assert.deepEqual(Array.from(actual.continued,row=>row.item.id),referenceContinue);
  assert.deepEqual(Array.from(actual.items,item=>item.id),visible.map(item=>item.id));
  assert.deepEqual(Array.from(actual.seeds,row=>row.title),referenceSeeds.map(id=>'Show '+id));
- assert.equal(addedCalls,source.length,'each source item is ranked during the one pass');
+ assert.equal(addedCalls,visible.length,'each non-archived title is ranked during the one pass');
 });
