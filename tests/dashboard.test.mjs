@@ -549,3 +549,44 @@ test('Calendar content reserves clearance above the fixed navigation dock',()=>{
  const css=fs.readFileSync(new URL('../assets/css/dashboard.css',import.meta.url),'utf8');
  assert.match(css,/body\.calendar-only-page\s*\{\s*padding-bottom:\s*max\(110px,calc\(env\(safe-area-inset-bottom,0px\) \+ 96px\)\)\s*\}/);
 });
+
+
+test('Calendar window uses one library pass and retains prior, current-day, future, and date-only releases',()=>{
+ const c=app(),now=new Date('2026-12-06T12:00:00Z');
+ let visited=0;c.regionalScheduleItem=item=>{visited++;return item;};
+ const items=[
+  {id:'prior',title:'Prior release',type:'Film',filmReleaseDate:'2026-12-05T10:00:00Z'},
+  {id:'current',title:'Today release',type:'Film',filmReleaseDate:'2026-12-06T09:00:00Z'},
+  {id:'future',title:'Future release',type:'Film',filmReleaseDate:'2026-12-10T12:00:00Z'},
+  {id:'date-only',title:'Date only',type:'Film',filmReleaseDate:'2026-12-04'}
+ ];
+ const result=c.calendarWindowEvents(items,'upcoming',now);
+ assert.equal(visited,items.length,'every library title should be normalized exactly once');
+ assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['prior']);
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['current','future']);
+ assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['date-only']);
+});
+
+test('Calendar normalizes released episode progress once per trackable title',()=>{
+ const c=app();let calls=0;const original=c.releasedEpisodeMap;
+ c.releasedEpisodeMap=(...args)=>{calls++;return original(...args);};
+ const item={id:'series',title:'Series',type:'Series',airingSeason:1,nextSeasonNum:2,nextEpisodeNum:2,
+  nextEpisodeDate:'2026-12-10T18:00:00Z',latestEpisodeNum:1,latestEpisodeDate:'2026-12-05T18:00:00Z'};
+ c.calendarEvents([item],new Date('2026-12-06T12:00:00Z'),14);
+ assert.equal(calls,1,'season guards and announcement rules must share one normalized release map');
+});
+
+test('Calendar returns the next refresh boundary for titles not yet inside its date window',()=>{
+ const c=app(),now=new Date('2026-12-06T12:00:00Z');
+ const result=c.calendarEvents([{id:'later',title:'Later film',type:'Film',filmReleaseDate:'2026-12-25T10:00:00Z'}],now,14);
+ assert.equal(result.events.length,0);
+ assert.equal(result.nextRefreshAt,new Date('2026-12-11T10:00:00Z').getTime());
+});
+
+test('Calendar timer reuses its precomputed boundary instead of rescanning episode schedules',()=>{
+ const c=app(),now=new Date('2026-12-06T12:00:00Z');let scans=0;
+ c.scheduleEpisodeAirTimes=()=>{scans++;throw new Error('A precomputed boundary must avoid a second schedule scan');};
+ const next=new Date('2026-12-06T18:00:00Z').getTime();
+ assert.equal(c.recurringScheduleDelay([],now,[],next),6*60*60*1000);
+ assert.equal(scans,0);
+});

@@ -161,3 +161,41 @@ test('Recent additions sort by original creation time across statuses, without u
  for(const item of items)assert.equal(c.itemMatchesCurrentView(item,'',[],Date.now()),true);
  assert.equal(items[0].id,'older','sorting does not mutate saved records');
 });
+
+
+test('Home shelves use bounded stable top-N selection rather than sorting the full library',()=>{
+ const c=functions(['topHomeRows'],{});
+ const rows=Array.from({length:6000},(_,index)=>({id:index,score:(index*37)%113}));
+ let ranked=0,compared=0;
+ const actual=c.topHomeRows(rows,32,row=>{ranked++;return row.score;},(left,right)=>{compared++;return right-left;});
+ const expected=[...rows].sort((left,right)=>right.score-left.score).slice(0,32).map(row=>row.id);
+ assert.deepEqual(actual.map(row=>row.item.id),expected);
+ assert.equal(ranked,rows.length,'each row receives a rank once');
+ assert.ok(compared<=rows.length*32,'rank comparison work stays bounded by library size times shelf size');
+ assert.equal(rows[0].id,0,'selection does not mutate the saved library');
+});
+
+test('Home activity scans long episode histories without allocating a large spread argument list',()=>{
+ let conversions=0;
+ const c=functions(['homeActivityTime'],{toMillis:value=>{conversions++;return Number(value)||0;}});
+ const history=Array.from({length:50000},(_,index)=>({kind:index===49999?'unmark':'mark',watchedAt:index}));
+ assert.equal(c.homeActivityTime({episodeHistory:history,lastEpisodeWatchedAt:7}),49998);
+ assert.equal(conversions,49999,'unmarked episodes are skipped without converting their timestamps');
+ assert.equal(c.homeActivityTime({episodeHistory:[],lastEpisodeWatchedAt:9}),9);
+});
+
+test('Recommendation seed selection preserves weight/date ordering while ranking each title once',()=>{
+ const rows=Array.from({length:2500},(_,index)=>({
+  id:index,title:'Title '+index,favorite:index%11===0,status:index%7===0?'Watching':'Planned',
+  watchedEpisodes:index%5===0?{1:[1]}:{},createdAt:index
+ }));
+ let recentCalls=0;
+ const c=functions(['topHomeRows','homeRecommendationSeeds'],{recentAdditionTime:item=>{recentCalls++;return item.createdAt;}});
+ const result=c.homeRecommendationSeeds(rows);
+ const expected=rows.map(item=>{
+  const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
+  return {item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0)};
+ }).sort((left,right)=>right.weight-left.weight||right.item.createdAt-left.item.createdAt).slice(0,32).map(({item,weight})=>({title:item.title,weight}));
+ assert.deepEqual(result.map(row=>({title:row.title,weight:row.weight})),expected);
+ assert.equal(recentCalls,rows.length,'recent-addition timestamps are computed once per title');
+});

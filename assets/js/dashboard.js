@@ -121,42 +121,54 @@ function calendarRange(_range,now=new Date()){
   return{start:today,days:14,label:'Next 14 days',priorStart:weekStart,priorDays:(today.getUTCDay()+6)%7};
 }
 function calendarWindowEvents(items,range='upcoming',now=new Date()){
-  const window=calendarRange(range,now),result=calendarEvents(items,window.start,window.days);
-  // Keep the whole current calendar day in the main list. A release passing
-  // its time must not move to Prior Releases before the next GMT midnight.
-  const midnight=window.start.getTime();
-  const prior=calendarEvents(items,window.priorStart,Math.round((midnight-window.priorStart.getTime())/86400000)+1).events;
-  const unconfirmedTimes=[...new Map([...prior,...result.events].filter(event=>event.dateOnly).map(event=>[event.item.id+'|'+event.label+'|'+event.raw,event])).values()];
-  return {...window,...result,events:result.events.filter(event=>!event.dateOnly&&event.date.getTime()>=midnight),
-    priorEvents:prior.filter(event=>!event.dateOnly&&event.date.getTime()<midnight),unconfirmedTimes};
+  const window=calendarRange(range,now),midnight=window.start.getTime();
+  // The old implementation scanned the entire library twice: once for the
+  // next 14 days and again for the current Monday-to-Sunday prior window.
+  // One combined pass gives both views and keeps date-only releases together.
+  const result=calendarEvents(items,window.priorStart,window.priorDays+window.days);
+  const unconfirmedTimes=[...new Map(result.events.filter(event=>event.dateOnly)
+    .map(event=>[event.item.id+'|'+event.label+'|'+event.raw,event])).values()];
+  return {...window,...result,
+    events:result.events.filter(event=>!event.dateOnly&&event.date.getTime()>=midnight),
+    priorEvents:result.events.filter(event=>!event.dateOnly&&event.date.getTime()<midnight),
+    unconfirmedTimes};
 }
 function calendarEvents(items,now=new Date(),days=7){
   const start=new Date(now);start.setUTCHours(0,0,0,0);
   const end=new Date(start);end.setUTCDate(end.getUTCDate()+days);
   const events=[],unknown=[],seen=new Set();
+  const nowTime=now.getTime();
+  let nextRefreshAt=0;
+  const considerRefreshAt=time=>{
+    if(time>nowTime&&(!nextRefreshAt||time<nextRefreshAt))nextRefreshAt=time;
+  };
   for(const original of items){
     const item=typeof regionalScheduleItem==="function"?regionalScheduleItem(original):original;
     if(item.hideFromWeeklyReleases===true)continue;
+    const trackable=isEpisodeTrackable(item);
+    // Normalize release progress once per title. The result is also used by
+    // the active-season guard and announcement builder below.
+    const releases=trackable?releasedEpisodeMap(item):{};
     let candidates=[];
     if(item.type==='Film')candidates=[{raw:item.filmReleaseDate,label:'Film release',releaseTimeConfirmed:item.filmReleaseTimeConfirmed===true}];
-    else if(isEpisodeTrackable(item)){
-      candidates=[...(Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]),...(Array.isArray(item.recurringWeeklySchedule?.episodes)?item.recurringWeeklySchedule.episodes:[]),{season:item.airingSeason,number:item.latestEpisodeNum,raw:item.latestEpisodeDate,title:item.latestEpisodeTitle}].filter(ep=>ep.season&&ep.number).map(ep=>({raw:ep.raw,label:`S${ep.season} E${ep.number}`,title:ep.title||ep.name||item.episodeTitles?.[ep.season]?.[ep.number]||'',season:Number(ep.season),episode:Number(ep.number),releaseTimeConfirmed:ep.releaseTimeConfirmed===true}));
+    else if(trackable){
+      candidates=[...(Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]),...(Array.isArray(item.recurringWeeklySchedule?.episodes)?item.recurringWeeklySchedule.episodes:[]),{season:item.airingSeason,number:item.latestEpisodeNum,raw:item.latestEpisodeDate,title:item.latestEpisodeTitle}].filter(ep=>ep.season&&ep.number).map(ep=>({raw:ep.raw,label:\`S\${ep.season} E\${ep.number}\`,title:ep.title||ep.name||item.episodeTitles?.[ep.season]?.[ep.number]||'',season:Number(ep.season),episode:Number(ep.number),releaseTimeConfirmed:ep.releaseTimeConfirmed===true}));
       if(item.nextEpisodeNum){
         const scheduled=(Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]).find(ep=>Number(ep.number)===Number(item.nextEpisodeNum)&&String(ep.raw||"")===String(item.nextEpisodeDate||""));
         const activeSeason=Number(item.airingSeason||item.curSeason||0);
         const episodeSeason=Number(item.nextEpisodeNum)>1&&activeSeason?activeSeason:(item.nextSeasonNum||activeSeason||item.curSeason||0);
         const nextEpisodeSeason=Number(scheduled?.season||episodeSeason);
-        candidates.push({title:item.nextEpisodeTitle||item.episodeTitles?.[nextEpisodeSeason]?.[item.nextEpisodeNum]||'',raw:item.nextEpisodeDate,label:`S${nextEpisodeSeason||'?'} E${item.nextEpisodeNum}`,season:nextEpisodeSeason,episode:Number(item.nextEpisodeNum),releaseTimeConfirmed:scheduled?.releaseTimeConfirmed===true||item.nextEpisodeTimeConfirmed===true});
+        candidates.push({title:item.nextEpisodeTitle||item.episodeTitles?.[nextEpisodeSeason]?.[item.nextEpisodeNum]||'',raw:item.nextEpisodeDate,label:\`S\${nextEpisodeSeason||'?'} E\${item.nextEpisodeNum}\`,season:nextEpisodeSeason,episode:Number(item.nextEpisodeNum),releaseTimeConfirmed:scheduled?.releaseTimeConfirmed===true||item.nextEpisodeTimeConfirmed===true});
       }
       const activeSeason=Number(item.airingSeason||item.curSeason||0);
-      const activeSeasonContinues=activeSeason>0&&Number(item.nextSeasonNum)>activeSeason&&Number(item.nextEpisodeNum)>1&&(Boolean(item.nextEpisodeDate)||Boolean((releasedEpisodeMap(item)||{})[activeSeason]?.length));
-      if(item.nextSeasonNum&&!activeSeasonContinues&&!candidates.some(e=>e.season===Number(item.nextSeasonNum)&&e.episode===1))candidates.push({raw:item.nextSeasonDate,label:`Season ${item.nextSeasonNum}`,kind:'season',season:Number(item.nextSeasonNum),number:Number(item.nextSeasonNum),releaseTimeConfirmed:item.nextSeasonTimeConfirmed===true});
+      const activeSeasonContinues=activeSeason>0&&Number(item.nextSeasonNum)>activeSeason&&Number(item.nextEpisodeNum)>1&&(Boolean(item.nextEpisodeDate)||Boolean((releases||{})[activeSeason]?.length));
+      if(item.nextSeasonNum&&!activeSeasonContinues&&!candidates.some(e=>e.season===Number(item.nextSeasonNum)&&e.episode===1))candidates.push({raw:item.nextSeasonDate,label:\`Season \${item.nextSeasonNum}\`,kind:'season',season:Number(item.nextSeasonNum),number:Number(item.nextSeasonNum),releaseTimeConfirmed:item.nextSeasonTimeConfirmed===true});
     }
     // The explicit provider schedule is first. A stale next pointer or
     // recurring snapshot cannot create another release for the same episode.
     const episodes=new Map();
     for(const candidate of candidates){
-      const identity=candidate.episode?`${candidate.season}:${candidate.episode}`:candidate.kind==='season'?`${candidate.season}:1`:candidate.label;
+      const identity=candidate.episode?\`\${candidate.season}:\${candidate.episode}\`:candidate.kind==='season'?\`\${candidate.season}:1\`:candidate.label;
       const previous=episodes.get(identity);
       // Conflicting dates must be resolved by the regional official-release
       // resolver before candidates reach the calendar. Do not let either UI
@@ -167,12 +179,18 @@ function calendarEvents(items,now=new Date(),days=7){
     candidates=[...episodes.values()];
     const undated=[];let streamingUnconfirmed=false;
     for(const originalCandidate of candidates){
-      const candidate=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,originalCandidate):originalCandidate;
+      const candidate=typeof regionalScheduleEvent==="function"?regionalScheduleEvent(item,originalCandidate):originalCandidate;
       if(candidate.suppressCalendarEvent)continue;
       if(!candidate.raw){undated.push(candidate);continue;}
       const dateOnly=isDateOnlyReleaseValue(candidate.raw,candidate.releaseTimeConfirmed===true);
-      const date=new Date(dateOnly?`${String(candidate.raw).slice(0,10)}T12:00:00Z`:candidate.raw);
+      const date=new Date(dateOnly?\`\${String(candidate.raw).slice(0,10)}T12:00:00Z\`:candidate.raw);
       if(!Number.isFinite(date.getTime()))continue;
+      const eventTime=date.getTime();
+      // Schedule the next calendar refresh from the same candidate scan.
+      // This includes dates that have not entered the 14-day window yet.
+      considerRefreshAt(eventTime-14*86400000);
+      considerRefreshAt(eventTime);
+      considerRefreshAt(eventTime+86400000);
       if(date<start||date>=end)continue;
       if(candidate.streamingUnconfirmed&&(!dateOnly||candidate.releaseSourceMismatch)){
         streamingUnconfirmed=true;
@@ -188,7 +206,6 @@ function calendarEvents(items,now=new Date(),days=7){
     // Watch status describes the user's intent, never release availability.
     // Only an explicit unreleased episode/season or a future release year
     // supports an announcement. Missing metadata alone is not a TBA release.
-    const releases=isEpisodeTrackable(item)?releasedEpisodeMap(item):{};
     const announcements=undated.filter(candidate=>{
       if(item.type==='Film')return false;
       if(candidate.episode)return !(releases[candidate.season]||[]).includes(candidate.episode);
@@ -201,9 +218,8 @@ function calendarEvents(items,now=new Date(),days=7){
     if(streamingUnconfirmed)announcements.push('Streaming availability to be confirmed');
     if(announcements.length)unknown.push({...item,streamingPending:streamingUnconfirmed,announcement:[...new Set(announcements)].join(' / ')});
   }
-  return{start,end,events:events.sort((a,b)=>a.date-b.date||a.item.title.localeCompare(b.item.title)),unknown};
+  return{start,end,events:events.sort((a,b)=>a.date-b.date||a.item.title.localeCompare(b.item.title)),unknown,nextRefreshAt};
 }
-
 function pendingStreamingMarkup(items,attribute){
   if(!items.length)return '';
   return `<section class="release-pending" aria-label="Streaming dates awaiting confirmation"><h3>Streaming dates awaiting confirmation <span>${items.length}</span></h3><p>These shows have upcoming episode listings. Their availability in your viewing region is still being checked.</p><div class="release-tba-list">${items.map(item=>`<button type="button" class="release-tba-item" ${attribute}="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>${esc(item.platform||'Streaming service to be confirmed')} · Date and time unconfirmed</span><span class="release-chevron" aria-hidden="true">›</span></button>`).join('')}</div></section>`;
@@ -220,6 +236,10 @@ function updateDashboardMarkup(root,markup){
 let recurringWeeklyTimer=null;
 function recurringWeeklyShows(items,now=new Date()){
   const result=[],horizon=now.getTime()+14*86400000;
+  let nextRefreshAt=0;
+  const considerRefreshAt=time=>{
+    if(time>now.getTime()&&(!nextRefreshAt||time<nextRefreshAt))nextRefreshAt=time;
+  };
   for(const original of Array.isArray(items)?items:[]){
     const item=typeof regionalScheduleItem==="function"?regionalScheduleItem(original):original;
     if(!isEpisodeTrackable(item)||item.hideFromWeeklyReleases===true)continue;
@@ -236,8 +256,21 @@ function recurringWeeklyShows(items,now=new Date()){
     const pattern=weeklyReleasePattern(rows);
     const days=[...new Set((Array.isArray(stored?.days)?stored.days:pattern?.days||[]).filter(day=>Number.isInteger(day)&&day>=0&&day<7))];
     const episodes=[...new Map((pattern?.episodes||rows).filter(row=>row&&Number.isInteger(Number(row.season))&&Number(row.season)>0&&Number.isInteger(Number(row.number))&&Number(row.number)>0).map(row=>[row.season+":"+row.number,row])).values()];
-    const regionalEpisodes=episodes.map(row=>typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,row):row).filter(row=>!row.streamingUnconfirmed&&!row.suppressCalendarEvent);
-    const dated=regionalEpisodes.map(row=>({...row,date:new Date(isDateOnlyReleaseValue(row.raw,row.releaseTimeConfirmed===true)?String(row.raw).slice(0,10)+"T12:00:00Z":row.raw)}))
+    const regionalEpisodes=episodes.map(row=>typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,row):row);
+    // The recurring page already resolves every candidate here. Reuse those
+    // dates to schedule its next wake-up instead of parsing the full library
+    // again in recurringScheduleDelay().
+    for(const row of regionalEpisodes){
+      if(!row?.raw||row.suppressCalendarEvent)continue;
+      const dateOnly=isDateOnlyReleaseValue(row.raw,row.releaseTimeConfirmed===true);
+      const time=new Date(dateOnly?String(row.raw).slice(0,10)+"T12:00:00Z":row.raw).getTime();
+      if(!Number.isFinite(time))continue;
+      considerRefreshAt(time-14*86400000);
+      considerRefreshAt(time);
+      considerRefreshAt(time+86400000);
+    }
+    const dated=regionalEpisodes.filter(row=>!row.streamingUnconfirmed&&!row.suppressCalendarEvent)
+      .map(row=>({...row,date:new Date(isDateOnlyReleaseValue(row.raw,row.releaseTimeConfirmed===true)?String(row.raw).slice(0,10)+"T12:00:00Z":row.raw)}))
       .filter(row=>Number.isFinite(row.date.getTime())).sort((left,right)=>left.date-right.date);
     // A dated announcement is enough; a second weekly occurrence is not required.
     days.splice(0,days.length,...new Set(dated.map(row=>row.date.getUTCDay())));
@@ -258,7 +291,7 @@ function recurringWeeklyShows(items,now=new Date()){
     Object.values(item.releasedEpisodes||{}).reduce((total,episodes)=>total+(Array.isArray(episodes)?episodes.length:0),0);
   for(const row of result){
     const key=[String(row.item.title||"").toLowerCase().trim(),String(row.item.platform||"").toLowerCase().trim(),
-      row.day,row.date?.getTime()||"tba",row.episodes.map(ep=>`${ep.season}:${ep.number}`).sort().join(",")].join("|");
+      row.day,row.date?.getTime()||"tba",row.episodes.map(ep=>\`\${ep.season}:\${ep.number}\`).sort().join(",")].join("|");
     const existing=unique.get(key);
     if(!existing||quality(row.item)>quality(existing.item))unique.set(key,row);
   }
@@ -267,10 +300,12 @@ function recurringWeeklyShows(items,now=new Date()){
   // announcement has no broadcast time and belongs after timed releases.
   const clockMinutes=row=>row.date&&row.episodes.length&&!/^\d{4}-\d{2}-\d{2}$/.test(String(row.episodes[0].raw||""))
     ?row.date.getUTCHours()*60+row.date.getUTCMinutes():Infinity;
-  return [...unique.values()].sort((left,right)=>(left.day+6)%7-(right.day+6)%7||
+  const sorted=[...unique.values()].sort((left,right)=>(left.day+6)%7-(right.day+6)%7||
     clockMinutes(left)-clockMinutes(right)||
     left.date.getTime()-right.date.getTime()||
     String(left.item.title).localeCompare(String(right.item.title)));
+  Object.defineProperty(sorted,"nextRefreshAt",{value:nextRefreshAt,enumerable:false});
+  return sorted;
 }
 function recurringWeekMarkup(rows,progressMarkers=new Map()){
   const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -307,7 +342,7 @@ function renderRecurringWeeklySchedule(){
   window.WatchLogGallery?.observeScheduleArtwork?.(root,items);
 
   if(document.visibilityState==="visible"){
-    recurringWeeklyTimer=setTimeout(render,recurringScheduleDelay(rows,now,mediaItems));
+    recurringWeeklyTimer=setTimeout(render,recurringScheduleDelay([],now,[],rows.nextRefreshAt));
   }
 }
 document.addEventListener("visibilitychange",()=>{
@@ -318,7 +353,7 @@ document.addEventListener("visibilitychange",()=>{
   else{clearTimeout(recurringWeeklyTimer);recurringWeeklyTimer=null;}
 });
 
-function recurringScheduleDelay(rows,now=new Date(),items=[]){
+function recurringScheduleDelay(rows,now=new Date(),items=[],precomputedNextRefreshAt){
   const midnight=new Date(now);midnight.setUTCHours(24,0,0,0);
   let deadline=midnight.getTime();
   for(const row of rows){
@@ -336,6 +371,11 @@ function recurringScheduleDelay(rows,now=new Date(),items=[]){
       // Hidden releases enter the two-week window without requiring a reload.
       for(const time of [airTime-14*86400000,airTime,airTime+86400000])if(time>now.getTime())deadline=Math.min(deadline,time);
     }
+  }
+  if(precomputedNextRefreshAt!==undefined){
+    const next=Number(precomputedNextRefreshAt);
+    if(Number.isFinite(next)&&next>now.getTime())deadline=Math.min(deadline,next);
+    return Math.max(1,deadline-now.getTime());
   }
   return Math.max(1,deadline-now.getTime());
 }
@@ -400,11 +440,11 @@ function renderDashboard(){
   renderWatchStatistics();
   const visible=Boolean(currentUser&&currentTab==='library'&&calendarOnlyPage&&selectedScheduleView!=='recurring');
   root.classList.toggle('hidden',!visible);if(!visible){if(!currentUser){root.replaceChildren();root._dashboardMarkup=null;}return;}
-  const progressMarkers=new Map();
-  const schedule=calendarWindowEvents(mediaItems,'upcoming',new Date());
+  const now=new Date(),progressMarkers=new Map();
+  const schedule=calendarWindowEvents(mediaItems,'upcoming',now);
   updateDashboardMarkup(root,`<section class="dashboard-section weekly-releases calendar-agenda" aria-label="Release calendar"><p class="calendar-period"><span>Next 14 days · GMT</span><button type="button" class="schedule-status-button" data-schedule-open="recurring">Recurring shows</button></p><div class="release-week-list">${releaseAgendaDays(schedule,'data-dashboard-open',progressMarkers)}</div>${releaseAgendaDateOnly(schedule.unconfirmedTimes)}${releaseAgendaPrior(schedule.priorEvents,'data-dashboard-open',progressMarkers)}</section>`);
   window.WatchLogGallery?.observeScheduleArtwork?.(root,mediaItems);
-  if(!recurringWeeklyTimer&&document.visibilityState==='visible')recurringWeeklyTimer=setTimeout(renderDashboard,recurringScheduleDelay([],new Date(),mediaItems));
+  if(!recurringWeeklyTimer&&document.visibilityState==='visible')recurringWeeklyTimer=setTimeout(renderDashboard,recurringScheduleDelay([],now,[],schedule.nextRefreshAt));
 }
 document.getElementById('library-dashboard').addEventListener('click',event=>{
   const watch=event.target.closest('[data-dashboard-watch]');

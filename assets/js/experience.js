@@ -6,30 +6,62 @@ function homePoster(item,attributes,subtitle=''){
   const artwork=homeArtworkItem(item),key=`${artwork.type}:${artwork.imdbId||artwork.tvmazeShowId||artwork.id}`;
   return `<button type="button" class="home-poster" ${attributes}><span class="home-poster-art"><span>${esc(item.title)}</span><img hidden alt="" data-art="${esc(key)}" decoding="async"></span><strong>${esc(item.title)}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:''}</button>`;
 }
+function topHomeRows(items,limit,rankFor,compareRanks){
+  const maximum=Math.max(0,Math.floor(Number(limit)||0)),selected=[];
+  if(!maximum)return selected;
+  for(const item of items){
+    const rank=rankFor(item);
+    if(rank===null||rank===undefined)continue;
+    let index=0;
+    // Insert after equal-ranked rows to preserve Array#sort's stable order.
+    while(index<selected.length&&compareRanks(selected[index].rank,rank)<=0)index++;
+    if(index>=maximum)continue;
+    selected.splice(index,0,{item,rank});
+    if(selected.length>maximum)selected.pop();
+  }
+  return selected;
+}
+function homeActivityTime(item){
+  const history=Array.isArray(item.episodeHistory)?item.episodeHistory:[];
+  let hasMarked=false,latest=0;
+  for(const event of history){
+    if(event?.kind==='unmark')continue;
+    hasMarked=true;
+    const time=toMillis(event?.watchedAt);
+    if(time>latest)latest=time;
+  }
+  return hasMarked?latest:toMillis(item.lastEpisodeWatchedAt);
+}
 function homeRecommendationSeeds(items){
-  return items.map(item=>{
+  return topHomeRows(items,32,item=>{
     const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
-    return {item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0)};
-  }).sort((a,b)=>b.weight-a.weight||recentAdditionTime(b.item)-recentAdditionTime(a.item)).slice(0,32).map(({item,weight})=>({title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,genres:item.genres||item.verifiedDetails?.genres||[],description:item.description||item.verifiedDetails?.description||'',weight}));
+    const weight=1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0);
+    return {weight,added:recentAdditionTime(item)};
+  },(left,right)=>right.weight-left.weight||right.added-left.added).map(({item,rank})=>({
+    title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,
+    genres:item.genres||item.verifiedDetails?.genres||'',
+    description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
+  }));
 }
 function homeSection(title,content){return `<section class="home-section"><h2>${title}</h2>${content}</section>`;}
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
   const items=mediaItems.filter(item=>!item.archived),account=String(currentUser.id);
-  const continued=items.filter(isEpisodeTrackable).flatMap(item=>{
-    const marked=(item.episodeHistory||[]).filter(event=>event.kind!=='unmark');
-    const activity=marked.length?Math.max(...marked.map(event=>toMillis(event.watchedAt)),0):toMillis(item.lastEpisodeWatchedAt);
+  const continued=topHomeRows(items,12,item=>{
+    if(!isEpisodeTrackable(item))return null;
+    const activity=homeActivityTime(item);
+    if(!activity)return null;
     const next=nextWatchEpisode(item);
-    return activity&&next?[{item,next,activity}]:[];
-  }).sort((a,b)=>b.activity-a.activity).slice(0,12);
+    return next?{activity,next}:null;
+  },(left,right)=>right.activity-left.activity);
   const upcoming=calendarWindowEvents(items).events.filter(event=>event.date.getTime()>Date.now()&&event.date.getTime()<=Date.now()+7*86400000).slice(0,12);
-  const recent=[...items].sort((a,b)=>recentAdditionTime(b)-recentAdditionTime(a)).slice(0,12);
+  const recent=topHomeRows(items,12,recentAdditionTime,(left,right)=>right-left);
   const seeds=homeRecommendationSeeds(items),signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
   const cached=safeReadJSON(cacheKey,null);
   const recommendations=(cached?.items||[]).filter(row=>!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
   const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty">${navigator.onLine===false?'Connect to discover recommendations based on your library.':items.length?'Finding shows based on your library…':'Save a few shows to discover recommendations.'}</p>`;
-  const markup=homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,next})=>`<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(item=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
+  const markup=homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
   if(root._homeMarkup!==markup){root.innerHTML=markup;root._homeMarkup=markup;}
   root._recommendations=recommendations;
   root._artItems=[...items,...recommendations.map(homeArtworkItem)];
