@@ -199,3 +199,41 @@ test('Recommendation seed selection preserves weight/date ordering while ranking
  assert.deepEqual(Array.from(result,row=>({title:row.title,weight:row.weight})),expected);
  assert.equal(recentCalls,rows.length,'recent-addition timestamps are computed once per title');
 });
+
+
+test('Library Continue Watching selects only the visible top eight and skips hidden scopes entirely',()=>{
+ let scans=0;
+ const c=functions(['libraryContinueRows'],{
+  isEpisodeTrackable:()=>true,
+  releasedEpisodeMap:()=>{scans++;return{};},
+  watchedEpisodeMap:()=>({1:[1]}),
+  nextWatchEpisode:item=>({season:1,episode:item.id+1}),
+  toMillis:value=>Number(value)||0,
+  titleCollator:new Intl.Collator('en')
+ });
+ const items=Array.from({length:5000},(_,id)=>({id,title:'Show '+id,status:'Watching',lastEpisodeWatchedAt:id}));
+ const hidden=c.libraryContinueRows(items,()=>true,'All',false,false);
+ assert.equal(hidden.total,0);assert.equal(hidden.rows.length,0);assert.equal(scans,0);
+ const collapsed=c.libraryContinueRows(items,()=>true,'All',false,true,8);
+ assert.equal(collapsed.total,5000);assert.equal(collapsed.rows.length,8);
+ assert.deepEqual(Array.from(collapsed.rows,row=>row.item.id),[4999,4998,4997,4996,4995,4994,4993,4992]);
+ const expanded=c.libraryContinueRows(items,()=>true,'All',true);
+ assert.equal(expanded.total,5000);assert.equal(expanded.rows.length,5000);
+ assert.equal(expanded.rows[0].item.id,4999);
+ assert.equal(scans,10000,'hidden scope avoids work; each visible pass scans once');
+});
+
+test('Settings, Search and Calendar page renders do not rescan the Library status counters',()=>{
+ let counts=0,trackers=0;
+ const c=functions(['render'],{
+  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,
+  updateCounts(){counts++;},updateFloatingAddVisibility(){},updateEpisodeTracker(){trackers++;},
+  $:()=>({classList:{toggle(){},add(){}}}),renderDashboard(){},
+  mediaList:{classList:{add(){}}},emptyState:{classList:{add(){}}}
+ });
+ c.render();
+ c.currentTab='search';c.render();
+ c.currentTab='library';c.calendarOnlyPage=true;c.render();
+ assert.equal(counts,0);
+ assert.equal(trackers,3);
+});

@@ -557,7 +557,7 @@ test('Calendar window uses one library pass and retains prior, current-day, futu
  const items=[
   {id:'prior',title:'Prior release',type:'Film',filmReleaseDate:'2026-12-05T10:00:00Z'},
   {id:'current',title:'Today release',type:'Film',filmReleaseDate:'2026-12-06T09:00:00Z'},
-  {id:'future',title:'Future release',type:'Film',filmReleaseDate:'2026-12-10T12:00:00Z'},
+  {id:'future',title:'Future release',type:'Film',filmReleaseDate:'2026-12-10T17:00:00Z'},
   {id:'date-only',title:'Date only',type:'Film',filmReleaseDate:'2026-12-04'}
  ];
  const result=c.calendarWindowEvents(items,'upcoming',now);

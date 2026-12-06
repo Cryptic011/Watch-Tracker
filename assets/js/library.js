@@ -618,9 +618,10 @@
     if(!navigationOnly){
       homeRenderDirty=libraryRenderDirty=scheduleRenderDirty=true;
       if(typeof refreshTitleSearchBadges==="function")refreshTitleSearchBadges();
-      updateCounts();updateFloatingAddVisibility();
+      updateFloatingAddVisibility();
     }
     if(currentTab!=="library"){updateEpisodeTracker();return;}
+    if(!navigationOnly&&libraryOnlyPage&&!calendarOnlyPage)updateCounts();
     if(!currentUser){
       renderDashboard();$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();
       const features=$("library-features"),progress=$("continue-watching");

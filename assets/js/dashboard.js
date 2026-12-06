@@ -137,7 +137,8 @@ function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom
   const start=new Date(now);start.setUTCHours(0,0,0,0);
   const end=new Date(start);end.setUTCDate(end.getUTCDate()+days);
   const events=[],unknown=[],seen=new Set();
-  const nowTime=referenceNow.getTime(),unknownFromTime=unknownFrom.getTime();
+  const unknownStart=new Date(unknownFrom);unknownStart.setUTCHours(0,0,0,0);
+  const nowTime=referenceNow.getTime(),unknownFromTime=unknownStart.getTime();
   let nextRefreshAt=0;
   const considerRefreshAt=time=>{
     if(time>nowTime&&(!nextRefreshAt||time<nextRefreshAt))nextRefreshAt=time;
