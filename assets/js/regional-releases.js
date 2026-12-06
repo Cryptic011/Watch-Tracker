@@ -112,6 +112,13 @@
     const official=rule&&officialEpisode(rule,event.season,event.number);
     if(official)return resolvedOfficialEvent(event,official,item);
     const raw=event.broadcastRaw||event.raw;
+    // CBS announced the 8 December 2026 episode as the NCIS: Origins
+    // fall finale. The provisional TVMaze S3E9 date of 15 December is not
+    // an airing; do not let the Tuesday pattern turn it into a UK 16 December card.
+    const isOrigins=String(item.title||"").trim().toLowerCase()==="ncis: origins";
+    const isFalseFallFinaleListing=isOrigins&&Number(event.season)===3&&Number(event.number||event.episode)===9&&
+      /^2026-12-15(?:T|$)/.test(String(raw||""));
+    if(isFalseFallFinaleListing)return {...event,raw:"",suppressCalendarEvent:true,streamingUnconfirmed:true,releaseSchedule:null};
     const selected=platformKey(item.platform),source=platformKey(event.broadcastPlatform||item.broadcastPlatform);
     const mismatch=item.type!=='Film'&&selected&&selected!=='other'&&selected!==source;
     // Noon UTC is the legacy date-only sentinel used by date inputs and sync.

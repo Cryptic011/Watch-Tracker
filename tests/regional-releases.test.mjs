@@ -4,6 +4,15 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8');
 function engine(){const c=vm.createContext({Intl,Date,URL,AbortSignal});vm.runInContext(source,c);return c.WatchLogRegionalReleases;}
+test('NCIS: Origins provisional S3E9 listing on 15 December is suppressed',()=>{
+ const api=engine();
+ const item={type:'Series',title:'NCIS: Origins',platform:'CBS',broadcastPlatform:'CBS'};
+ const event=api.resolveEvent(item,{season:3,number:9,title:'TBA',raw:'2026-12-15T22:00:00-05:00'},{country:'GB'});
+ assert.equal(event.suppressCalendarEvent,true);
+ assert.equal(event.raw,'');
+ const other=api.resolveEvent({...item,title:'NCIS'}, {season:3,number:9,raw:'2026-12-15T22:00:00-05:00'},{country:'GB'});
+ assert.notEqual(other.suppressCalendarEvent,true);
+});
 test('Noon UTC sentinels remain date-only unless the source confirms a release time',()=>{
  const api=engine();
  const item={type:'Series',title:'Example',platform:'Disney+',broadcastPlatform:'Disney+'};

@@ -168,6 +168,7 @@ function calendarEvents(items,now=new Date(),days=7){
     const undated=[];let streamingUnconfirmed=false;
     for(const originalCandidate of candidates){
       const candidate=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,originalCandidate):originalCandidate;
+      if(candidate.suppressCalendarEvent)continue;
       if(!candidate.raw){undated.push(candidate);continue;}
       const dateOnly=isDateOnlyReleaseValue(candidate.raw,candidate.releaseTimeConfirmed===true);
       const date=new Date(dateOnly?`${String(candidate.raw).slice(0,10)}T12:00:00Z`:candidate.raw);
@@ -235,7 +236,7 @@ function recurringWeeklyShows(items,now=new Date()){
     const pattern=weeklyReleasePattern(rows);
     const days=[...new Set((Array.isArray(stored?.days)?stored.days:pattern?.days||[]).filter(day=>Number.isInteger(day)&&day>=0&&day<7))];
     const episodes=[...new Map((pattern?.episodes||rows).filter(row=>row&&Number.isInteger(Number(row.season))&&Number(row.season)>0&&Number.isInteger(Number(row.number))&&Number(row.number)>0).map(row=>[row.season+":"+row.number,row])).values()];
-    const regionalEpisodes=episodes.map(row=>typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,row):row).filter(row=>!row.streamingUnconfirmed);
+    const regionalEpisodes=episodes.map(row=>typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,row):row).filter(row=>!row.streamingUnconfirmed&&!row.suppressCalendarEvent);
     const dated=regionalEpisodes.map(row=>({...row,date:new Date(isDateOnlyReleaseValue(row.raw,row.releaseTimeConfirmed===true)?String(row.raw).slice(0,10)+"T12:00:00Z":row.raw)}))
       .filter(row=>Number.isFinite(row.date.getTime())).sort((left,right)=>left.date-right.date);
     // A dated announcement is enough; a second weekly occurrence is not required.

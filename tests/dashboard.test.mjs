@@ -536,6 +536,15 @@ test('Announced dates stay available without appearing as confirmed release time
  assert.match(c.releaseAgendaDateOnly(result.unconfirmedTimes),/Dates without a confirmed time[\s\S]*Date-only film[\s\S]*25 Nov/);
 });
 
+test('Calendar suppresses a provisional NCIS: Origins S3E9 date when the regional resolver flags it',()=>{
+ const c=app();
+ const original=globalThis.regionalScheduleEvent;
+ c.regionalScheduleEvent=(item,row)=>item.title==='NCIS: Origins'&&row.season===3&&row.episode===9?{...row,suppressCalendarEvent:true,raw:''}:row;
+ const item={id:'origins',title:'NCIS: Origins',type:'Series',scheduledEpisodeReleases:[{season:3,number:9,episode:9,raw:'2026-12-15T22:00:00-05:00'}]};
+ const result=c.calendarEvents([item],new Date('2026-12-06T12:00:00Z'),14);
+ assert.equal(result.events.some(event=>event.item.id==='origins'),false);
+ c.regionalScheduleEvent=original;
+});
 test('Calendar content reserves clearance above the fixed navigation dock',()=>{
  const css=fs.readFileSync(new URL('../assets/css/dashboard.css',import.meta.url),'utf8');
  assert.match(css,/body\.calendar-only-page\s*\{\s*padding-bottom:\s*max\(110px,calc\(env\(safe-area-inset-bottom,0px\) \+ 96px\)\)\s*\}/);
