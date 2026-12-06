@@ -226,7 +226,7 @@ test('Library Continue Watching selects only the visible top eight and skips hid
 test('Settings, Search and Calendar page renders do not rescan the Library status counters',()=>{
  let counts=0,trackers=0;
  const c=functions(['render'],{
-  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,
+  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,selectedScheduleView:'calendar',
   updateCounts(){counts++;},updateFloatingAddVisibility(){},updateEpisodeTracker(){trackers++;},
   $:()=>({classList:{toggle(){},add(){}}}),renderDashboard(){},
   mediaList:{classList:{add(){}}},emptyState:{classList:{add(){}}}
