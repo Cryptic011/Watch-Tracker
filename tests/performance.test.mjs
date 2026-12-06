@@ -169,7 +169,7 @@ test('Home shelves use bounded stable top-N selection rather than sorting the fu
  let ranked=0,compared=0;
  const actual=c.topHomeRows(rows,32,row=>{ranked++;return row.score;},(left,right)=>{compared++;return right-left;});
  const expected=[...rows].sort((left,right)=>right.score-left.score).slice(0,32).map(row=>row.id);
- assert.deepEqual(actual.map(row=>row.item.id),expected);
+ assert.deepEqual(Array.from(actual,row=>row.item.id),expected);
  assert.equal(ranked,rows.length,'each row receives a rank once');
  assert.ok(compared<=rows.length*32,'rank comparison work stays bounded by library size times shelf size');
  assert.equal(rows[0].id,0,'selection does not mutate the saved library');
@@ -196,6 +196,6 @@ test('Recommendation seed selection preserves weight/date ordering while ranking
   const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
   return {item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0)};
  }).sort((left,right)=>right.weight-left.weight||right.item.createdAt-left.item.createdAt).slice(0,32).map(({item,weight})=>({title:item.title,weight}));
- assert.deepEqual(result.map(row=>({title:row.title,weight:row.weight})),expected);
+ assert.deepEqual(Array.from(result,row=>({title:row.title,weight:row.weight})),expected);
  assert.equal(recentCalls,rows.length,'recent-addition timestamps are computed once per title');
 });
