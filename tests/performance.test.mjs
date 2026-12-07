@@ -77,7 +77,7 @@ test('Navigation reuses clean destination pages and data renders invalidate the 
  const c=functions(['render'],{
  renderFrame:0,homeRenderDirty:false,libraryRenderDirty:false,scheduleRenderDirty:false,galleryCallbacksReady:true,
  homeRenderKey:'account',libraryRenderKey:'account:Series:false:All:current::',
- scheduleRenderKey:'account:calendar:upcoming',selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',
+ scheduleRenderKey:'account:calendar:upcoming',selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',selectedCalendarRange:'upcoming',
  currentUser:{id:'account'},currentTab:'library',
  calendarOnlyPage:false,libraryOnlyPage:false,savedShows:false,activeFilter:'All',activeSort:'current',
  searchQuery:'',libraryScope:'',sortMode:{},mediaList:element,emptyState:element,
@@ -160,4 +160,95 @@ test('Recent additions sort by original creation time across statuses, without u
  assert.deepEqual(Array.from(c.sortMediaRows(items).rows,item=>item.id),['new','older','unknown']);
  for(const item of items)assert.equal(c.itemMatchesCurrentView(item,'',[],Date.now()),true);
  assert.equal(items[0].id,'older','sorting does not mutate saved records');
+});
+
+
+test('Home shelves use bounded stable top-N selection rather than sorting the full library',()=>{
+ const c=functions(['insertHomeTopRow','topHomeRows'],{});
+ const rows=Array.from({length:6000},(_,index)=>({id:index,score:(index*37)%113}));
+ let ranked=0,compared=0;
+ const actual=c.topHomeRows(rows,32,row=>{ranked++;return row.score;},(left,right)=>{compared++;return right-left;});
+ const expected=[...rows].sort((left,right)=>right.score-left.score).slice(0,32).map(row=>row.id);
+ assert.deepEqual(Array.from(actual,row=>row.item.id),expected);
+ assert.equal(ranked,rows.length,'each row receives a rank once');
+ assert.ok(compared<=rows.length*32,'rank comparison work stays bounded by library size times shelf size');
+ assert.equal(rows[0].id,0,'selection does not mutate the saved library');
+});
+
+test('Home activity scans long episode histories without allocating a large spread argument list',()=>{
+ let conversions=0;
+ const c=functions(['homeActivityTime'],{toMillis:value=>{conversions++;return Number(value)||0;}});
+ const history=Array.from({length:50000},(_,index)=>({kind:index===49999?'unmark':'mark',watchedAt:index}));
+ assert.equal(c.homeActivityTime({episodeHistory:history,lastEpisodeWatchedAt:7}),49998);
+ assert.equal(conversions,49999,'unmarked episodes are skipped without converting their timestamps');
+ assert.equal(c.homeActivityTime({episodeHistory:[],lastEpisodeWatchedAt:9}),9);
+});
+
+test('Library Continue Watching selects only the visible top eight and skips hidden scopes entirely',()=>{
+ let scans=0;
+ const c=functions(['libraryContinueRows'],{
+  isEpisodeTrackable:()=>true,
+  releasedEpisodeMap:()=>{scans++;return{};},
+  watchedEpisodeMap:()=>({1:[1]}),
+  nextWatchEpisode:item=>({season:1,episode:item.id+1}),
+  toMillis:value=>Number(value)||0,
+  titleCollator:new Intl.Collator('en')
+ });
+ const items=Array.from({length:5000},(_,id)=>({id,title:'Show '+id,status:'Watching',lastEpisodeWatchedAt:id}));
+ const hidden=c.libraryContinueRows(items,()=>true,'All',false,false);
+ assert.equal(hidden.total,0);assert.equal(hidden.rows.length,0);assert.equal(scans,0);
+ const collapsed=c.libraryContinueRows(items,()=>true,'All',false,true,8);
+ assert.equal(collapsed.total,5000);assert.equal(collapsed.rows.length,8);
+ assert.deepEqual(Array.from(collapsed.rows,row=>row.item.id),[4999,4998,4997,4996,4995,4994,4993,4992]);
+ const expanded=c.libraryContinueRows(items,()=>true,'All',true);
+ assert.equal(expanded.total,5000);assert.equal(expanded.rows.length,5000);
+ assert.equal(expanded.rows[0].item.id,4999);
+ assert.equal(scans,10000,'hidden scope avoids work; each visible pass scans once');
+});
+
+test('Settings, Search and Calendar page renders do not rescan the Library status counters',()=>{
+ let counts=0,trackers=0;
+ const c=functions(['render'],{
+  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',
+  updateCounts(){counts++;},updateFloatingAddVisibility(){},updateEpisodeTracker(){trackers++;},
+  $:()=>({classList:{toggle(){},add(){}}}),renderDashboard(){},
+  mediaList:{classList:{add(){}}},emptyState:{classList:{add(){}}}
+ });
+ c.render();
+ c.currentTab='search';c.render();
+ c.currentTab='library';c.calendarOnlyPage=true;c.render();
+ assert.equal(counts,0);
+ assert.equal(trackers,3);
+});
+
+
+test('Home builds all visible shelves and recommendation seeds in one library pass',()=>{
+ const c=functions(['insertHomeTopRow','homeActivityTime','homeShelfData'],{
+  recentAdditionTime:item=>Number(item.createdAt)||0,
+  isEpisodeTrackable:item=>item.type==='Series',
+  toMillis:value=>Number(value)||0,
+  nextWatchEpisode:item=>item.next?{season:1,episode:item.next}:null,
+  titleCollator:new Intl.Collator('en')
+ });
+ const source=Array.from({length:4000},(_,id)=>({
+  id,title:'Show '+id,type:id%4===0?'Film':'Series',archived:id%17===0,
+  createdAt:(id*47)%997,activity:id%5===0?id+1:0,lastEpisodeWatchedAt:id%5===0?id+1:0,next:id%3===0?id%10+1:0,
+  favorite:id%13===0,status:id%7===0?'Watching':'Planned',watchedEpisodes:id%5===0?{1:[1]}:{}
+ }));
+ let addedCalls=0;
+ c.recentAdditionTime=item=>{addedCalls++;return Number(item.createdAt)||0;};
+ const actual=c.homeShelfData(source);
+ const visible=source.filter(item=>!item.archived);
+ const referenceRecent=[...visible].sort((a,b)=>b.createdAt-a.createdAt).slice(0,12).map(item=>item.id);
+ const referenceContinue=visible.filter(item=>item.type==='Series'&&item.activity&&item.next)
+  .sort((a,b)=>b.activity-a.activity).slice(0,12).map(item=>item.id);
+ const referenceSeeds=visible.map(item=>{
+  const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
+  return{item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0)};
+ }).sort((a,b)=>b.weight-a.weight||b.item.createdAt-a.item.createdAt).slice(0,32).map(({item})=>item.id);
+ assert.deepEqual(Array.from(actual.recent,row=>row.item.id),referenceRecent);
+ assert.deepEqual(Array.from(actual.continued,row=>row.item.id),referenceContinue);
+ assert.deepEqual(Array.from(actual.items,item=>item.id),visible.map(item=>item.id));
+ assert.deepEqual(Array.from(actual.seeds,row=>row.title),referenceSeeds.map(id=>'Show '+id));
+ assert.equal(addedCalls,visible.length,'each non-archived title is ranked during the one pass');
 });
