@@ -117,6 +117,10 @@ self.addEventListener("push",event=>{
   }
 
   event.waitUntil((async()=>{
+    // Push providers can deliver an otherwise valid reminder after its 15-minute
+    // scheduler window. Never surface stale countdowns alongside newer alerts.
+    const expiresAt=Number(payload.expiresAt);
+    if(Number.isFinite(expiresAt)&&expiresAt<=Date.now())return;
     await self.registration.showNotification(typeof payload.title==="string"&&payload.title.trim()?payload.title.trim():"Release reminder",{
       body:payload.body||"A reminder is ready.",
       icon:"./assets/img/app-icon.png?v=4",
