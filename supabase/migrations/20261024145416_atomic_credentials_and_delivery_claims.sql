@@ -23,6 +23,10 @@ begin
   return jsonb_build_object('ok',true);
 end; $$;
 
+-- The existing production RPC uses a different input parameter name. PostgreSQL
+-- cannot rename an input parameter with CREATE OR REPLACE, and no database
+-- objects depend on this service-only function, so replace it transactionally.
+drop function if exists public.watchlog_change_pin(uuid,text,text,text);
 create function public.watchlog_change_pin(
   p_account uuid, p_session_token_hash text, p_pin_hash text, p_pin_salt text
 ) returns boolean language plpgsql security invoker set search_path='' as $$
@@ -44,7 +48,7 @@ begin
   return true;
 end; $$;
 
-alter table public.watchlog_push_deliveries add column lease_token uuid;
+-- lease_token already exists in the deployed schema; add only the missing expiry.
 alter table public.watchlog_push_deliveries add column lease_expires_at timestamptz;
 
 create function public.watchlog_claim_push_delivery(
