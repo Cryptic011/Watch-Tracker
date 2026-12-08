@@ -1,12 +1,12 @@
 export const ACTIONS_ISSUER='https://token.actions.githubusercontent.com';
 export const ACTIONS_AUDIENCE='watchlog-deployment-status';
-const REPOSITORY='Cryptic011/Watched-Tracker';
+const REPOSITORY='Cryptic011/Watch-Tracker';
 const REPOSITORY_ID='1346271034';
 const OWNER_ID='321054300';
 const WORKFLOW_REF=REPOSITORY+'/.github/workflows/pages.yml@refs/heads/main';
 const SUBJECTS=new Set([
   'repo:'+REPOSITORY+':environment:github-pages',
-  'repo:Cryptic011@'+OWNER_ID+'/Watched-Tracker@'+REPOSITORY_ID+':environment:github-pages',
+  'repo:Cryptic011@'+OWNER_ID+'/Watch-Tracker@'+REPOSITORY_ID+':environment:github-pages',
 ]);
 
 // verifyToken must verify the signature against GitHub's fixed JWKS endpoint.
