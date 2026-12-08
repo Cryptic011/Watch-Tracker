@@ -23,7 +23,7 @@
 .gallery-count{display:grid;place-items:center;min-width:25px;height:25px;padding:0 7px;border-radius:20px;background:var(--inner);color:var(--muted);font-size:.75rem}
 .gallery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 10px}
 .gallery-grid .gallery-tile-status{display:none}
-.gallery-tile{min-width:0;display:block;border:0;padding:0;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.gallery-tile{min-width:0;display:block;border:0;padding:0;background:transparent;color:var(--text);text-align:left;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 240px}
 .gallery-tile strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.83rem;font-weight:750;line-height:1.3;margin-top:8px}
 .gallery-tile small{display:block;color:var(--muted);font-size:.76rem;line-height:1.4;margin-top:4px}
 .gallery-tile .gallery-art{border:1px solid #ffffff28;box-shadow:0 8px 22px #0005,inset 0 1px 0 #ffffff24}
