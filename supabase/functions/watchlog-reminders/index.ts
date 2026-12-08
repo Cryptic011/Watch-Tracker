@@ -667,7 +667,7 @@ Deno.serve(async (req: Request) => {
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "WatchLogger-Run-Status",
       };
-      const verification = await fetch(`https://api.github.com/repos/Cryptic011/Watched-Tracker/actions/runs/${runId}`, {
+      const verification = await fetch(`https://api.github.com/repos/Cryptic011/Watch-Tracker/actions/runs/${runId}`, {
         headers: githubHeaders,
         signal: AbortSignal.timeout(10000),
       });
