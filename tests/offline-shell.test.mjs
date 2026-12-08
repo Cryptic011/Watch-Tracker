@@ -22,9 +22,9 @@ function worker({fail=false,offline=false,navigationFailure=false,stalled=false}
   if(navigationFailure&&url===scope)return new Response('Unavailable',{status:503});
   return new Response('asset '+url);
  };
- const self={registration:{scope},addEventListener:(type,fn)=>listeners[type]=fn,skipWaiting:async()=>{skipped++;},clients:{claim:async()=>{}}};
+ const shown=[];const self={registration:{scope,showNotification:async(title,options)=>shown.push({title,options})},addEventListener:(type,fn)=>listeners[type]=fn,skipWaiting:async()=>{skipped++;},clients:{claim:async()=>{},matchAll:async()=>[]}};
  vm.runInNewContext(source,{self,URL,Request,Response,caches,fetch:fetcher,AbortController,setTimeout,clearTimeout});
- return {listeners,caches,stores,requests,skipped:()=>skipped};
+ return {listeners,caches,stores,requests,shown,skipped:()=>skipped};
 }
 test('Offline install stages every versioned asset before activating',async()=>{
  const app=worker();let work;app.listeners.install({waitUntil:promise=>work=promise});await work;
@@ -77,4 +77,13 @@ test('A stalled navigation falls back within the offline startup deadline',async
  await cache.put(scope+'index.html',new Response('saved shell'));
  let work;app.listeners.fetch({request:{url:scope,method:'GET',mode:'navigate'},respondWith:promise=>work=promise});
  assert.equal(await (await work).text(),'saved shell');
+});
+
+test('Expired delayed push reminders are discarded before iOS can display stale countdowns',async()=>{
+ const app=worker(),now=Date.now();let work;
+ app.listeners.push({data:{json:()=>({title:'NCIS',body:'New episode airs in 6 hours · 01:00 (09/12)',expiresAt:now-1,data:{kind:'reminder'}})},waitUntil:promise=>work=promise});
+ await work;assert.equal(app.shown.length,0,'a push received after its expiry must not be shown');
+ app.listeners.push({data:{json:()=>({title:'NCIS: New York',body:'New episode airs in 6 hours · 02:00 (09/12)',expiresAt:now+60000,data:{kind:'reminder'}})},waitUntil:promise=>work=promise});
+ await work;assert.equal(app.shown.length,1,'a reminder still inside its delivery window remains visible');
+ assert.equal(app.shown[0].title,'NCIS: New York');
 });
