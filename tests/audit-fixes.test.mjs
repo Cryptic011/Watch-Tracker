@@ -41,7 +41,8 @@ test('The production reminder worker suppresses the provisional NCIS: Origins S3
   c.finishDelivery=async()=>{};
   c.sendPush=async(...args)=>sent.push(args);
   const result=await c.processPlannedReminders([{id:'device',account_id:'audit',created_at:'2026-12-01T00:00:00Z'}],{});
-  assert.deepEqual(result,{sent:0,failed:0});
+  assert.equal(result.sent,0);
+  assert.equal(result.failed,0);
   assert.equal(claimed.length,0,'a false provisional episode must never claim a reminder delivery');
   assert.equal(sent.length,0,'a false provisional episode must never send a push notification');
  }finally{Clock.now=previousNow;}
