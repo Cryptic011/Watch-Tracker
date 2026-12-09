@@ -536,14 +536,16 @@ test('Announced dates stay available without appearing as confirmed release time
  assert.match(c.releaseAgendaDateOnly(result.unconfirmedTimes),/Dates without a confirmed time[\s\S]*Date-only film[\s\S]*25 Nov/);
 });
 
-test('Calendar suppresses a provisional NCIS: Origins S3E9 date when the regional resolver flags it',()=>{
+test('Calendar suppresses NCIS: Origins S3E9 using the real resolver and UTC-rollover provider timestamp',()=>{
  const c=app();
- const original=globalThis.regionalScheduleEvent;
- c.regionalScheduleEvent=(item,row)=>item.title==='NCIS: Origins'&&row.season===3&&row.episode===9?{...row,suppressCalendarEvent:true,raw:''}:row;
- const item={id:'origins',title:'NCIS: Origins',type:'Series',scheduledEpisodeReleases:[{season:3,number:9,episode:9,raw:'2026-12-15T22:00:00-05:00'}]};
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleItem=item=>c.WatchLogRegionalReleases.resolve(item,{country:'GB'});
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const item={id:'origins',title:'NCIS: Origins',type:'Series',platform:'CBS',broadcastPlatform:'CBS',
+  scheduledEpisodeReleases:[{season:3,number:9,episode:9,title:'TBA',raw:'2026-12-16T03:00:00.000Z'}]};
  const result=c.calendarEvents([item],new Date('2026-12-06T12:00:00Z'),14);
  assert.equal(result.events.some(event=>event.item.id==='origins'),false);
- c.regionalScheduleEvent=original;
+ assert.equal(result.unknown.some(row=>row.id==='origins'),false);
 });
 test('Calendar content reserves clearance above the fixed navigation dock',()=>{
  const css=fs.readFileSync(new URL('../assets/css/dashboard.css',import.meta.url),'utf8');
