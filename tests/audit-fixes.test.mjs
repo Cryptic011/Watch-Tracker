@@ -7,7 +7,7 @@ import {generateKeyPair,SignJWT,jwtVerify} from 'jose';
 const root=new URL('../',import.meta.url);
 const source=fs.readFileSync(new URL('supabase/functions/watchlog-reminders/index.ts',root),'utf8');
 const stripped=stripTypeScriptTypes(source.replace(/^import[\s\S]*?from "npm:web-push-neo@0\.1\.2";\n/m,''));
-const regional=fs.readFileSync(new URL('assets/js/regional-releases.js',root),'utf8');
+const regional=fs.readFileSync(new URL('supabase/functions/watchlog-reminders/regional-releases.js',root),'utf8');
 const now=Date.parse('2026-10-29T12:00:00Z');
 class Clock extends Date {static now(){return now;}}
 function worker({db={},key,fetcher=async()=>{throw Error('Unexpected network request');}}={}){
@@ -26,6 +26,26 @@ test('The complete production worker sends timed Planned film reminders and reta
  c.refreshServerEpisodeSchedules=async rows=>rows;c.claimDelivery=async()=>({id:'delivery',attempts:1,leaseToken:'token'});c.finishDelivery=async()=>{};c.sendPush=async(_row,_config,payload)=>sent.push(payload);
  const result=await c.processPlannedReminders([{id:'device',account_id:'audit'}],{});
  assert.equal(result.sent,1);assert.equal(sent[0].title,'Timed film');assert.equal(sent[0].data.accountId,'audit');
+});
+test('The production reminder worker suppresses the provisional NCIS: Origins S3E9 UTC-rollover listing',async()=>{
+ const previousNow=Clock.now;
+ Clock.now=()=>Date.parse('2026-12-16T03:00:00.000Z');
+ try{
+  const {c}=worker(),claimed=[],sent=[],raw='2026-12-16T03:00:00.000Z';
+  const item={id:'origins',title:'NCIS: Origins',type:'Series',status:'Watching',platform:'CBS',broadcastPlatform:'CBS',
+   airingSeason:3,latestEpisodeNum:8,latestEpisodeDate:'2026-12-09T03:00:00.000Z',nextEpisodeNum:9,nextEpisodeDate:raw,
+   scheduledEpisodeReleases:[{season:3,number:9,raw}]};
+  c.readLibraries=async()=>[{account_id:'audit',items:[item]}];
+  c.refreshServerEpisodeSchedules=async rows=>rows;
+  c.claimDelivery=async(...args)=>{claimed.push(args);return {id:'delivery',attempts:1,leaseToken:'token'};};
+  c.finishDelivery=async()=>{};
+  c.sendPush=async(...args)=>sent.push(args);
+  const result=await c.processPlannedReminders([{id:'device',account_id:'audit',created_at:'2026-12-01T00:00:00Z'}],{});
+  assert.equal(result.sent,0);
+  assert.equal(result.failed,0);
+  assert.equal(claimed.length,0,'a false provisional episode must never claim a reminder delivery');
+  assert.equal(sent.length,0,'a false provisional episode must never send a push notification');
+ }finally{Clock.now=previousNow;}
 });
 test('Delivery claim and completion database errors remain failures and carry the exact lease',async()=>{
  const calls=[];let fail=false;
