@@ -123,7 +123,7 @@
     // following UTC date. Compare the source's Eastern broadcast date rather
     // than the timestamp's literal prefix so UK/UTC projections cannot leak
     // the provisional S3E9 entry into the calendar.
-    const sourceDate=raw&&/^\\d{4}-\\d{2}-\\d{2}T/.test(String(raw))
+    const sourceDate=raw&&/^\d{4}-\d{2}-\d{2}T/.test(String(raw))
       ?dateInZone(raw,"America/New_York"):String(raw||"").slice(0,10);
     const isFalseFallFinaleListing=isOrigins&&Number(event.season)===3&&Number(event.number??event.episode)===9&&
       sourceDate==="2026-12-15";
