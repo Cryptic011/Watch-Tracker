@@ -1,14 +1,3 @@
-test('Bounded server schedule refresh batches rotate fairly across catalogues',()=>{
- const c=vm.createContext({});
- vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\\s\\S]*?from "npm:web-push-neo@0\\.1\\.2";\\n/m,'')),c);
- const due=Array.from({length:20},(_,index)=>index);
- const first=c.rotateServerScheduleRefreshQueue(due,0,12);
- const second=c.rotateServerScheduleRefreshQueue(due,60000,12);
- assert.deepEqual(first,Array.from({length:12},(_,index)=>index));
- assert.deepEqual(second,[12,13,14,15,16,17,18,19,0,1,2,3]);
- assert.equal(new Set([...first,...second]).size,20,'no title is starved when the queue is larger than one batch');
-});
-
 import test from "node:test";
 import {stripTypeScriptTypes} from "node:module";
 import assert from "node:assert/strict";
@@ -263,4 +252,16 @@ test('A server schedule refresh does not repeatedly fetch an unchanged incomplet
   nextEpisodeDate:'2026-12-11T00:00:00Z',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z'}]};
  assert.equal(c.serverScheduleRefreshDue(item,now),false,'an episode title that the provider still omits is retried after the backoff');
  assert.equal(c.serverScheduleRefreshDue(item,now+6*3600000),true,'title enrichment is retried after the backoff expires');
+});
+
+
+test('Bounded server schedule refresh batches rotate fairly across catalogues',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\\s\\S]*?from "npm:web-push-neo@0\\.1\\.2";\\n/m,'')),c);
+ const due=Array.from({length:20},(_,index)=>index);
+ const first=c.rotateServerScheduleRefreshQueue(due,0,12);
+ const second=c.rotateServerScheduleRefreshQueue(due,60000,12);
+ assert.deepEqual(first,Array.from({length:12},(_,index)=>index));
+ assert.deepEqual(second,[12,13,14,15,16,17,18,19,0,1,2,3]);
+ assert.equal(new Set([...first,...second]).size,20,'no title is starved when the queue is larger than one batch');
 });
