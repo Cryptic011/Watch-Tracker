@@ -1,3 +1,4 @@
+
 create table public.watchlog_app_config (
   singleton boolean primary key default true check (singleton),
   maintenance_enabled boolean not null default false,

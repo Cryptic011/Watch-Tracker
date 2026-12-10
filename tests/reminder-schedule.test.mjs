@@ -169,7 +169,9 @@ test('Server resolves legacy show identity before refreshing its missing episode
  c.fetch=async()=>({ok:true,json:async()=>[{show:{id:1,name:'Chicago Fire'}},{show:{id:2,name:'Chicago Fire'}}]});
  const ambiguous=await c.refreshServerEpisodeSchedules([{account_id:'account',revision:1,items:[{id:'unknown',title:'Chicago Fire',type:'Series'}]}],now);
  assert.equal(ambiguous[0].items[0].tvmazeShowId,undefined,'ambiguous identities cannot invent a schedule');
- assert.equal(writes.length,1,'ambiguous matches never write changes');
+ assert.equal(writes.length,2,'an ambiguous match may persist only its retry cooldown');
+ assert.equal(ambiguous[0].items[0].scheduledEpisodeReleases,undefined,'ambiguous identities never write an episode schedule');
+ assert.ok(ambiguous[0].items[0].serverScheduleRetryAfter,'ambiguous identities are not looked up every minute');
 });
 
 test('FBI and CIA advance reminders retain their 61-minute gap and expire instead of batching late',async()=>{
@@ -223,3 +225,46 @@ test('Chicago Fire is not replayed hours after release when a phone registers in
  assert.equal(sent[0].body,'New episode airs in 6 hours · 02:00 (06/11) · S15 E6');
 });
 
+
+test('Server schedule refresh backs off failed and title-incomplete provider responses',async()=>{
+ const now=Date.parse('2026-12-10T12:00:00Z'),writes=[];
+ const c=vm.createContext({Date,Number,Array,Set,String,Object,Map,TextEncoder,crypto,Response,URL,AbortSignal,console,
+  Deno:{env:{get:()=>''},serve(){}},
+  createClient:()=>({rpc:async(name,args)=>{writes.push({name,args});return {data:{ok:true,revision:2}};}}),
+  fetch:async()=>({ok:false,json:async()=>null})});
+ vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\s\S]*?from "npm:web-push-neo@0\.1\.2";\n/m,'')),c);
+ const stale={id:'stale',title:'Stale series',type:'Series',status:'Watching',tvmazeShowId:'59',nextEpisodeDate:'2026-12-11T00:00:00Z',
+  scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z',title:'Episode'}],
+  serverScheduleUpdatedAt:new Date(now-7*3600000).toISOString()};
+ const result=await c.refreshServerEpisodeSchedules([{account_id:'account',revision:1,items:[stale]}],now);
+ const updated=result[0].items[0];
+ assert.equal(updated.serverScheduleRetryAfter,new Date(now+15*60000).toISOString());
+ assert.equal(c.serverScheduleRefreshDue(updated,now+14*60000),false,'a failed provider request must not be retried on every minute scan');
+ assert.equal(c.serverScheduleRefreshDue(updated,now+15*60000),true,'the failed refresh becomes eligible after its retry delay');
+ assert.equal(writes.length,1,'the retry marker is persisted with the library revision');
+});
+
+test('A server schedule refresh does not repeatedly fetch an unchanged incomplete episode title',()=>{
+ const c=vm.createContext({Date,Number,Array,Set,String,Object});
+ vm.runInContext('const EPISODE_SCHEDULE_REFRESH_MS=21600000;\n'+['episodeUtcValue','episodeReleaseTime','buildServerEpisodeSchedule','zonedLocalToUtc','scheduledEventTime','serverScheduleRefreshDue'].map(name=>stripTypeScriptTypes(extract(name)) ).join('\n'),c);
+ const now=Date.parse('2026-12-10T12:00:00Z');
+ const item={type:'Series',title:'Series',serverScheduleUpdatedAt:new Date(now).toISOString(),serverScheduleRetryAfter:new Date(now+6*3600000).toISOString(),
+  nextEpisodeDate:'2026-12-11T00:00:00Z',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z'}]};
+ assert.equal(c.serverScheduleRefreshDue(item,now),false,'an episode title that the provider still omits is retried after the backoff');
+ assert.equal(c.serverScheduleRefreshDue(item,now+6*3600000),true,'title enrichment is retried after the backoff expires');
+});
+
+
+test('Bounded server schedule refresh batches rotate fairly across catalogues',()=>{
+ const c=vm.createContext({});
+ const worker=fs.readFileSync(path.join(root,'supabase/functions/watchlog-reminders/index.ts'),'utf8');
+ const start=worker.indexOf('function rotateServerScheduleRefreshQueue');
+ const end=worker.indexOf('function serverScheduleRefreshDue',start);
+ vm.runInContext(stripTypeScriptTypes(worker.slice(start,end)),c);
+ const due=Array.from({length:20},(_,index)=>index);
+ const first=c.rotateServerScheduleRefreshQueue(due,0,12);
+ const second=c.rotateServerScheduleRefreshQueue(due,60000,12);
+ assert.deepEqual(JSON.parse(JSON.stringify(first)),Array.from({length:12},(_,index)=>index));
+ assert.deepEqual(JSON.parse(JSON.stringify(second)),[12,13,14,15,16,17,18,19,0,1,2,3]);
+ assert.equal(new Set([...first,...second]).size,20,'no title is starved when the queue is larger than one batch');
+});

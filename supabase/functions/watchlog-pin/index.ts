@@ -195,6 +195,11 @@ async function isMaintenanceAdmin(accountId: string) {
 }
 
 async function createSession(accountId: string) {
+  // Expired sessions are unusable, but without opportunistic cleanup they
+  // accumulate forever for accounts that never present an expired token.
+  const now = new Date().toISOString();
+  const { error: cleanupError } = await db.from("watchlog_pin_sessions").delete().lt("expires_at", now);
+  if (cleanupError) console.warn("Expired PIN session cleanup failed", cleanupError);
   const token = randomToken();
   const tokenHash = await sha256(token);
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();

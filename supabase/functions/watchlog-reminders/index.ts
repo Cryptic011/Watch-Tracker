@@ -27,6 +27,7 @@ const enc = new TextEncoder();
 const VAPID_SUBJECT = "mailto:push@watched-logger.app";
 const MAX_PUSH_ATTEMPTS = 5;
 const EPISODE_SCHEDULE_REFRESH_MS = 6 * 60 * 60 * 1000;
+const EPISODE_SCHEDULE_RETRY_MS = 15 * 60 * 1000;
 const ALLOWED_PUSH_HOSTS = new Set([
   "web.push.apple.com",
   "fcm.googleapis.com",
@@ -278,7 +279,7 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
     numbers.some(number=>number>Math.max(0,...previousReleases[season])));
   const knownTime=Math.max(Date.parse(String(item.latestEpisodeDate||""))||0,Date.parse(String(item.nextEpisodeDate||""))||0);
   const addsFutureEpisode=episodes.some(episode=>episodeReleaseTime(episode)>Math.max(now,knownTime));
-  if(dropsKnownEpisode&&!addsReleasedEpisode&&!addsFutureEpisode)return item;
+  if(dropsKnownEpisode&&!addsReleasedEpisode&&!addsFutureEpisode)return {...item,serverScheduleUpdatedAt:new Date(now).toISOString()};
   const released = episodes.filter((episode) => episodeReleaseTime(episode) > 0 && episodeReleaseTime(episode) <= now).sort((a, b) => episodeReleaseTime(a) - episodeReleaseTime(b));
   const future = episodes.filter((episode) => episodeReleaseTime(episode) > now).sort((a, b) => episodeReleaseTime(a) - episodeReleaseTime(b) || a.season - b.season || a.number - b.number);
   const latest = released.at(-1) || null, next = future[0] || null;
@@ -313,9 +314,18 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
   };
 }
 
+function rotateServerScheduleRefreshQueue(items, now = Date.now(), batchSize = 12) {
+  if (!items.length) return [];
+  const batch = Math.max(1, Math.floor(batchSize));
+  const offset = (Math.floor(now / 60000) * batch) % items.length;
+  return [...items.slice(offset), ...items.slice(0, offset)].slice(0, batch);
+}
+
 function serverScheduleRefreshDue(item: Record<string, unknown>, now = Date.now()) {
   if (!["Series", "Anime"].includes(String(item?.type || "")) || !String(item?.title||"").trim()) return false;
   const next = scheduledEventTime(item.nextEpisodeDate, "UTC"), refreshed = new Date(String(item.serverScheduleUpdatedAt || "")).getTime();
+  const retryAfter = new Date(String(item.serverScheduleRetryAfter || "")).getTime();
+  if (Number.isFinite(retryAfter) && now < retryAfter) return false;
   const missingTitles = Array.isArray(item.scheduledEpisodeReleases) && item.scheduledEpisodeReleases.some(episode => !String(episode?.title || episode?.name || "").trim());
   return missingTitles || !Array.isArray(item.scheduledEpisodeReleases) || !Number.isFinite(refreshed) || now - refreshed >= EPISODE_SCHEDULE_REFRESH_MS || (Number.isFinite(next) && next <= now);
 }
@@ -360,8 +370,7 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
   };
   // Bound work on cold scans and rotate through larger catalogues fairly.
   const due=[...new Map(libraries.flatMap(library=>(Array.isArray(library.items)?library.items:[]).filter(item=>serverScheduleRefreshDue(item,now))).map(item=>[identity(item),item])).values()].sort((a,b)=>identity(a).localeCompare(identity(b)));
-  const offset = due.length ? (Math.floor(now / 60000) * 60) % due.length : 0;
-  const queue = [...due.slice(offset), ...due.slice(0, offset)].slice(0, 60);
+  const queue = rotateServerScheduleRefreshQueue(due, now, 12);
   const results = new Map<string, {showId:string;episodes:unknown[];broadcastPlatform:string}>();
   let cursor = 0;
   const deadline = Date.now() + 25000;
@@ -378,9 +387,19 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
     for (let index = 0; index < items.length; index++) {
       if (!serverScheduleRefreshDue(items[index], now)) continue;
       const result = results.get(identity(items[index]));
-      if (!result) continue;
+      if (!result) {
+        const retryAfter = new Date(now + EPISODE_SCHEDULE_RETRY_MS).toISOString();
+        if (items[index].serverScheduleRetryAfter !== retryAfter) { items[index] = {...items[index],serverScheduleRetryAfter:retryAfter}; changed = true; }
+        continue;
+      }
       const updated = buildServerEpisodeSchedule({...items[index],tvmazeShowId:result.showId,...(result.broadcastPlatform?{broadcastPlatform:result.broadcastPlatform}:{})}, result.episodes, now);
-      if (JSON.stringify(updated) !== JSON.stringify(items[index])) { items[index] = updated; changed = true; }
+      const missingTitles = Array.isArray(updated.scheduledEpisodeReleases) && updated.scheduledEpisodeReleases.some(episode => !String(episode?.title || episode?.name || "").trim());
+      const nextTime = scheduledEventTime(updated.nextEpisodeDate, "UTC");
+      const retryAfter = missingTitles ? new Date(now + EPISODE_SCHEDULE_REFRESH_MS).toISOString() : Number.isFinite(nextTime) && nextTime <= now ? new Date(now + EPISODE_SCHEDULE_RETRY_MS).toISOString() : null;
+      const saved = {...updated};
+      if (retryAfter) saved.serverScheduleRetryAfter = retryAfter;
+      else delete saved.serverScheduleRetryAfter;
+      if (JSON.stringify(saved) !== JSON.stringify(items[index])) { items[index] = saved; changed = true; }
     }
     if (changed) {
       const revision = Math.max(0, Number(library.revision || 0));

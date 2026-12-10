@@ -1,0 +1,86 @@
+{
+  "source": "Supabase production migration ledger",
+  "verified_at": "2026-12-10",
+  "entries": [
+    {
+      "path": "20260825184612_watchlog_multiuser_auth_and_library.sql",
+      "blob_sha": "fbbba56f3a6be705b44fc54d4321dc44c78fbc6b"
+    },
+    {
+      "path": "20260825210347_watchlog_pin_accounts_and_cloud_library.sql",
+      "blob_sha": "43f5c202e30fcae8461cf2792c3e9a93c8317947"
+    },
+    {
+      "path": "20260825210745_lock_down_legacy_watchlog_auth_function.sql",
+      "blob_sha": "be062c19d15cc36c88cfe94567e5e56237782805"
+    },
+    {
+      "path": "20260826224548_watchlog_background_web_push.sql",
+      "blob_sha": "12b2ccc61dd3e38c60e2600ad9065a8149032009"
+    },
+    {
+      "path": "20260826224647_watchlog_background_push_tests.sql",
+      "blob_sha": "11b0218de20284c4b2d0f6d9379a437fdcda2ef1"
+    },
+    {
+      "path": "20260826225749_watchlog_push_access_and_indexes.sql",
+      "blob_sha": "c996fb13c8dad2408b84e8fbc5c29116e0ad27e9"
+    },
+    {
+      "path": "20260903220039_add_watchlog_maintenance_mode.sql",
+      "blob_sha": "34b16821f008e3eb41d5e2803234e7dbdbdd6b33"
+    },
+    {
+      "path": "20260905090346_create_pin_backend.sql",
+      "blob_sha": "b719d0516402c49f2a19f7f17cd8c990ba63fbed"
+    },
+    {
+      "path": "20260905090358_harden_watchlog_sync.sql",
+      "blob_sha": "146c908f7068203f8cbac7cce65a111b4bc444c0"
+    },
+    {
+      "path": "20260917030532_create_push_backend.sql",
+      "blob_sha": "f1734c241a97080ea0a7dc316649df75ec732f64"
+    },
+    {
+      "path": "20260920012827_reconcile_reminder_backend_schema.sql",
+      "blob_sha": "00f36ff0741608cc58ae28eab8c9a818f74922a2"
+    },
+    {
+      "path": "20261023220030_granular_sync_and_recovery.sql",
+      "blob_sha": "3519812645ab0b464bb1e5d8ade4bcf3cc857b47"
+    },
+    {
+      "path": "20261023231401_sync_write_receipts.sql",
+      "blob_sha": "19dda83564b93f97c06a61fa558c23ad75a82185"
+    },
+    {
+      "path": "20261027065709_allow_reminder_scan_to_complete.sql",
+      "blob_sha": "3fda983d5f45f503e74ab144ddddd0dc30b6c379"
+    },
+    {
+      "path": "20261027214836_library_loss_protection.sql",
+      "blob_sha": "30ebeffa9a3930e77c4d13087e74d149894827e0"
+    },
+    {
+      "path": "20261029124019_audit_reliability_fixes.sql",
+      "blob_sha": "204fb123868d8050b15f076727c75306c14e3616"
+    },
+    {
+      "path": "20261104200824_review_passkeys_and_preferences.sql",
+      "blob_sha": "4840a9005bd21b5b1643dfd02051da7cb166f17b"
+    },
+    {
+      "path": "20261117215357_atomic_pin_change.sql",
+      "blob_sha": "933fbd334b18eecb195cb1fc31279f701a10fa62"
+    },
+    {
+      "path": "20261117215417_environment_reminder_target.sql",
+      "blob_sha": "e57aca57f45b1d9ae306e4fdad459d07e8f41e93"
+    },
+    {
+      "path": "20261208205208_index_passkey_challenge_account.sql",
+      "blob_sha": "ad595ede473a13e0f0c0bfebd8092188a6a24371"
+    }
+  ]
+}

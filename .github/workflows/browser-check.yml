@@ -21,6 +21,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=low
       - run: node scripts/build-info.mjs
       - run: npm test
       - run: npm run test:browser
