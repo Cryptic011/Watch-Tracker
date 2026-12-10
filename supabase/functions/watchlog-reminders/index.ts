@@ -279,7 +279,7 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
     numbers.some(number=>number>Math.max(0,...previousReleases[season])));
   const knownTime=Math.max(Date.parse(String(item.latestEpisodeDate||""))||0,Date.parse(String(item.nextEpisodeDate||""))||0);
   const addsFutureEpisode=episodes.some(episode=>episodeReleaseTime(episode)>Math.max(now,knownTime));
-  if(dropsKnownEpisode&&!addsReleasedEpisode&&!addsFutureEpisode)return {...item,serverScheduleUpdatedAt:new Date(now).toISOString(),metadataUpdatedAt:new Date(now).toISOString()};
+  if(dropsKnownEpisode&&!addsReleasedEpisode&&!addsFutureEpisode)return {...item,serverScheduleUpdatedAt:new Date(now).toISOString()};
   const released = episodes.filter((episode) => episodeReleaseTime(episode) > 0 && episodeReleaseTime(episode) <= now).sort((a, b) => episodeReleaseTime(a) - episodeReleaseTime(b));
   const future = episodes.filter((episode) => episodeReleaseTime(episode) > now).sort((a, b) => episodeReleaseTime(a) - episodeReleaseTime(b) || a.season - b.season || a.number - b.number);
   const latest = released.at(-1) || null, next = future[0] || null;
