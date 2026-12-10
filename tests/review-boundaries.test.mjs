@@ -149,7 +149,7 @@ test('Background scans catch up only the current reminder stage',async()=>{
 test("Provider failure preserves saved progress and a concurrent deletion suppresses stale alerts",async()=>{
   const offline=workerHarness([],{fail:true});await offline.run();
   assert.deepEqual(offline.getLibrary().items[0].watchedEpisodes,{1:[1,2,3,4,5]});
-  assert.equal(offline.getLibrary().revision,0);
+  assert.equal(offline.getLibrary().revision,1,'the failed refresh stores its retry cooldown');assert.ok(offline.getLibrary().items[0].serverScheduleRetryAfter);
   const conflict=workerHarness([{season:1,number:6,airstamp:"2026-09-06T12:00:00Z"}],{conflict:true});
   assert.equal((await conflict.run()).sent,0);
   assert.deepEqual(conflict.getLibrary().items,[]);
