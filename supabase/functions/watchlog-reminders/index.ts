@@ -314,7 +314,7 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
   };
 }
 
-function rotateServerScheduleRefreshQueue<T>(items: T[], now = Date.now(), batchSize = 12) {
+function rotateServerScheduleRefreshQueue(items, now = Date.now(), batchSize = 12) {
   if (!items.length) return [];
   const batch = Math.max(1, Math.floor(batchSize));
   const offset = (Math.floor(now / 60000) * batch) % items.length;
