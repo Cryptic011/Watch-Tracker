@@ -314,6 +314,13 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
   };
 }
 
+function rotateServerScheduleRefreshQueue<T>(items: T[], now = Date.now(), batchSize = 12) {
+  if (!items.length) return [];
+  const batch = Math.max(1, Math.floor(batchSize));
+  const offset = (Math.floor(now / 60000) * batch) % items.length;
+  return [...items.slice(offset), ...items.slice(0, offset)].slice(0, batch);
+}
+
 function serverScheduleRefreshDue(item: Record<string, unknown>, now = Date.now()) {
   if (!["Series", "Anime"].includes(String(item?.type || "")) || !String(item?.title||"").trim()) return false;
   const next = scheduledEventTime(item.nextEpisodeDate, "UTC"), refreshed = new Date(String(item.serverScheduleUpdatedAt || "")).getTime();
@@ -363,8 +370,7 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
   };
   // Bound work on cold scans and rotate through larger catalogues fairly.
   const due=[...new Map(libraries.flatMap(library=>(Array.isArray(library.items)?library.items:[]).filter(item=>serverScheduleRefreshDue(item,now))).map(item=>[identity(item),item])).values()].sort((a,b)=>identity(a).localeCompare(identity(b)));
-  const offset = due.length ? (Math.floor(now / 60000) * 60) % due.length : 0;
-  const queue = [...due.slice(offset), ...due.slice(0, offset)].slice(0, 12);
+  const queue = rotateServerScheduleRefreshQueue(due, now, 12);
   const results = new Map<string, {showId:string;episodes:unknown[];broadcastPlatform:string}>();
   let cursor = 0;
   const deadline = Date.now() + 25000;
