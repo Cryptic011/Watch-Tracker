@@ -169,7 +169,9 @@ test('Server resolves legacy show identity before refreshing its missing episode
  c.fetch=async()=>({ok:true,json:async()=>[{show:{id:1,name:'Chicago Fire'}},{show:{id:2,name:'Chicago Fire'}}]});
  const ambiguous=await c.refreshServerEpisodeSchedules([{account_id:'account',revision:1,items:[{id:'unknown',title:'Chicago Fire',type:'Series'}]}],now);
  assert.equal(ambiguous[0].items[0].tvmazeShowId,undefined,'ambiguous identities cannot invent a schedule');
- assert.equal(writes.length,1,'ambiguous matches never write changes');
+ assert.equal(writes.length,2,'an ambiguous match may persist only its retry cooldown');
+ assert.equal(ambiguous[0].items[0].scheduledEpisodeReleases,undefined,'ambiguous identities never write an episode schedule');
+ assert.ok(ambiguous[0].items[0].serverScheduleRetryAfter,'ambiguous identities are not looked up every minute');
 });
 
 test('FBI and CIA advance reminders retain their 61-minute gap and expire instead of batching late',async()=>{
