@@ -81,7 +81,7 @@ function workerHarness(episodes,options={}){
     sendPush:async(_sub,_config,payload)=>deliveries.push(payload),finishDelivery:async()=>{},sha256:async value=>value});
   if(options.regional)vm.runInContext(fs.readFileSync(new URL('../supabase/functions/watchlog-reminders/regional-releases.js',import.meta.url),'utf8'),context);
   const asyncNames=["readLibraries","refreshServerEpisodeSchedules","processPlannedReminders"];
-  const names=["episodeUtcValue","episodeReleaseTime","buildServerEpisodeSchedule","zonedLocalToUtc","scheduledEventTime","serverScheduleRefreshDue",...asyncNames,"plannedEvent","reminderEvents","reminderCopy","reminderStageIsDue"];
+  const names=["episodeUtcValue","episodeReleaseTime","buildServerEpisodeSchedule","zonedLocalToUtc","scheduledEventTime","serverScheduleRefreshDue","rotateServerScheduleRefreshQueue",...asyncNames,"plannedEvent","reminderEvents","reminderCopy","reminderStageIsDue"];
   // extractFunction retains the declaration's own async keyword. Do not
   // prepend it again: "async async function" fails to parse before any
   // reminder-worker regression tests can execute.
