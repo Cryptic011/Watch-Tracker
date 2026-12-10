@@ -223,3 +223,31 @@ test('Chicago Fire is not replayed hours after release when a phone registers in
  assert.equal(sent[0].body,'New episode airs in 6 hours · 02:00 (06/11) · S15 E6');
 });
 
+
+test('Server schedule refresh backs off failed and title-incomplete provider responses',async()=>{
+ const now=Date.parse('2026-12-10T12:00:00Z'),writes=[];
+ const c=vm.createContext({Date,Number,Array,Set,String,Object,Map,TextEncoder,crypto,Response,URL,AbortSignal,console,
+  Deno:{env:{get:()=>''},serve(){}},
+  createClient:()=>({rpc:async(name,args)=>{writes.push({name,args});return {data:{ok:true,revision:2}};}}),
+  fetch:async()=>({ok:false,json:async()=>null})});
+ vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\\s\\S]*?from "npm:web-push-neo@0\\.1\\.2";\\n/m,'')),c);
+ const stale={id:'stale',title:'Stale series',type:'Series',status:'Watching',tvmazeShowId:'59',nextEpisodeDate:'2026-12-11T00:00:00Z',
+  scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z',title:'Episode'}],
+  serverScheduleUpdatedAt:new Date(now-7*3600000).toISOString()};
+ const result=await c.refreshServerEpisodeSchedules([{account_id:'account',revision:1,items:[stale]}],now);
+ const updated=result[0].items[0];
+ assert.equal(updated.serverScheduleRetryAfter,new Date(now+15*60000).toISOString());
+ assert.equal(c.serverScheduleRefreshDue(updated,now+14*60000),false,'a failed provider request must not be retried on every minute scan');
+ assert.equal(c.serverScheduleRefreshDue(updated,now+15*60000),true,'the failed refresh becomes eligible after its retry delay');
+ assert.equal(writes.length,1,'the retry marker is persisted with the library revision');
+});
+
+test('A server schedule refresh does not repeatedly fetch an unchanged incomplete episode title',()=>{
+ const c=vm.createContext({Date,Number,Array,Set,String,Object});
+ vm.runInContext('const EPISODE_SCHEDULE_REFRESH_MS=21600000;\\n'+['episodeUtcValue','episodeReleaseTime','buildServerEpisodeSchedule','zonedLocalToUtc','scheduledEventTime','serverScheduleRefreshDue'].map(name=>stripTypeScriptTypes(extract(name))).join('\\n'),c);
+ const now=Date.parse('2026-12-10T12:00:00Z');
+ const item={type:'Series',title:'Series',serverScheduleUpdatedAt:new Date(now).toISOString(),serverScheduleRetryAfter:new Date(now+6*3600000).toISOString(),
+  nextEpisodeDate:'2026-12-11T00:00:00Z',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z'}]};
+ assert.equal(c.serverScheduleRefreshDue(item,now),false,'an episode title that the provider still omits is retried after the backoff');
+ assert.equal(c.serverScheduleRefreshDue(item,now+6*3600000),true,'title enrichment is retried after the backoff expires');
+});
