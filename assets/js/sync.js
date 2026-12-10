@@ -283,6 +283,8 @@
     originalSnapshot.items=cloneLibrarySnapshot(savedSnapshot.items);
     originalSnapshot.json=JSON.stringify(originalSnapshot.items);
     originalSnapshot.baseItems=originalSnapshot.items;originalSnapshot.expectedRevision=revision;
+    originalSnapshot.localBaseItems=cloneLibrarySnapshot(cached?.items||savedSnapshot.items);
+    if(cached)originalSnapshot.cacheRevision=cached.localRevision;
   }
 
   function acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts=[]){
