@@ -230,7 +230,7 @@ test('Server schedule refresh backs off failed and title-incomplete provider res
   Deno:{env:{get:()=>''},serve(){}},
   createClient:()=>({rpc:async(name,args)=>{writes.push({name,args});return {data:{ok:true,revision:2}};}}),
   fetch:async()=>({ok:false,json:async()=>null})});
- vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\\s\\S]*?from "npm:web-push-neo@0\\.1\\.2";\\n/m,'')),c);
+ vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\s\S]*?from "npm:web-push-neo@0\.1\.2";\n/m,'')),c);
  const stale={id:'stale',title:'Stale series',type:'Series',status:'Watching',tvmazeShowId:'59',nextEpisodeDate:'2026-12-11T00:00:00Z',
   scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z',title:'Episode'}],
   serverScheduleUpdatedAt:new Date(now-7*3600000).toISOString()};
@@ -244,7 +244,7 @@ test('Server schedule refresh backs off failed and title-incomplete provider res
 
 test('A server schedule refresh does not repeatedly fetch an unchanged incomplete episode title',()=>{
  const c=vm.createContext({Date,Number,Array,Set,String,Object});
- vm.runInContext('const EPISODE_SCHEDULE_REFRESH_MS=21600000;\\n'+['episodeUtcValue','episodeReleaseTime','buildServerEpisodeSchedule','zonedLocalToUtc','scheduledEventTime','serverScheduleRefreshDue'].map(name=>stripTypeScriptTypes(extract(name))).join('\\n'),c);
+ vm.runInContext('const EPISODE_SCHEDULE_REFRESH_MS=21600000;\n'+['episodeUtcValue','episodeReleaseTime','buildServerEpisodeSchedule','zonedLocalToUtc','scheduledEventTime','serverScheduleRefreshDue'].map(name=>stripTypeScriptTypes(extract(name)) ).join('\n'),c);
  const now=Date.parse('2026-12-10T12:00:00Z');
  const item={type:'Series',title:'Series',serverScheduleUpdatedAt:new Date(now).toISOString(),serverScheduleRetryAfter:new Date(now+6*3600000).toISOString(),
   nextEpisodeDate:'2026-12-11T00:00:00Z',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-12-11T00:00:00Z'}]};
