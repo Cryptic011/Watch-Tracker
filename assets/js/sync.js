@@ -12,7 +12,7 @@
           if(localSaveInFlight)await localSaveInFlight;
           if(cloudSaveInFlight)await cloudSaveInFlight;
           if(generation!==persistenceGeneration)return;
-          const saved=await persistLibrary(mediaItems,{precleaned:true,localBaseItems:result.items});
+          const saved=await persistLibrary(mediaItems,{precleaned:true});
           if(!saved)throw new Error("Refresh paused: cloud sync failed. Your changes are saved on this device. Try Refresh when online.");
         }
         if(generation!==persistenceGeneration)return;
@@ -267,7 +267,7 @@
       for(const pending of new Set([latestLocalSnapshot,queuedLocalSnapshot,queuedCloudSnapshot])){
         if(!pending||!activePersistenceContext(pending)||pending.sequence<=originalSnapshot.sequence)continue;
         pending.items=replayLocalChanges(savedSnapshot.items,pending.items,cached.items,keepDraft);
-        pending.localBaseItems=replayLocalChanges(savedSnapshot.items,pending.localBaseItems||pending.baseItems,cached.items,keepDraft);
+        pending.localBaseItems=cloneLibrarySnapshot(cached.items);
         pending.json=JSON.stringify(pending.items);pending.baseItems=cached.cloudItems;pending.expectedRevision=cached.cloudRevision;
       }
       if(cached.dirty){
@@ -604,7 +604,7 @@
         const migration=migratePlannedStatuses(merged),cleanup=cleanLibraryRecords(migration.rows);
         applyAccount(result.account);setCloudBaseline(result.items,result.revision,context.accountId);
         mediaItems=cleanup.items;render();window.WatchLogGallery?.refreshCurrent?.();
-        const saved=await persistLibrary(mediaItems,{precleaned:true});
+        const saved=await persistLibrary(mediaItems,{precleaned:true,localBaseItems:result.items});
         if(!activePersistenceContext(context))return false;
         if(!saved){cloudSyncFailures++;return false;}
         cloudSyncFailures=0;
