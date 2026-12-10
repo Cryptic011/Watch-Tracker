@@ -110,10 +110,11 @@ test("Concurrent edits to the same show field are detected without flagging merg
  assert.deepEqual(copy(conflicts),[{id:"show",key:"title"},{id:"show",key:"platform"}]);
 });
 
-test("An offline edit survives when another device deletes the same title",()=>{
- const c=harness(),base=[{id:"shared-show",title:"Shared",platform:"Before"}],local=[{id:"shared-show",title:"Shared",platform:"Edited offline"}],remote=[];
- const merged=c.replayLocalChanges(base,local,remote);
- assert.equal(merged.length,1);assert.equal(merged[0].platform,"Edited offline");
+test("An offline edit is retained as a recovery draft when another device deletes the same title",()=>{
+ const c=harness(),base=[{id:"shared-show",title:"Shared",platform:"Before"}],local=[{id:"shared-show",title:"Shared",platform:"Edited offline"}],remote=[],drafts=[];
+ const merged=c.replayLocalChanges(base,local,remote,item=>drafts.push(item));
+ assert.equal(merged.length,0,'a remote deletion is not silently undone');
+ assert.equal(drafts.length,1);assert.equal(drafts[0].platform,"Edited offline");
  assert.deepEqual(copy(c.detectSyncConflicts(base,local,remote)),[{id:"shared-show",key:"record"}]);
 });
 
@@ -143,12 +144,12 @@ test("An unchanged cloud save clears the durable pending marker without a reques
   assert.equal(app.hasPending(),false);
 });
 
-test("Signing in again replays pending edits and deletions from that account's cache",()=>{
+test("Signing in again replays pending edits and deletions from that account's cache",async()=>{
   const app=harness();
   const cached={userId:"account",dirty:true,cloudItems:[{id:"a",title:"A"},{id:"b",title:"B"}],items:[{id:"a",title:"A saved offline"}]};
   const remote=[{id:"a",title:"A"},{id:"b",title:"B"},{id:"c",title:"New remote title"}];
-  assert.deepEqual(copy(app.mergePendingCache(cached,remote)),[{id:"a",title:"A saved offline"},{id:"c",title:"New remote title"}]);
-  assert.deepEqual(copy(app.mergePendingCache({...cached,userId:"other"},remote)),remote);
+  assert.deepEqual(copy(await app.mergePendingCache(cached,remote)),[{id:"a",title:"A saved offline"},{id:"c",title:"New remote title"}]);
+  assert.deepEqual(copy(await app.mergePendingCache({...cached,userId:"other"},remote)),remote);
 });
 
 test("Conflict replay merges individual fields and concurrent watched episode changes",()=>{
