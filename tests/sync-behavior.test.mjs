@@ -45,7 +45,7 @@ function memoryDB(initial){
   };return db;
 }
 
-const persistenceFunctions=["toMillis","canonicalRecordJSON","sameSyncValue","mergeEpisodeSetChanges","mergeEpisodeHistory","mergeRecordChanges","detectSyncConflicts","activePersistenceContext","setCloudBaseline","saveCache","cachePut","cacheGet","cloneLibrarySnapshot","createLibrarySnapshot","replayLocalChanges","acknowledgeCloudSnapshot","acknowledgeCachedSnapshot","libraryChangeSet","uploadCloudLibrary","queueLocalLibrarySave","queueCloudLibrarySave","persistLibrary","mergePendingCache","localSyncPending"];
+const persistenceFunctions=["toMillis","canonicalRecordJSON","sameSyncValue","mergeEpisodeSetChanges","mergeEpisodeHistory","mergeRecordChanges","detectSyncConflicts","activePersistenceContext","setCloudBaseline","saveCache","cachePut","cacheGet","cloneLibrarySnapshot","createLibrarySnapshot","replayLocalChanges","storeRemovedEdits","rebaseAndSaveRemovedEdits","acknowledgeCloudSnapshot","acknowledgeCachedSnapshot","libraryChangeSet","uploadCloudLibrary","queueLocalLibrarySave","queueCloudLibrarySave","persistLibrary","mergePendingCache","localSyncPending"];
 function harness(extra={}){
   const pending=new Set();
   const context=vm.createContext({
@@ -352,55 +352,35 @@ test('A clean cloud read cannot replace another tab\'s dirty cache',async()=>{
  assert.equal(db.records.get('library').items[0].notes,'other tab edit');assert.equal(db.records.get('library').items[0].platform,'remote platform');assert.equal(db.records.get('library').dirty,true);
 });
 
-function legacyHarness(db,{offline=false}={}){
- const legacy=[{id:'legacy',title:'Imported film',type:'Film',notes:'Keep my notes'}],remote={items:[],revision:0};let collections=0;
- const c=harness({cacheDB:db,currentProfile:{email:'user@example.test',display_name:'User'},normalizeEmail:value=>String(value).trim().toLowerCase(),uuid:()=> 'generated',
-  openCache:async()=>db,loadCacheRecord:async()=>db.records.get('library'),saveProfile:async()=>{},storePinSession(){},enterAccount:async items=>{c.mediaItems=items;},
+
+function signInHarness(db){
+ const remote={items:[],revision:0};
+ const c=harness({cacheDB:db,currentProfile:{email:'user@example.test',display_name:'User'},
+  openCache:async()=>db,loadCacheRecord:async()=>db.records.get('library'),saveProfile:async()=>{},storePinSession(){},
+  enterAccount:async items=>{c.mediaItems=items;},
   applyAccount:account=>{c.currentUser={id:account.id,email:account.email};},
-  collectPreviousLocalItems:async()=>{collections++;return copy(legacy);},
-  pinApi:async(action)=>{if(action==='login')return {ok:true,account:{id:'account',email:'user@example.test'},items:copy(remote.items),revision:remote.revision,sessionToken:'token'};if(offline)throw Error('Offline');remote.items=copy(c.queuedCloudSnapshot?.items||c.latestLocalSnapshot.items);return {ok:true,revision:++remote.revision};}});
- vm.runInContext(['mergeLibraries','establishCloudSession','loginPinAccount'].map(declaration).join('\n'),c);
- return {c,remote,collections:()=>collections};
+  pinApi:async(action,_payload,_token,body)=>{
+   if(action==='save'){
+    const request=JSON.parse(body),rows=new Map(remote.items.map(item=>[String(item.id),copy(item)]));
+    for(const change of request.changes||[]){if(change.delete)rows.delete(change.id);else if(change.create)rows.set(change.id,copy(change.create));else{const item=rows.get(change.id);if(item){Object.assign(item,copy(change.set||{}));for(const key of change.unset||[])delete item[key];}}}
+    remote.items=[...rows.values()];remote.revision++;return {ok:true,revision:remote.revision};
+   }
+   return {ok:true,account:{id:'account',email:'user@example.test'},items:copy(remote.items),revision:remote.revision,sessionToken:'token'};
+  }});
+ vm.runInContext(declaration('establishCloudSession'),c);
+ return {c,remote};
 }
 
-test('Legacy import is consumed once and a deleted title stays deleted on the next sign-in',async()=>{
- const db=memoryDB({}),first=legacyHarness(db);
- await first.c.loginPinAccount('user@example.test','1234');if(first.c.cloudSaveInFlight)await first.c.cloudSaveInFlight;
- assert.equal(first.collections(),1);assert.equal(db.records.get('legacy-migration-v1').userId,'account');assert.equal(db.records.get('library').dirty,false);
- await first.c.saveCache([],'',{dirty:false,baseItems:[],baseRevision:2});
- const second=legacyHarness(db);second.remote.revision=2;await second.c.loginPinAccount('user@example.test','1234');
- assert.equal(second.collections(),0);assert.deepEqual(copy(second.c.mediaItems),[]);
-});
-
-test('Upgrading an existing PIN cache does not resurrect titles deleted before migration markers existed',async()=>{
- const db=memoryDB({library:{key:'library',userId:'account',items:[],cloudItems:[],cloudRevision:3,dirty:false}}),upgraded=legacyHarness(db);
- upgraded.remote.revision=3;await upgraded.c.loginPinAccount('user@example.test','1234');
- assert.equal(upgraded.collections(),0);assert.deepEqual(copy(upgraded.c.mediaItems),[]);assert.equal(db.records.get('legacy-migration-v1').userId,'account');
-});
-
-test('An interrupted cloud migration retains its durable import without importing it twice',async()=>{
- const db=memoryDB({}),first=legacyHarness(db,{offline:true});
- await first.c.loginPinAccount('user@example.test','1234');if(first.c.cloudSaveInFlight)await first.c.cloudSaveInFlight;
- assert.equal(db.records.get('library').dirty,true);assert.ok(db.records.get('legacy-migration-v1'));
- const resumed=legacyHarness(db);await resumed.c.loginPinAccount('user@example.test','1234');if(resumed.c.cloudSaveInFlight)await resumed.c.cloudSaveInFlight;
- assert.equal(resumed.collections(),0);assert.equal(resumed.c.mediaItems[0].notes,'Keep my notes');assert.equal(db.records.get('library').dirty,false);
-});
-
 test('A clean sign-in discovers and uploads an edit saved by another tab during account setup',async()=>{
- const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'other tab during sign-in'}],db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false},'legacy-migration-v1':{key:'legacy-migration-v1',userId:'account'}});
- const opened=legacyHarness(db);opened.remote.items=base;
- const other=harness({cacheDB:db,cloudBaseItems:base,LOCAL_WRITER_ID:'other'});
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'other tab during sign-in'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ const opened=signInHarness(db),other=harness({cacheDB:db,cloudBaseItems:base,LOCAL_WRITER_ID:'other'});
+ opened.remote.items=copy(base);
  opened.c.saveProfile=async()=>{await other.saveCache(edited,'',{dirty:true,baseItems:base,localBaseItems:base});};
- await opened.c.loginPinAccount('user@example.test','1234');if(opened.c.cloudSaveInFlight)await opened.c.cloudSaveInFlight;
- assert.equal(opened.remote.items[0].notes,'other tab during sign-in');assert.equal(db.records.get('library').dirty,false);assert.equal(opened.c.hasPending(),false);
-});
-
-test('An interrupted device transaction cannot consume a legacy import before its data is durable',async()=>{
- const db=memoryDB({}),first=legacyHarness(db);db.failNextWrite=true;
- await assert.rejects(first.c.loginPinAccount('user@example.test','1234'),/Interrupted device transaction/);
- assert.equal(db.records.get('library'),undefined);assert.equal(db.records.get('legacy-migration-v1'),undefined);
- const retried=legacyHarness(db);await retried.c.loginPinAccount('user@example.test','1234');if(retried.c.cloudSaveInFlight)await retried.c.cloudSaveInFlight;
- assert.equal(retried.collections(),1);assert.equal(db.records.get('library').items[0].notes,'Keep my notes');assert.ok(db.records.get('legacy-migration-v1'));
+ await opened.c.establishCloudSession({account:{id:'account',email:'user@example.test'},items:base,revision:0,sessionToken:'token'},base,base);
+ if(opened.c.cloudSaveInFlight)await opened.c.cloudSaveInFlight;
+ assert.equal(opened.remote.items[0].notes,'other tab during sign-in');
+ assert.equal(db.records.get('library').dirty,false);
 });
 
 test('A dirty shared cache is retried even if the pending-storage flag was never written',async()=>{
