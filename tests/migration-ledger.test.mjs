@@ -15,9 +15,9 @@ test('all applied Supabase migrations are present and byte-for-byte ledger-verif
  assert.equal(ledger.entries.length,20);
  for(const entry of ledger.entries){
   const filename=path.basename(entry.path);
-  assert.match(filename,/^\\d{14}_.+\\.sql$/);
+  assert.match(filename,/^\d{14}_.+\.sql$/);
   const bytes=fs.readFileSync(path.join(migrationDir,filename));
-  const hash=createHash('sha1').update(`blob ${bytes.length}\\0`).update(bytes).digest('hex');
+  const hash=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
   assert.equal(hash,entry.blob_sha,`${filename} differs from the SQL recorded as applied in production`);
  }
 });
