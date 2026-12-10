@@ -257,7 +257,10 @@ test('A server schedule refresh does not repeatedly fetch an unchanged incomplet
 
 test('Bounded server schedule refresh batches rotate fairly across catalogues',()=>{
  const c=vm.createContext({});
- vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\\s\\S]*?from "npm:web-push-neo@0\\.1\\.2";\\n/m,'')),c);
+ const worker=fs.readFileSync(path.join(root,'supabase/functions/watchlog-reminders/index.ts'),'utf8');
+ const start=worker.indexOf('function rotateServerScheduleRefreshQueue');
+ const end=worker.indexOf('function serverScheduleRefreshDue',start);
+ vm.runInContext(stripTypeScriptTypes(worker.slice(start,end)),c);
  const due=Array.from({length:20},(_,index)=>index);
  const first=c.rotateServerScheduleRefreshQueue(due,0,12);
  const second=c.rotateServerScheduleRefreshQueue(due,60000,12);
