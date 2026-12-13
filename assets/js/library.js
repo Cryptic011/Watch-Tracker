@@ -85,9 +85,9 @@
     }
     return highest;
   }
-  function lastLoggedEpisode(item){
+  function lastLoggedEpisode(item,watched){
     if(isEpisodeTrackable(item)){
-      const highest=highestWatchedEpisode(watchedEpisodeMap(item));
+      const highest=highestWatchedEpisode(watched??watchedEpisodeMap(item));
       if(highest)return{...highest,watchedAt:item?.lastEpisodeWatchedAt||""};
     }
     const history=Array.isArray(item?.episodeHistory)?item.episodeHistory:[],recent=[...history].reverse().find(event=>event?.kind!=="unmark");
@@ -608,7 +608,7 @@
   }
   let galleryCallbacksReady=false;
   function galleryOptions(overview,dashboardOnly=false){
-    return{dashboardOnly,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:item=>isEpisodeTrackable(item)?lastLoggedEpisode(item):null,released:item=>releasedEpisodeMap(item),watched:item=>watchedEpisodeMap(item),toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
+    return{dashboardOnly,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:(item,watched)=>isEpisodeTrackable(item)?lastLoggedEpisode(item,watched):null,released:item=>releasedEpisodeMap(item),watched:watchedEpisodeMap,toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
       if(!currentUser||!navigator.onLine||!isEpisodeTrackable(item)||(!force&&!episodeMetadataNeedsRefresh(item)))return Promise.resolve(false);
       return scheduleMetadataRefresh(item).then(updated=>{if(updated){render();window.WatchLogGallery?.refreshCurrent?.();}return updated;});
     },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems};

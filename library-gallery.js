@@ -201,13 +201,14 @@ window.WatchLogGallery=(()=>{
     const displayItem={...item,episodeTitles:artwork.episodeTitles||{},episodeDescriptions:artwork.episodeDescriptions||{},episodeReleaseDates:artwork.episodeReleaseDates||{}};
     const groups=new Map();
     for(const [season,episodes] of Object.entries(artwork.episodeTitles||{})){
+      const seasonNumber=Number(season);
+      if(!Number.isInteger(seasonNumber)||seasonNumber<1)continue;
+      const available=new Set((released[seasonNumber]||[]).map(Number));
       for(const [number,value] of Object.entries(episodes||{})){
-        const title=episodeTitle(value),description=descriptionText(artwork.episodeDescriptions?.[season]?.[number]);
-        const episode=Number(number),seasonNumber=Number(season);
-        if(!title||!description||!Number.isInteger(episode)||episode<1||!Number.isInteger(seasonNumber)||seasonNumber<1)continue;
-        if((released[seasonNumber]||[]).map(Number).includes(episode))continue;
+        const episode=Number(number);
+        if(!Number.isInteger(episode)||episode<1||available.has(episode))continue;
         const raw=artwork.episodeReleaseDates?.[season]?.[number];
-        if(!raw)continue;
+        if(!raw||!episodeTitle(value)||!descriptionText(artwork.episodeDescriptions?.[season]?.[number]))continue;
         const event=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{kind:'episode',season:seasonNumber,number:episode,raw}):{raw};
         if(!event.raw||event.releaseSourceMismatch)continue;
         const dateOnly=/^\\d{4}-\\d{2}-\\d{2}$/.test(event.raw);
@@ -220,13 +221,15 @@ window.WatchLogGallery=(()=>{
     dialog._episodeDisplayItem=displayItem;
     dialog._confirmedUpcomingEpisodes=groups;
     const existing=new Set([...section.querySelectorAll('.gallery-season')].map(node=>Number(node.dataset.season)));
+    let watched;
+    const progress=()=>watched??=(api.watched?.(item,released)||item.watchedEpisodes||{});
     for(const season of groups.keys()){
-      if(!existing.has(season))section.insertAdjacentHTML('beforeend',seasonRow(item,season,released,api.watched?.(item)||item.watchedEpisodes||{}));
+      if(!existing.has(season))section.insertAdjacentHTML('beforeend',seasonRow(item,season,released,progress()));
     }
     for(const node of section.querySelectorAll('.gallery-season')){
       const season=Number(node.dataset.season),container=node.querySelector('.gallery-season-episodes');
       if(container?.dataset.seasonLoaded==='true'){
-        const done=new Set((api.watched?.(item)||item.watchedEpisodes||{})[season]||[]);
+        const done=new Set(progress()[season]||[]);
         const episodes=[...new Set([...(released[season]||[]).map(Number),...(groups.get(season)||[])])].sort((a,b)=>a-b);
         container.innerHTML=episodes.map(episode=>episodeRow(displayItem,season,episode,done)).join('');
         paintTrackerArtwork(node,artwork);
@@ -307,7 +310,7 @@ window.WatchLogGallery=(()=>{
       if(fresh&&dialog.open&&section===dialog.querySelector('.gallery-season-list')&&dialog.dataset.item===String(item.id)){
         // Keep the existing list, artwork and focused control mounted while saving.
         // Rebuilding the dialog briefly collapses every season and clamps its scroll.
-        const releases=api.released?.(fresh)||fresh.releasedEpisodes||{},watched=api.watched?.(fresh)||fresh.watchedEpisodes||{};
+        const releases=api.released?.(fresh)||fresh.releasedEpisodes||{},watched=api.watched?.(fresh,releases)||fresh.watchedEpisodes||{};
         let total=0,done=0;
         dialog._populateSeason=node=>populateSeason(node,fresh,releases,watched);
         for(const node of section.querySelectorAll('.gallery-season')){
@@ -325,7 +328,7 @@ window.WatchLogGallery=(()=>{
         }
         const progress=section.querySelector('.gallery-episodes-progress');
         if(progress){progress.setAttribute('aria-label',`${done} of ${total} released episodes watched`);progress.style.setProperty('--watched-progress',`${total?Math.round(done/total*100):0}%`);}
-        const summary=dialog.querySelector('[data-gallery-watch-summary]'),last=api.last(fresh),next=api.next?.(fresh);
+        const summary=dialog.querySelector('[data-gallery-watch-summary]'),last=api.last(fresh,watched),next=api.next?.(fresh,releases,watched);
         summary.querySelector('strong').textContent=fresh.status||'Planned';
         summary.querySelector('[data-gallery-watched-to]').textContent=`Watched to: ${last?`S${last.season} E${last.episode}`:'Not started'}`;
         let nextButton=summary.querySelector('[data-gallery-watch-next]');
@@ -459,16 +462,18 @@ window.WatchLogGallery=(()=>{
       window.addEventListener('focus',refreshDetailReminder);
     }
     dialog.dataset.item=String(item.id);
-    const show=!isFilm(item),last=api.last(item);
+    const show=!isFilm(item);
+    const releases=show?(api.released?.(item)||item.releasedEpisodes||{}):{};
+    const watched=show?(api.watched?.(item,releases)||item.watchedEpisodes||{}):{};
+    const last=api.last(item,watched);
     dialog.classList.toggle('gallery-series-detail',show);
     const watchedTo=last?`S${last.season} E${last.episode}`:'Not started';
     let savedNotes=String(item.notes||'').trim();
     dialog._savedNotes=savedNotes;
-    const releases=show?(api.released?.(item)||item.releasedEpisodes||{}):{},watched=show?(api.watched?.(item)||item.watchedEpisodes||{}):{};
     const seasons=Object.keys(releases).map(Number).filter(number=>Number.isInteger(number)&&number>0).sort((left,right)=>left-right);
     const episodeTotal=seasons.reduce((sum,season)=>sum+(releases[season]||[]).length,0);
     const watchedTotal=seasons.reduce((sum,season)=>sum+(releases[season]||[]).filter(episode=>(watched[season]||[]).includes(episode)).length,0);
-    const next=show?api.next?.(item):null;
+    const next=show?api.next?.(item,releases,watched):null;
     dialog.innerHTML=`<header class="gallery-detail-header">${show?'<button type="button" class="gallery-back" data-gallery-close aria-label="Back to Library">‹</button>':''}<h2>${esc(item.title)}</h2><div class="gallery-detail-header-actions">
       <button type="button" class="gallery-menu-button" data-gallery-menu aria-label="Title actions" aria-expanded="false">•••</button>
       ${show?'':'<button type="button" class="gallery-back" data-gallery-close aria-label="Close details">×</button>'}</div></header>
@@ -583,7 +588,7 @@ window.WatchLogGallery=(()=>{
     for(const item of rows){
       const event=callbacks.upcoming(item,now);
       if(event.rank>0)watchlist.push({item,event});
-      const releases=callbacks.released(item),watched=callbacks.watched(item),next=callbacks.next(item,releases,watched);
+      const releases=callbacks.released(item),watched=callbacks.watched(item,releases),next=callbacks.next(item,releases,watched);
       recent.push({item,event:event.rank>0?event:next?{kind:'episode',season:next.season,number:next.episode}:{},recent:true});
       const started=Object.values(watched).some(episodes=>Array.isArray(episodes)&&episodes.length>0)||Number(item.curEp)>0||Number(item.watchedSeasons)>0||Number(item.curSeason)>1;
       if(next&&!started)queue.push({item,event:{kind:'episode',season:next.season,number:next.episode}});

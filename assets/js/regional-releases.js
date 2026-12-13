@@ -52,8 +52,15 @@
     if(!['','cbs'].includes(platform)||!known||!paramountUKTitle(item))return item;
     return {...item,platform:'Paramount+',broadcastPlatform:item.broadcastPlatform||item.platform||'CBS'};
   }
+  // Only the fixed London and New York clocks are used here. Reuse the
+  // formatters, while still computing the UTC offset for each actual date.
+  const zoneFormatters=new Map();
+  function zoneFormatter(key,locale,options){
+    if(!zoneFormatters.has(key))zoneFormatters.set(key,new Intl.DateTimeFormat(locale,options));
+    return zoneFormatters.get(key);
+  }
   function dateInZone(raw,timeZone){
-    const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(raw));
+    const parts=zoneFormatter('date:'+timeZone,'en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(raw));
     const value={};for(const part of parts)if(part.type!=='literal')value[part.type]=part.value;
     return value.year+'-'+value.month+'-'+value.day;
   }
@@ -63,7 +70,7 @@
   }
   function localTimeInZone(date,hour,timeZone){
     const [year,month,day]=date.split('-').map(Number);
-    const target=Date.UTC(year,month-1,day,hour),formatter=new Intl.DateTimeFormat('en-GB',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+    const target=Date.UTC(year,month-1,day,hour),formatter=zoneFormatter('instant:'+timeZone,'en-GB',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
     let instant=target;
     for(let i=0;i<3;i++){
       const parts=formatter.formatToParts(new Date(instant)),value={};
@@ -75,13 +82,18 @@
     }
     return new Date(instant).toISOString();
   }
+  // UK 08:00 projection depends only on the instant and the CBS day rule.
+  // Bound the cache and keep user records and release eligibility out of it.
+  const ukSlots=new Map();
   function platformReleaseTime(raw,rule,event,item){
     if(!raw||!Number.isFinite(Date.parse(raw)))return raw;
     const sourcePlatform=platformKey(event?.broadcastPlatform||item?.broadcastPlatform||'');
+    const slotKey=(sourcePlatform==='cbs'?'cbs:':'local:')+Date.parse(raw);
+    if(ukSlots.has(slotKey))return ukSlots.get(slotKey);
     // CBS publishes the US linear airtime. Paramount+ UK is next-day, at 08:00,
     // so derive the platform calendar date from the US Eastern broadcast date,
     // never from the CBS clock or the UTC date rollover.
-    const londonParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(raw));
+    const londonParts=zoneFormatter('london-clock','en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(raw));
     const londonClock={};for(const part of londonParts)if(part.type!=='literal')londonClock[part.type]=Number(part.value);
     // A timestamp already at the platform's 08:00 UK slot is a confirmed
     // streaming date, not a CBS airtime; do not apply the next-day offset twice.
@@ -89,7 +101,10 @@
     const platformDate=sourcePlatform==='cbs'&&!alreadyPlatformDated
       ?addCalendarDays(dateInZone(raw,'America/New_York'),1)
       :dateInZone(raw,'Europe/London');
-    return localTimeInZone(platformDate,8,'Europe/London');
+    const slot=localTimeInZone(platformDate,8,'Europe/London');
+    if(ukSlots.size>=512)ukSlots.delete(ukSlots.keys().next().value);
+    ukSlots.set(slotKey,slot);
+    return slot;
   }
   // Keep browser and reminder-worker copies in sync. No regional provider refresh
   // is implemented, so explicitly report that no schedule data changed.
@@ -117,17 +132,16 @@
     // CBS announced the 8 December 2026 episode as the NCIS: Origins
     // fall finale. The provisional TVMaze S3E9 date of 15 December is not
     // an airing; do not let the Tuesday pattern turn it into a UK 16 December card.
-    const normalizedTitle=String(item.title||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-    const isOrigins=normalizedTitle==="ncis origins";
     // TVMaze's 22:00 US Eastern listing is serialized as 03:00Z on the
     // following UTC date. Compare the source's Eastern broadcast date rather
     // than the timestamp's literal prefix so UK/UTC projections cannot leak
     // the provisional S3E9 entry into the calendar.
-    const sourceDate=raw&&/^\d{4}-\d{2}-\d{2}T/.test(String(raw))
-      ?dateInZone(raw,"America/New_York"):String(raw||"").slice(0,10);
-    const isFalseFallFinaleListing=isOrigins&&Number(event.season)===3&&Number(event.number??event.episode)===9&&
-      sourceDate==="2026-12-15";
-    if(isFalseFallFinaleListing)return {...event,raw:"",suppressCalendarEvent:true,streamingUnconfirmed:true,releaseSchedule:null};
+    if(Number(event.season)===3&&Number(event.number??event.episode)===9&&
+       String(item.title||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()==="ncis origins"){
+      const sourceDate=raw&&/^\d{4}-\d{2}-\d{2}T/.test(String(raw))
+        ?dateInZone(raw,"America/New_York"):String(raw||"").slice(0,10);
+      if(sourceDate==="2026-12-15")return {...event,raw:"",suppressCalendarEvent:true,streamingUnconfirmed:true,releaseSchedule:null};
+    }
     const selected=platformKey(item.platform),source=platformKey(event.broadcastPlatform||item.broadcastPlatform);
     const mismatch=item.type!=='Film'&&selected&&selected!=='other'&&selected!==source;
     // Noon UTC is the legacy date-only sentinel used by date inputs and sync.

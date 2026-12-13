@@ -164,3 +164,25 @@ test('Sheriff Country episode metadata requires a matching title and non-conflic
  assert.equal(valid.title,'Stand Your Ground');
  assert.equal(valid.officialRelease,true);
 });
+
+test('Release lists reuse clocks and keep CBS and UK slots separate',()=>{
+ let builds=0;
+ class CountingClock extends Intl.DateTimeFormat {
+  constructor(...args){super(...args);builds++;}
+ }
+ const context=vm.createContext({Intl:{DateTimeFormat:CountingClock},Date});
+ vm.runInContext(source,context);
+ const api=context.WatchLogRegionalReleases;
+ const item={type:'Series',title:'Sample',platform:'CBS',broadcastPlatform:'CBS'};
+ const resolve=(input,raw)=>api.resolveEvent(input,{raw,season:1,number:1},{country:'GB'}).raw;
+ const raw='2026-07-01T18:00:00Z';
+ for(let i=0;i<100;i++)assert.equal(resolve(item,raw),raw);
+ assert.equal(builds,0);
+ const uk={...item,platform:'Paramount+'};
+ for(let i=0;i<100;i++){
+  assert.equal(resolve(uk,raw),'2026-07-02T07:00:00.000Z');
+  assert.equal(resolve({...uk,broadcastPlatform:'Paramount+'},raw),'2026-07-01T07:00:00.000Z');
+  assert.equal(resolve(uk,'2026-01-01T18:00:00Z'),'2026-01-02T08:00:00.000Z');
+ }
+ assert.ok(builds<=4);
+});
