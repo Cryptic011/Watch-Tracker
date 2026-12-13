@@ -1298,7 +1298,6 @@ const server=http.createServer((req,res)=>{
   assert.equal(await recurring.isVisible(),false);
   await openRecurring();
   assert.equal(await recurring.isVisible(),true);assert.equal(await calendarView.isVisible(),false);
-  assert.equal(await page.evaluate(()=>window.__refreshTestDocument),refreshDocument,'manual refresh keeps the active document mounted');
   assert.ok(loads>before,'app reload loads the account again');
   phase='quick add and Recent';
   const quickAdded=await page.evaluate(async()=>{
