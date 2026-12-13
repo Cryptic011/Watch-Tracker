@@ -508,7 +508,30 @@
     }catch(error){showAppToast("Deletion could not be saved. Tap Sync Now to retry.","warn");}
   };
 
+  function pageScriptsReady(){
+    // Retry the original document once, before login or edits. Keep deferred
+    // script order and the same build, route and history entry.
+    const ready=typeof migratePlannedStatuses==='function'&&typeof cleanLibraryRecords==='function'&&
+      typeof persistLibrary==='function'&&typeof window.WatchLogGallery?.mount==='function'&&typeof render==='function'&&
+      typeof fetchOfficialTitleDetails==='function'&&typeof calendarEvents==='function'&&
+      typeof activateTitleSearch==='function'&&typeof goToTabHome==='function'&&
+      typeof progressStrip==='function'&&typeof renderHomeDashboard==='function';
+    const key='watchlog-startup-retry';
+    if(ready){
+      try{sessionStorage.removeItem(key);}catch(_){}
+      return true;
+    }
+    try{
+      if(navigator.onLine!==false&&!sessionStorage.getItem(key)){
+        sessionStorage.setItem(key,'1');
+        window.addEventListener('load',()=>setTimeout(()=>window.location.reload(),0),{once:true});
+        return false;
+      }
+    }catch(_){}
+    throw new Error('Some pages could not load. Reopen the app when online to retry.');
+  }
   async function start(){
+    if(!pageScriptsReady())return;
     applyAppearance();
     activeSort=savedSortMode();sortMode.value=activeSort;
     updateAuthMode();

@@ -32,7 +32,22 @@ if(Number.isInteger(releaseNumber)&&commits[0])commits[0].number=releaseNumber;
 const script='window.WATCHLOG_BUILD='+JSON.stringify({count:commits.length,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits}).replaceAll('<','\\u003c')+';\n';
 writeFileSync('build-info.js',script);
 // Embed metadata so the page and changelog cannot cache different revisions.
-const html=readFileSync('index.html','utf8');
+let html=readFileSync('index.html','utf8');
+// Sync calls the library migration and identity helpers on every write.
+// Ship them as one deferred classic script so a missing request cannot
+// leave persistence running without its dependencies.
+const units=['sync','library','catalogue'];
+const tags=units.map(name=>[...html.matchAll(/<script defer src="assets\/js\/([\w-]+)\.js(?:\?[^"]*)?"><\/script>/g)].find(match=>match[1]===name));
+if(tags.some(tag=>!tag))throw Error('Missing library runtime source');
+const block=html.slice(tags[0].index,tags[2].index+tags[2][0].length);
+if(block.replace(/\s+/g,'')!==tags.map(tag=>tag[0]).join('').replace(/\s+/g,''))throw Error('Library script order changed');
+const runtime=units.map(name=>readFileSync('assets/js/'+name+'.js','utf8')).join('\n;\n');
+if(!runtime.includes('function migratePlannedStatuses('))throw Error('Library migration missing');
+writeFileSync('assets/js/library-runtime.js',runtime);
+html=html.replace(block,'<script defer src="assets/js/library-runtime.js"></script>');
+// Stamp the loaded HTML so the version remains readable even if startup fails.
+const badge='v'+(runNumber||releaseNumber)+':'+commits[0].commit.slice(0,7);
+html=html.replace(/(<span id="quick-build" class="quick-status-chip">)[^<]*<\/span>/,(_,open)=>open+badge+'</span>');
 const marker='<script defer src="build-info.js"></script>';
 if(!html.includes(marker))throw new Error('Build metadata script marker missing');
 // Each deployment must request its own scripts/styles, including files whose

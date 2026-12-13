@@ -5,19 +5,27 @@
     if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
     if(!hasPending()&&!queuedLocalSnapshot&&!queuedCloudSnapshot&&
       lastCloudAccountId===String(currentUser.id)&&sameSyncValue(mediaItems,cloudBaseItems))return true;
-    const offline=navigator.onLine===false;
-    const saved=await persistLibrary(mediaItems,{precleaned:true,immediate:true,background:offline});
-    return !offline&&saved!==false;
+    if(navigator.onLine===false)return false;
+    setSync("Saving and syncing before refresh…","warn");
+    return await persistLibrary(mediaItems,{precleaned:true,immediate:true})===true;
   }
 
   async function saveBeforeAppRefresh(){
     if(appRefreshInFlight)return appRefreshInFlight;
-    if(document.visibilityState==="hidden"||appHasOpenDraft()||navigator.onLine===false)return false;
+    if(document.visibilityState==="hidden")return false;
+    if(appHasOpenDraft()){
+      showAppToast("Save or close your edit to refresh.","warn");return false;
+    }
+    if(navigator.onLine===false){
+      showAppToast("Reconnect to refresh the app.","warn");return false;
+    }
     const generation=persistenceGeneration,token=cloudSessionToken;
     appRefreshInFlight=(async()=>{
       try{
-        if(!await flushLibraryForAppRefresh(generation,token))throw new Error("Refresh paused: could not finish syncing. Your changes are retained.");
-        if(generation!==persistenceGeneration||token!==cloudSessionToken||document.visibilityState==="hidden"||
+        const saved=await flushLibraryForAppRefresh(generation,token);
+        if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
+        if(!saved)throw new Error("Refresh paused: could not finish syncing. Your changes are retained.");
+        if(document.visibilityState==="hidden"||
           navigator.onLine===false||appHasUnsavedWork())return false;
         pendingAppUpdate=false;
         reloadForAppUpdate();

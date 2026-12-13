@@ -9,7 +9,12 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'watchlog-build-'));
   try{
     const original=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8')
-      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script defer src="build-info.js"></script>');
+      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script defer src="build-info.js"></script>')
+      .replace(/<script defer src="assets\/js\/library-runtime\.js(?:\?[^"]*)?"><\/script>/,['sync','library','catalogue'].map(name=>'<script defer src="assets/js/'+name+'.js"></script>').join('\n'));
+    fs.mkdirSync(path.join(dir,'assets/js'),{recursive:true});
+    for(const name of ['sync','library','catalogue']){
+      fs.copyFileSync(new URL('../assets/js/'+name+'.js',import.meta.url),path.join(dir,'assets/js',name+'.js'));
+    }
     const html=original+'\n<script src="https://example.test/external.js?v=1"></script>';
     fs.writeFileSync(path.join(dir,'index.html'),html);
     fs.writeFileSync(path.join(dir,'release-notes.json'),'{}');
@@ -22,7 +27,13 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
       execFileSync(process.execPath,['build-info.mjs'],{cwd:dir});
       const built=fs.readFileSync(path.join(dir,'index.html'),'utf8'),sha=git('rev-parse','HEAD');
       const assets=[...built.matchAll(/(?:src|href)="([^"?]+\.(?:js|css))\?v=([^"#]+)"/g)].filter(m=>!m[1].startsWith('https:'));
-      assert.equal(assets.length,23);
+      const build=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
+      assert.ok(built.includes('<span id="quick-build" class="quick-status-chip">v'+(build.runNumber||build.releaseNumber)+':'+sha.slice(0,7)+'</span>'));
+      assert.equal(assets.length,21);
+      assert.equal(assets.filter(m=>m[1]==='assets/js/library-runtime.js').length,1);
+      const runtime=fs.readFileSync(path.join(dir,'assets/js/library-runtime.js'),'utf8');
+      for(const fn of ['migratePlannedStatuses','cleanLibraryRecords','persistLibrary','render'])assert.ok(runtime.includes('function '+fn+'('));
+      assert.ok(JSON.parse(fs.readFileSync(path.join(dir,'asset-manifest.json'),'utf8')).assets.includes('assets/js/library-runtime.js?v='+sha));
       for(const asset of assets)assert.equal(asset[2],sha,asset[1]);
       assert.ok(built.includes(`"sha":"${sha}"`));
       assert.ok(built.includes('https://example.test/external.js?v=1'));

@@ -468,20 +468,25 @@
     updateTabSelection(primaryTab);
     bottomTabs.dataset.activeTab=primaryTab;
     const search=tab==="search",settings=tab==="settings";
-    if(!search)dismissTitleSearchKeyboard();
-    setTitleSearchSheetOpen(search);
     libraryView.classList.toggle("hidden",settings||search);
     settingsView.classList.toggle("hidden",!settings);
     $("discovery-view").classList.toggle("hidden",!search);
     document.body.classList.toggle("library-only-page",libraryOnlyPage);
     document.body.classList.toggle("calendar-only-page",calendarOnlyPage);
     updatePageShell();
+    if(!search&&typeof pauseTitleSearch==='function'){
+      try{pauseTitleSearch();}catch(error){console.warn('Could not close search',error);}
+    }
+    if(typeof setTitleSearchSheetOpen==='function')setTitleSearchSheetOpen(search);
     if(typeof renderScheduleNavigation==="function")renderScheduleNavigation(false,calendarOnlyPage);
     if(search){
       activateTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();return;
     }
-    pauseTitleSearch();
-    if(settings){renderWatchStatistics();void refreshPrivateReminderHistory();}
+    if(settings){
+      showSettingsMenu();
+      try{renderWatchStatistics();}catch(error){console.warn('Watch statistics unavailable',error);}
+      void refreshPrivateReminderHistory();
+    }
     else{
       $("list-label").textContent="Titles";
       scheduleNavigationRender();
@@ -490,8 +495,6 @@
   }
   tabBtns.forEach(button=>button.onclick=()=>goToTabHome(button.dataset.tab,button.dataset.tab==='collection'?'Series':''));
   libraryView.addEventListener('click',event=>{
-    const shortcut=event.target.closest('[data-home-link]');
-    if(shortcut){goToTabHome(shortcut.dataset.homeLink);return;}
     const category=event.target.closest('[data-gallery-category]');
     if(category){
       goToTabHome('collection',category.dataset.galleryCategory);
@@ -630,7 +633,8 @@
       mediaList.classList.toggle("hidden",!savedTitlesVisible);
       emptyState.classList.toggle("hidden",!savedTitlesVisible);
       $("library-shows").classList.toggle("hidden",!overview);
-      if(!navigationOnly||libraryRenderDirty||libraryRenderKey!==key){
+      const missingOverview=overview&&$("library-shows").childElementCount===0;
+      if(!navigationOnly||libraryRenderDirty||libraryRenderKey!==key||missingOverview){
         if(typeof renderLibraryFeatures==="function")renderLibraryFeatures();
         const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
         emptyState.classList.toggle("hidden",!savedTitlesVisible||rows.length>0);
@@ -644,8 +648,16 @@
     }
     $("list-toolbar").classList.add("hidden");mediaList.classList.add("hidden");emptyState.classList.add("hidden");$("library-shows")?.classList.add("hidden");
     const key=String(currentUser.id);
-    if(!navigationOnly||homeRenderDirty||homeRenderKey!==key){
-      if(typeof renderHomeDashboard==="function")renderHomeDashboard();
+    if(!navigationOnly||homeRenderDirty||homeRenderKey!==key||$("home-view").childElementCount===0){
+      try{
+        if(typeof renderHomeDashboard==="function")renderHomeDashboard();
+      }catch(error){
+        console.warn('Home shelves unavailable',error);
+        const root=$("home-view");
+        root._homeMarkup=null;
+        const recent=mediaItems.filter(item=>item?.title&&!item.archived).sort((a,b)=>recentAdditionTime(b)-recentAdditionTime(a)).slice(0,12);
+        root.innerHTML='<section class="home-section"><h2>Recently Added</h2><div class="home-carousel">'+recent.map(item=>'<button type="button" class="home-mark" data-home-item="'+esc(item.id)+'">'+esc(item.title)+'</button>').join('')+'</div><p role="status">Some sections are unavailable. Refresh to retry.</p></section>';
+      }
       if(!galleryCallbacksReady&&window.WatchLogGallery){window.WatchLogGallery.mount(mediaList,[],galleryOptions(false,true));galleryCallbacksReady=true;}
       homeRenderKey=key;homeRenderDirty=false;
     }
