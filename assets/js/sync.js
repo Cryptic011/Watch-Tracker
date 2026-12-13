@@ -1,27 +1,31 @@
+  async function flushLibraryForAppRefresh(generation,token){
+    if(!currentUser)return true;
+    if(localSaveInFlight)await localSaveInFlight;
+    if(cloudSaveInFlight)await cloudSaveInFlight;
+    if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
+    if(!hasPending()&&!queuedLocalSnapshot&&!queuedCloudSnapshot&&
+      lastCloudAccountId===String(currentUser.id)&&sameSyncValue(mediaItems,cloudBaseItems))return true;
+    const offline=navigator.onLine===false;
+    const saved=await persistLibrary(mediaItems,{precleaned:true,immediate:true,background:offline});
+    return !offline&&saved!==false;
+  }
+
   async function saveBeforeAppRefresh(){
     if(appRefreshInFlight)return appRefreshInFlight;
-    if(document.visibilityState==="hidden")return;
-    if(!modal.classList.contains("hidden")||saveBtn.disabled){
-      showAppToast("Save or close your edit to refresh.","success");return;
-    }
-    const generation=persistenceGeneration;
+    if(document.visibilityState==="hidden"||appHasOpenDraft()||navigator.onLine===false)return false;
+    const generation=persistenceGeneration,token=cloudSessionToken;
     appRefreshInFlight=(async()=>{
       try{
-        if(currentUser){
-          setSync("Saving and syncing before refresh…","warn");
-          if(localSaveInFlight)await localSaveInFlight;
-          if(cloudSaveInFlight)await cloudSaveInFlight;
-          if(generation!==persistenceGeneration)return;
-          const saved=await persistLibrary(mediaItems,{precleaned:true});
-          if(!saved)throw new Error("Refresh paused: cloud sync failed. Your changes are saved on this device. Try Refresh when online.");
-        }
-        if(generation!==persistenceGeneration)return;
-        if(document.visibilityState==="hidden"||!modal.classList.contains("hidden")||saveBtn.disabled||localSaveInFlight||cloudSaveInFlight||queuedLocalSnapshot||queuedCloudSnapshot)return;
+        if(!await flushLibraryForAppRefresh(generation,token))throw new Error("Refresh paused: could not finish syncing. Your changes are retained.");
+        if(generation!==persistenceGeneration||token!==cloudSessionToken||document.visibilityState==="hidden"||
+          navigator.onLine===false||appHasUnsavedWork())return false;
         pendingAppUpdate=false;
-        window.location.reload();
+        reloadForAppUpdate();
+        return true;
       }catch(error){
-        pendingAppUpdate=false;
+        // Keep the verified update available for the next safe save/focus.
         showAppToast(error.message||"Refresh paused: saving failed. Please try again.","warn",8000);
+        return false;
       }finally{appRefreshInFlight=null;}
     })();
     return appRefreshInFlight;
@@ -438,7 +442,7 @@
     return localSaveInFlight;
   }
 
-  function queueCloudLibrarySave(snapshot){
+  function queueCloudLibrarySave(snapshot,{immediate=false}={}){
     if(!snapshot.token||!snapshot.accountId)return Promise.resolve(true);
     if(activePersistenceContext(snapshot)&&latestLocalSnapshot?.sequence>snapshot.sequence)snapshot=latestLocalSnapshot;
 
@@ -453,7 +457,7 @@
       while(queuedCloudSnapshot){
         /* Briefly wait for rapid episode ticks or edits so they share one
            full-library cloud request. IndexedDB still saves immediately. */
-        await new Promise(resolve=>setTimeout(resolve,CLOUD_SAVE_COALESCE_MS));
+        if(!immediate)await new Promise(resolve=>setTimeout(resolve,CLOUD_SAVE_COALESCE_MS));
         if(localSaveInFlight)await localSaveInFlight;
         const snapshot=queuedCloudSnapshot;
         queuedCloudSnapshot=null;
@@ -486,7 +490,7 @@
     return cloudSaveInFlight;
   }
 
-  function persistLibrary(items,{background=false,precleaned=false,localBaseItems}={}){
+  function persistLibrary(items,{background=false,precleaned=false,localBaseItems,immediate=false}={}){
     const source=Array.isArray(items)?items:[];
     // Undo/re-adding a title cancels its old deletion intent. A later cleanup
     // must never inherit permission from an earlier, reversed user action.
@@ -506,7 +510,7 @@
     const snapshot=createLibrarySnapshot(items,{localBaseItems});
     if(activePersistenceContext(snapshot))setSync("Saving on this device…","warn");
     const localSave=queueLocalLibrarySave(snapshot);
-    const cloudSave=localSave.then(()=>queueCloudLibrarySave(snapshot));
+    const cloudSave=localSave.then(()=>queueCloudLibrarySave(snapshot,{immediate}));
     const completion=Promise.all([localSave,cloudSave]);
     if(background){
       completion.catch(error=>{
@@ -973,7 +977,7 @@
   async function clearUserState(){confirmedLibraryDeletes.clear();clearTimeout(cloudSyncTimer);cloudSyncTimer=null;cloudSyncAuthBlocked=false;persistenceGeneration++;mediaItems=[];currentProfile=null;currentUser=null;scheduleMetadataMaintenance();cloudSyncIdleRounds=0;cloudSyncLastActivity=0;cloudSessionToken="";queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;localSaveSequence=0;notificationTestSettings?.classList.add("hidden");document.getElementById("private-reminder-history")?.classList.add("hidden");document.getElementById("reminder-history-body")?.replaceChildren();document.getElementById("library-save-status")?.classList.add("hidden");setBackgroundReminderStatus("Sign in to manage background reminders.");if(cacheDB){try{cacheDB.close();}catch(_){}}cacheDB=null;render();}
   function setAuthScreenVisible(visible){
     authScreen.classList.toggle("hidden",!visible);
-    document.querySelectorAll("body > .top-nav, body > main, body > .bottom-tabs, #add-btn").forEach(area=>{area.inert=visible;});
+    document.querySelectorAll("body > .top-nav, body > main, body > .bottom-tabs").forEach(area=>{area.inert=visible;});
   }
   function showAuth(){setAuthScreenVisible(true);}
   function updateAuthMode(){

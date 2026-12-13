@@ -68,7 +68,7 @@ test('Statistics normalize released and watched progress once per show',()=>{
 test('Saves on Settings and Search do not sort or rebuild the hidden Library',()=>{
  let trackers=0;
  const c=functions(['render'],{renderFrame:0,currentUser:{id:'account'},currentTab:'settings',
-  $:()=>({classList:{toggle(){}}}),savedTitleControlsVisible:()=>false,updateCounts(){},updateFloatingAddVisibility(){},renderDashboard(){},
+  $:()=>({classList:{toggle(){}}}),savedTitleControlsVisible:()=>false,updateCounts(){},updatePageShell(){},renderDashboard(){},
   currentVisibleMediaRows(){throw Error('Hidden Library must not be sorted');},updateEpisodeTracker(){trackers++;}});
  c.render();c.currentTab='search';c.render();assert.equal(trackers,2);
 });
@@ -83,7 +83,7 @@ test('Navigation reuses clean destination pages and data renders invalidate the 
  searchQuery:'',libraryScope:'',sortMode:{},mediaList:element,emptyState:element,
  $:()=>element,window:{WatchLogGallery:{getCategory:()=> 'Series',mount(){}}},
  savedTitleControlsVisible:()=>true,categoryControlsVisible:()=>true,
- updateCounts(){},updateFloatingAddVisibility(){},
+ updateCounts(){},updatePageShell(){},
  renderHomeDashboard(){calls.home++;},renderLibraryFeatures(){calls.library++;},
  currentVisibleMediaRows(){throw Error('Clean Library should not be rebuilt');},
  renderDashboard(){calls.schedule++;},updateEpisodeTracker(){calls.trackers++;}
@@ -210,7 +210,7 @@ test('Settings, Search and Calendar page renders do not rescan the Library statu
  let counts=0,trackers=0;
  const c=functions(['render'],{
   renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',
-  updateCounts(){counts++;},updateFloatingAddVisibility(){},updateEpisodeTracker(){trackers++;},
+  updateCounts(){counts++;},updatePageShell(){},updateEpisodeTracker(){trackers++;},
   $:()=>({classList:{toggle(){},add(){}}}),renderDashboard(){},
   mediaList:{classList:{add(){}}},emptyState:{classList:{add(){}}}
  });

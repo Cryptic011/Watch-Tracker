@@ -26,7 +26,7 @@
     if(test)test.disabled=backgroundReminderBusy||connection!=="on";
     const quick=document.getElementById("quick-reminder-status");
     const quickLabel=quick?.querySelector?.("span");
-    if(quick&&quickLabel){const attention=state==="error";quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";quickLabel.textContent=attention?"Reminder issue":connection==="pending"?"Reminders · awaiting connection":enabled?"Reminders on":connection==="checking"?"Checking reminders":"Reminders off";}
+    if(quick&&quickLabel){const attention=state==="error";quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";quickLabel.textContent=attention?"Reminder issue":connection==="pending"?"Reminders · awaiting connection":enabled?"Reminders on":connection==="checking"?"Checking reminders":connection==="signed-out"?"Reminders":"Reminders off";}
   }
   function pushSupportError(){
     if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return"Background notifications are not supported in this browser.";
@@ -276,7 +276,7 @@
   window.addEventListener("online",refreshRemindersOnReturn);
   document.addEventListener("visibilitychange",refreshRemindersOnReturn);
   document.querySelectorAll('[data-settings-open="reminders"]').forEach(button=>button.addEventListener("click",refreshRemindersOnReturn));
-  setBackgroundReminderStatus("Sign in to manage background reminders.");
+  setBackgroundReminderStatus("Sign in to manage background reminders.","","signed-out");
 
   async function pinApi(action,payload={},token=cloudSessionToken,preparedBody="",externalSignal=null){
     const headers={"Content-Type":"application/json"};

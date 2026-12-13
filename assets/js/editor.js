@@ -404,7 +404,7 @@
     // Let the submit handler enqueue its save before considering a reload.
     setTimeout(()=>applyPendingAppUpdate(),0);
   }
-  addBtn.onclick=()=>openTitleSearch();closeModal.onclick=closeEditor;modal.addEventListener("click",e=>{if(e.target===modal)closeEditor();});
+  closeModal.onclick=closeEditor;modal.addEventListener("click",e=>{if(e.target===modal)closeEditor();});
   modal.addEventListener("cancel",event=>{event.preventDefault();closeEditor();});
   saveBtn.addEventListener("click",event=>{event.preventDefault();mediaForm.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));});
 

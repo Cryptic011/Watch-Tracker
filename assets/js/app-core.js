@@ -117,14 +117,15 @@
   let pendingAppUpdate = false;
   let appUpdateCheckInFlight = null;
   let appRefreshInFlight = null;
+  let appContentRefreshInFlight = null;
+  let pendingDeploymentSha = "";
+  let appUpdateApplyTimer = null;
+  let appUpdateRetryTimer = null;
   const currentDeploymentSha = String(window.WATCHLOG_BUILD?.sha||"");
 
-  function appHasUnsavedWork(){
+  function appHasOpenDraft(){
     return Boolean(
-      localSaveInFlight || cloudSaveInFlight || queuedLocalSnapshot || queuedCloudSnapshot ||
       (typeof authPausedDialogs!=="undefined"&&authPausedDialogs.length) ||
-      (latestLocalSnapshot && activePersistenceContext(latestLocalSnapshot) &&
-        latestLocalSnapshot.json!==lastLocalLibraryJSON && latestLocalSnapshot.json!==lastCloudLibraryJSON) ||
       document.querySelector?.('dialog[data-block-refresh][open]') ||
       document.querySelector?.('.gallery-detail[open] .gallery-notes-editor:not(.hidden)') ||
       document.getElementById("save-btn")?.disabled ||
@@ -132,8 +133,29 @@
       document.getElementById("episode-tracker-modal")?.classList?.contains("hidden")===false
     );
   }
+  function appHasUnsavedWork(){
+    return Boolean(
+      localSaveInFlight || cloudSaveInFlight || queuedLocalSnapshot || queuedCloudSnapshot ||
+      (latestLocalSnapshot && activePersistenceContext(latestLocalSnapshot) &&
+        latestLocalSnapshot.json!==lastLocalLibraryJSON && latestLocalSnapshot.json!==lastCloudLibraryJSON) ||
+      appHasOpenDraft()
+    );
+  }
+  function readAppUpdateAttempt(){
+    try{return JSON.parse(globalThis.sessionStorage?.getItem?.("watchlog-applied-build")||"null");}catch(_){return null;}
+  }
+  function reloadForAppUpdate(){
+    const sha=String(pendingDeploymentSha||""),at=Date.now(),previous=readAppUpdateAttempt();
+    const count=previous?.sha===sha&&at-previous.at<30000?(previous.count||1)+1:1;
+    try{if(sha)globalThis.sessionStorage?.setItem?.("watchlog-applied-build",JSON.stringify({sha,at,count}));}catch(_){}
+    const url=new URL(window.location.href);
+    if(sha)url.searchParams.set("build",sha.slice(0,12));
+    if(typeof window.location.replace==="function")window.location.replace(url.href);
+    else window.location.reload();
+  }
   function applyPendingAppUpdate(){
-    if(!pendingAppUpdate||document.visibilityState==="hidden"||appHasUnsavedWork())return false;
+    if(!pendingAppUpdate||globalThis.navigator?.onLine===false||document.visibilityState==="hidden"||
+      (typeof appContentRefreshInFlight!=="undefined"&&appContentRefreshInFlight)||appHasUnsavedWork())return false;
     void saveBeforeAppRefresh();
     return true;
   }
@@ -146,17 +168,48 @@
         const source=await response.text();
         const match=source.match(/"sha":"([0-9a-f]{7,40})"/i);
         if(match&&match[1]!==currentDeploymentSha){
-          pendingAppUpdate=true;
-          applyPendingAppUpdate();
+          const nextSha=match[1];
+          // A cached shell can survive an attempted reload. Suppress loops
+          // briefly, but allow a later focus or reconnect to retry the update.
+          const attempt=readAppUpdateAttempt(),age=Date.now()-(attempt?.at||0);
+          if(attempt?.sha===nextSha&&age<30000){
+            if((attempt.count||1)>=2)return;
+            if(age<3000){
+              if(appUpdateRetryTimer===null&&document.visibilityState!=="hidden"){
+                appUpdateRetryTimer=setTimeout(()=>{
+                  appUpdateRetryTimer=null;
+                  if(document.visibilityState!=="hidden")void checkForAppUpdate();
+                },3000-age);
+              }
+              return;
+            }
+          }
+          const changed=!pendingAppUpdate||pendingDeploymentSha!==nextSha;
+          pendingDeploymentSha=nextSha;pendingAppUpdate=true;
+          if(changed&&typeof showAppToast==="function")showAppToast("Update ready. Applying when safe.","success",2500);
+          schedulePendingAppUpdate();
         }
       }catch(error){console.debug("App update check failed",error);}
       finally{appUpdateCheckInFlight=null;}
     })();
     return appUpdateCheckInFlight;
   }
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){applyPendingAppUpdate()||void checkForAppUpdate();}});
-  window.addEventListener("focus",()=>{applyPendingAppUpdate()||void checkForAppUpdate();});
-  window.addEventListener("online",()=>{applyPendingAppUpdate()||void checkForAppUpdate();});
+  function schedulePendingAppUpdate(){
+    if(!pendingAppUpdate||appUpdateApplyTimer!==null)return;
+    // Let the handler that closed a dialog start its save first. If blocked
+    // after this turn, the save/draft/focus event will retry, not a poll.
+    appUpdateApplyTimer=setTimeout(()=>{
+      appUpdateApplyTimer=null;
+      applyPendingAppUpdate();
+    },0);
+  }
+  function handlePossibleAppUpdate(){
+    if(pendingAppUpdate)schedulePendingAppUpdate();
+    else void checkForAppUpdate();
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")handlePossibleAppUpdate();});
+  window.addEventListener("focus",handlePossibleAppUpdate);
+  window.addEventListener("online",handlePossibleAppUpdate);
   // The public message is only a hint. Ignore its contents for reload decisions
   // and read metadata from our own origin. A join also catches missed signals.
   window.WatchLogDeployment?.start(async sha=>{
@@ -178,7 +231,48 @@
   libraryMaintenance.setAttribute("role","status");libraryMaintenance.setAttribute("aria-live","polite");
   libraryMaintenance.innerHTML='<strong>Under maintenance</strong><p id="library-maintenance-message"></p>';
   document.querySelector(".nav-header").after(libraryMaintenance);
-  refreshAppBtn?.addEventListener("click",()=>{pendingAppUpdate=true;void saveBeforeAppRefresh();});
+  async function refreshAppContent(){
+    if(appContentRefreshInFlight)return appContentRefreshInFlight;
+    if(document.visibilityState==="hidden")return false;
+    if(appHasOpenDraft()){
+      showAppToast("Save or close your edit to refresh.","warn");return false;
+    }
+    const generation=persistenceGeneration,token=cloudSessionToken;
+    refreshAppBtn.disabled=true;refreshAppBtn.setAttribute("aria-busy","true");refreshAppBtn.textContent="Refreshing…";
+    // Checking for a deployed build need not hold up the library save or pull.
+    void checkForAppUpdate();
+    const task=(async()=>{
+      if(!await flushLibraryForAppRefresh(generation,token)){
+        if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
+        throw new Error("Refresh paused: could not finish syncing. Your changes are retained.");
+      }
+      if(generation!==persistenceGeneration||token!==cloudSessionToken||appHasOpenDraft())return false;
+      if(pendingAppUpdate)return true;
+      const synced=await synchronizeCloudLibrary({manual:true});
+      if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
+      if(!synced)throw new Error("Library refresh couldn’t reach the cloud. Your changes are retained.");
+      if(!pendingAppUpdate){
+        showAppToast("Library refreshed.","success",2500);
+        // Start optional follow-up after returning the button to idle.
+        setTimeout(()=>{
+          if(generation!==persistenceGeneration||token!==cloudSessionToken||pendingAppUpdate)return;
+          void Promise.allSettled([
+            Promise.resolve().then(()=>refreshBackgroundReminderStatus()),
+            Promise.resolve().then(()=>refreshLibraryEpisodeMetadata()),
+            Promise.resolve().then(()=>typeof refreshPublicMaintenance==="function"&&refreshPublicMaintenance())
+          ]);
+        },0);
+      }
+      return true;
+    })().catch(error=>{showAppToast(error.message||"Refresh paused. Please try again.","warn",8000);return false;}).finally(()=>{
+      if(appContentRefreshInFlight===task)appContentRefreshInFlight=null;
+      refreshAppBtn.disabled=false;refreshAppBtn.removeAttribute("aria-busy");refreshAppBtn.textContent="Refresh";
+      schedulePendingAppUpdate();
+    });
+    appContentRefreshInFlight=task;
+    return task;
+  }
+  refreshAppBtn?.addEventListener("click",()=>{if(!refreshAppBtn.disabled)void refreshAppContent();});
   function renderLibraryMaintenance(){
     const visible=Boolean(currentUser&&currentTab==="library"&&publicMaintenance.enabled);
     libraryMaintenance.classList.toggle("hidden",!visible);
@@ -305,7 +399,7 @@
   changelogDialog.addEventListener("click",event=>{if(event.target===changelogDialog)changelogDialog.close();});
   changelogDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");whatsNewButton.focus();});
   const maintenanceEnabled=$("maintenance-enabled"),maintenanceMessage=$("maintenance-message"),saveMaintenance=$("save-maintenance"),maintenanceAdminStatus=$("maintenance-admin-status");
-  const mediaList = $("media-list"), emptyState = $("empty-state"), searchInput = $("search-input"), sortMode = $("sort-mode"), modal = $("modal"), addBtn = $("add-btn"), closeModal = $("close-modal"), mediaForm = $("media-form"), deleteBtn = $("delete-btn"), saveBtn = $("save-btn"), typeSelect = $("type"), seriesSection = $("series-section"), progressVerifyNote = $("progress-verify-note"), airingSection = $("airing-section"), airingNote = $("airing-note"), upcomingSection = $("upcoming-section"), seasonVerifyNote = $("season-verify-note"), filmSection = $("film-section"), filmVerifyNote = $("film-verify-note"), filmReleaseDate = $("film-release-date"), filmReleaseSource = $("film-release-source"), titleInput = $("title"), suggestList = $("suggest-list");
+  const mediaList = $("media-list"), emptyState = $("empty-state"), sortMode = $("sort-mode"), modal = $("modal"), closeModal = $("close-modal"), mediaForm = $("media-form"), deleteBtn = $("delete-btn"), saveBtn = $("save-btn"), typeSelect = $("type"), seriesSection = $("series-section"), progressVerifyNote = $("progress-verify-note"), airingSection = $("airing-section"), airingNote = $("airing-note"), upcomingSection = $("upcoming-section"), seasonVerifyNote = $("season-verify-note"), filmSection = $("film-section"), filmVerifyNote = $("film-verify-note"), filmReleaseDate = $("film-release-date"), filmReleaseSource = $("film-release-source"), titleInput = $("title"), suggestList = $("suggest-list");
   const duplicateWarning=document.createElement("div");
   duplicateWarning.id="duplicate-warning";duplicateWarning.className="duplicate-warning hidden";duplicateWarning.setAttribute("role","alert");duplicateWarning.innerHTML='<span id="duplicate-warning-text"></span><button id="open-duplicate" type="button">Open existing</button>';
   mediaForm.insertBefore(duplicateWarning,mediaForm.querySelector(".form-row"));
@@ -317,7 +411,7 @@
   episodeTrackerModal.innerHTML='<section class="episode-tracker-sheet" role="dialog" aria-modal="true" aria-labelledby="episode-tracker-title"><header class="episode-tracker-header"><div><span class="episode-tracker-kicker">Episode Tracker</span><h2 id="episode-tracker-title"></h2></div><button id="close-episode-tracker" class="episode-tracker-close" type="button" aria-label="Close episode tracker">&times;</button></header><div class="episode-tracker-progress"><span>Latest watched</span><strong id="episode-tracker-progress"></strong><small id="episode-tracker-release"></small></div><div class="episode-tracker-season-row"><label class="episode-tracker-season-field"><span>Season</span><select id="episode-tracker-season" class="episode-tracker-season-select" aria-label="Choose season"></select></label><strong id="episode-tracker-season-summary" class="episode-tracker-season-summary"></strong></div><button id="episode-watch-next" type="button" class="episode-watch-next" hidden>Watch next</button><div id="episode-tracker-grid" class="episode-tracker-grid" aria-label="Released episodes"></div><p class="episode-tracker-help">Marking an episode watched also marks earlier released episodes in that season only. Tap a watched episode to unmark just that episode. Changes save automatically.</p><div id="episode-tracker-last" class="episode-tracker-last" aria-live="polite"></div><button id="episode-tracker-edit" class="episode-tracker-edit" type="button">✎ Edit show details</button></section>';
   document.body.appendChild(episodeTrackerModal);
   const episodeTrackerTitle=$("episode-tracker-title"),episodeTrackerProgress=$("episode-tracker-progress"),episodeTrackerRelease=$("episode-tracker-release"),episodeTrackerSeason=$("episode-tracker-season"),episodeTrackerSeasonSummary=$("episode-tracker-season-summary"),episodeTrackerGrid=$("episode-tracker-grid"),episodeTrackerLast=$("episode-tracker-last"),episodeTrackerEdit=$("episode-tracker-edit"),closeEpisodeTracker=$("close-episode-tracker");
-  const pillBtns = document.querySelectorAll(".pill-btn"), tabBtns = document.querySelectorAll(".tab-btn");
+  const pillBtns = document.querySelectorAll(".pill-btn");
   const markEditorUserChange=event=>{if(event.isTrusted){editorApplyRevision++;editorVerification=null;}};
   const ukPlatformGroup=document.createElement("div");
   ukPlatformGroup.className="form-group";

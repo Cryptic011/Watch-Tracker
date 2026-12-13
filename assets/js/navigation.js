@@ -3,7 +3,7 @@ let navigationApplying=false,navigationReady=false,navigationAccount='',navigati
 function currentAppPage(){
   const dialog=document.querySelector('.gallery-detail[open]');
   const panel=[...document.querySelectorAll('#settings-view [data-settings-panel]')].find(node=>!node.classList.contains('hidden'));
-  return {schedule:typeof selectedScheduleView==='string'?selectedScheduleView:'',calendarRange:typeof selectedCalendarRange==='string'?selectedCalendarRange:'upcoming',searchText:typeof discoveryInput!=='undefined'?discoveryInput.value.trim():'',searchFormat:typeof discoveryFilter!=='undefined'?discoveryFilter:'All',tab:typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&currentTab==="library"?"collection":typeof calendarOnlyPage!=="undefined"&&calendarOnlyPage&&currentTab==="library"?(selectedScheduleView==='recurring'?'recurring':'calendar'):currentTab,category:libraryOnlyPage&&currentTab==='library'?(window.WatchLogGallery?.getCategory?.()||''):'',savedShows,scope:typeof libraryScope==='string'?libraryScope:'',settings:panel?.dataset.settingsPanel||'',title:dialog?.dataset.item||'',query:searchQuery,filter:activeFilter,sort:activeSort,scroll:window.scrollY||0,dialogScroll:dialog?.scrollTop||0};
+  return {schedule:typeof selectedScheduleView==='string'?selectedScheduleView:'',calendarRange:typeof selectedCalendarRange==='string'?selectedCalendarRange:'upcoming',searchText:typeof discoveryInput!=='undefined'?discoveryInput.value.trim():'',searchFormat:typeof discoveryFilter!=='undefined'?discoveryFilter:'All',tab:typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&currentTab==="library"?"collection":typeof calendarOnlyPage!=="undefined"&&calendarOnlyPage&&currentTab==="library"?(selectedScheduleView==='recurring'?'recurring':'calendar'):currentTab,category:libraryOnlyPage&&currentTab==='library'?(window.WatchLogGallery?.getCategory?.()||''):'',savedShows,scope:typeof libraryScope==='string'?libraryScope:'',settings:panel?.dataset.settingsPanel||'',title:dialog?.dataset.item||'',query:searchQuery,filter:activeFilter,sort:activeSort,scroll:currentTab==="search"?($("search-sheet-results").scrollTop||0):(window.scrollY||0),dialogScroll:dialog?.scrollTop||0};
 }
 function appPageHash(page){
   let path=page.title?'title/'+encodeURIComponent(page.title):page.tab==='settings'?'settings'+(page.settings?'/'+page.settings:''):page.tab==='search'?'search':page.tab==='recurring'?'recurring':page.tab==='calendar'?'calendar':page.tab==='collection'?'collection'+(page.category?'/'+(page.category==='All'?'all':page.category==='Film'?'movies':'series'):''):'library'+(page.schedule?'/'+page.schedule:page.category?'/'+(page.category==='All'?'all':page.category==='Film'?'movies':'series'):'');
@@ -51,7 +51,7 @@ function applyAppPage(page){
   try{
     if(page.tab==='library'&&page.category)page={...page,tab:'collection'};
     document.querySelector('.gallery-detail[open]')?.close();
-    libraryScope=page.scope||'';activeFilter=page.filter||'All';activeSort=page.sort||(typeof savedSortMode==='function'?savedSortMode():'current');searchQuery=page.query||'';searchInput.value=searchQuery;sortMode.value=activeSort;
+    libraryScope=page.scope||'';activeFilter=page.filter||'All';activeSort=page.sort||(typeof savedSortMode==='function'?savedSortMode():'current');searchQuery=page.query||'';sortMode.value=activeSort;
     pillBtns.forEach(button=>button.classList.toggle('active',button.dataset.filter===activeFilter));
     selectedScheduleView='';
     selectedCalendarRange='upcoming';
@@ -59,7 +59,7 @@ function applyAppPage(page){
       savedShows=page.category==='Series'&&page.savedShows===true;
       window.WatchLogGallery?.setCategory?.(page.category||'');
     }
-    if(page.tab==='search'){const text=page.searchText||'';if(discoveryQuery!==text){pauseTitleSearch();discoveryRows=[];discoveryQuery=text;}discoveryInput.value=text;discoveryFilter=page.searchFormat||'All';}
+    if(page.tab==='search'){const text=page.searchText||'';if(discoveryQuery!==text){pauseTitleSearch();$('search-sheet-results').scrollTop=0;discoveryRows=[];discoveryQuery=text;}discoveryInput.value=text;discoveryFilter=page.searchFormat||'All';}
     switchTab(page.tab||'library');
     if(page.tab==='settings'){showSettingsMenu();if(page.settings)showSettingsCategory(page.settings);}
     if(page.title){
@@ -67,7 +67,8 @@ function applyAppPage(page){
     }
     requestAnimationFrame(()=>{
       if(revision!==navigationRestore)return;
-      window.scrollTo?.({top:Number(page.scroll)||0,behavior:'auto'});
+      if(page.tab==='search'){if(page.scroll)$('search-sheet-results').scrollTop=page.scroll;}
+      else window.scrollTo?.({top:Number(page.scroll)||0,behavior:'auto'});
       const dialog=document.querySelector('.gallery-detail[open]');if(dialog)dialog.scrollTop=Number(page.dialogScroll)||0;
       if(previousSchedule&&!selectedScheduleView&&page.tab==='library'&&!page.category&&!page.title)document.querySelector('[data-home-section="'+previousSchedule+'"]>summary')?.focus({preventScroll:true});
     });
