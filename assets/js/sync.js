@@ -974,7 +974,7 @@
   async function clearUserState(){confirmedLibraryDeletes.clear();clearTimeout(cloudSyncTimer);cloudSyncTimer=null;cloudSyncAuthBlocked=false;persistenceGeneration++;mediaItems=[];currentProfile=null;currentUser=null;scheduleMetadataMaintenance();cloudSyncIdleRounds=0;cloudSyncLastActivity=0;cloudSessionToken="";queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;localSaveSequence=0;notificationTestSettings?.classList.add("hidden");document.getElementById("private-reminder-history")?.classList.add("hidden");document.getElementById("reminder-history-body")?.replaceChildren();document.getElementById("library-save-status")?.classList.add("hidden");setBackgroundReminderStatus("Sign in to manage background reminders.");if(cacheDB){try{cacheDB.close();}catch(_){}}cacheDB=null;render();}
   function setAuthScreenVisible(visible){
     authScreen.classList.toggle("hidden",!visible);
-    document.querySelectorAll("body > .top-nav, body > main, body > .bottom-tabs, #add-btn").forEach(area=>{area.inert=visible;});
+    document.querySelectorAll("body > .top-nav, body > main, body > .bottom-tabs").forEach(area=>{area.inert=visible;});
   }
   function showAuth(){setAuthScreenVisible(true);}
   function updateAuthMode(){

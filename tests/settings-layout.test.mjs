@@ -43,16 +43,14 @@ test('Settings surfaces share the Changelog theme colour rather than fixed light
  assert.ok(!css.includes('background:#292929')&&!css.includes('background:#2b2b2d'));
 });
 
-test('A compact Search action opens a full page without changing primary navigation',()=>{
+test('Search is a dedicated destination directly after Calendar with no floating launcher',()=>{
  const html=read('index.html');
- assert.match(html,/id="add-btn"[^>]*aria-label="Search titles"/);
- assert.doesNotMatch(html,/class="tab-btn[^"]*" data-tab="search"/);
- assert.doesNotMatch(html,/aria-label="Add show or film"/);
+ const nav=html.match(/<nav class="bottom-tabs"[\s\S]*?<\/nav>/)[0];
+ assert.deepEqual([...nav.matchAll(/data-tab="([^"]+)"/g)].map(match=>match[1]),['library','collection','calendar','search','settings']);
+ assert.doesNotMatch(html,/id="(?:add-btn|search-input|close-title-search)"/);
+ assert.match(html,/data-tab="search" aria-controls="discovery-view"/);
  assert.match(html,/id="discovery-view"[^>]*role="region"/);
- assert.match(html,/id="close-title-search"/);
 });
-
-
 test('Verified fixes are committed in source, not injected during deployment',()=>{
  const html=read('index.html'),editor=read('assets/js/editor.js'),sync=read('assets/js/sync.js'),css=read('assets/css/app.css'),workflow=read('.github/workflows/pages.yml');
  assert.match(html,/<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover" \/>/);

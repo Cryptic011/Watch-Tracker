@@ -102,11 +102,11 @@ test("Search opens without a page entrance animation", () => {
 test("Bottom-tab navigation shows and renders the destination in the same turn", () => {
   const switchTab=extractFunction(html,"switchTab");
   const selection=switchTab.indexOf("updateTabSelection(primaryTab);");
-  const visibility=switchTab.indexOf('libraryView.classList.toggle("hidden",settings);');
+  const visibility=switchTab.indexOf('libraryView.classList.toggle("hidden",settings||search);');
   const render=switchTab.indexOf("scheduleNavigationRender();");
   assert.ok(selection>=0&&visibility>selection&&render>visibility,
     "selection and destination visibility are updated before rendering is queued");
-  assert.ok(switchTab.includes("if(!settings){")&&render>switchTab.indexOf("if(!settings){"));
+  assert.ok(switchTab.indexOf("if(search){")<render&&switchTab.indexOf("if(settings){")<render);
   assert.doesNotMatch(switchTab,/render\(true\);|animatePrimaryPage|\.animate\(/);
   assert.match(extractFunction(html,"scheduleNavigationRender"),/requestAnimationFrame/);
   assert.doesNotMatch(extractFunction(html,"goToTabHome"),/requestAnimationFrame|setTimeout/);
