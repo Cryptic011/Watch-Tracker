@@ -1252,11 +1252,8 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-gallery-close]').click();
   phase='refresh';
   const refreshItemId=await page.evaluate(()=>{const item=mediaItems.find(item=>item.id==='show');item.platform='Saved before refresh';item.broadcastPlatform=item.platform;return item.id;});
-  const before=loads;const reload=page.waitForEvent('load');await page.locator('#refresh-app').click();await reload;
-  // The same browser context retains the PIN session across a document reload.
-  // Wait for session restoration to finish before inspecting or interacting with
-  // the login form; it is briefly visible while restorePinSession is still running.
-  await page.waitForFunction(()=>document.querySelector('#auth-screen').classList.contains('hidden'),{timeout:10000});
+  const before=loads;await page.locator('#refresh-app').click();
+  await page.waitForFunction(()=>{const button=document.querySelector('#refresh-app');return !button.disabled&&button.textContent==='Refresh';},{timeout:10000});
   await page.waitForFunction(id=>mediaItems.find(item=>item.id===id)?.platform==='Saved before refresh',refreshItemId,{timeout:10000});
   assert.equal(items.find(item=>item.id===refreshItemId)?.platform,'Saved before refresh');
   assert.equal(await page.locator('[data-gallery-category]').count(),2,'Library restores both page shortcuts');
@@ -1267,7 +1264,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await recurring.isVisible(),false);
   await openRecurring();
   assert.equal(await recurring.isVisible(),true);assert.equal(await calendarView.isVisible(),false);
-  assert.ok(loads>before);
+  assert.equal(loads,before,'manual refresh updates in place without reloading the document');
   phase='quick add and Recent';
   const quickAdded=await page.evaluate(async()=>{
     await addDiscoveryTitle({title:'New Planned Series',format:'Series',tvmazeId:'9988',imdbId:'tt9999888',year:'2026'});

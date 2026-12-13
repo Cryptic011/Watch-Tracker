@@ -117,6 +117,7 @@
   let pendingAppUpdate = false;
   let appUpdateCheckInFlight = null;
   let appRefreshInFlight = null;
+  let appContentRefreshInFlight = null;
   const currentDeploymentSha = String(window.WATCHLOG_BUILD?.sha||"");
 
   function appHasUnsavedWork(){
@@ -178,7 +179,43 @@
   libraryMaintenance.setAttribute("role","status");libraryMaintenance.setAttribute("aria-live","polite");
   libraryMaintenance.innerHTML='<strong>Under maintenance</strong><p id="library-maintenance-message"></p>';
   document.querySelector(".nav-header").after(libraryMaintenance);
-  refreshAppBtn?.addEventListener("click",()=>{pendingAppUpdate=true;void saveBeforeAppRefresh();});
+  async function refreshAppContent(){
+    if(appContentRefreshInFlight)return appContentRefreshInFlight;
+    if(document.visibilityState==="hidden")return false;
+    if(!modal.classList.contains("hidden")||saveBtn.disabled){
+      showAppToast("Save or close your edit to refresh.","success");return false;
+    }
+    const generation=persistenceGeneration,token=cloudSessionToken;
+    refreshAppBtn.disabled=true;refreshAppBtn.setAttribute("aria-busy","true");refreshAppBtn.textContent="Refreshing…";
+    const task=(async()=>{
+      const saved=await persistLibrary(mediaItems);
+      if(saved===false)throw new Error("Refresh paused: saving failed. Please try again.");
+      if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
+      const jobs=[
+        synchronizeCloudLibrary({manual:true}),
+        refreshBackgroundReminderStatus(),
+        refreshLibraryEpisodeMetadata(),
+        typeof refreshPublicMaintenance==="function"?refreshPublicMaintenance():Promise.resolve(),
+        typeof syncAccountPreferences==="function"?syncAccountPreferences():Promise.resolve()
+      ];
+      await Promise.allSettled(jobs);
+      if(generation===persistenceGeneration&&token===cloudSessionToken)showAppToast("Watch Tracker is up to date.","success",2500);
+      return true;
+    })().catch(error=>{showAppToast(error.message||"Refresh paused. Please try again.","warn",8000);return false;}).finally(()=>{
+      if(appContentRefreshInFlight===task)appContentRefreshInFlight=null;
+      refreshAppBtn.disabled=false;refreshAppBtn.removeAttribute("aria-busy");refreshAppBtn.textContent="Refresh";
+    });
+    appContentRefreshInFlight=task;
+    return task;
+  }
+  refreshAppBtn?.addEventListener("click",async()=>{
+    if(refreshAppBtn.disabled)return;
+    refreshAppBtn.disabled=true;
+    await checkForAppUpdate();
+    if(pendingAppUpdate){applyPendingAppUpdate();return;}
+    refreshAppBtn.disabled=false;
+    void refreshAppContent();
+  });
   function renderLibraryMaintenance(){
     const visible=Boolean(currentUser&&currentTab==="library"&&publicMaintenance.enabled);
     libraryMaintenance.classList.toggle("hidden",!visible);
