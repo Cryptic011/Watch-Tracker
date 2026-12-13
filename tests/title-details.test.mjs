@@ -7,25 +7,122 @@ const ld=(fields={})=>'<script type="application/ld+json">'+JSON.stringify({'@ty
 const json=value=>({ok:true,json:async()=>value});
 const html=value=>({ok:true,text:async()=>value});
 const failure=()=>({ok:false,status:503});
-const options={useCache:false};
+const options={useCache:false,providerTimeoutMs:200};
 const suggestion={id:imdb,l:'Inception',y:2010,qid:'movie'};
 const fixture=name=>fs.readFileSync(new URL('./fixtures/'+name,import.meta.url),'utf8');
 const apple={trackId:1,kind:'feature-movie',trackName:'Inception',releaseDate:'2010-07-16',longDescription:'Apple film synopsis.',trackViewUrl:'https://tv.apple.com/gb/movie/inception/umc.test',trackTimeMillis:8880000,primaryGenreName:'Sci-Fi'};
-test('Anime uses verified series metadata and still rejects unsupported formats',async()=>{
- const calls=[],result=await getTitleDetails({title:'Example anime',type:'Anime',imdbId:imdb},async url=>{
-  calls.push(url);
-  return url.includes('www.imdb.com/title/')?html(ld({'@type':'TVSeries',description:'A verified IMDb anime series synopsis.'})):failure();
- },options);
- assert.equal(result.state,'ready');assert.equal(result.source,'IMDb');
- assert.equal(result.description,'A verified IMDb anime series synopsis.');
- assert.ok(calls.includes('https://www.imdb.com/title/'+imdb+'/'));
- let invalidCalls=0;
- assert.equal((await getTitleDetails({title:'Example game',type:'Game',imdbId:imdb},async()=>{invalidCalls++;return failure();},options)).state,'unmatched');
- assert.equal(invalidCalls,0);
+test('Non-Apple films can recover through an exact Apple title and year',async()=>{
+ const data=await getTitleDetails(film,async url=>url.includes('itunes.apple')?json({results:[apple]}):failure(),options);
+ assert.equal(data.description,'Apple film synopsis.');assert.equal(data.source,'Apple TV');assert.equal(data.year,'2010');
 });
-test('IMDb is preferred and only structured data for the exact identity and format is accepted',async()=>{
+test('An Apple lookup ID alone cannot substitute a different movie or remake',async()=>{
+ for(const row of [{...apple,trackName:'Another film'},{...apple,releaseDate:'1999-01-01'}]){
+  const data=await getTitleDetails({...film,source:'apple',externalId:'1'},async url=>url.includes('itunes.apple')?json({results:[row]}):failure(),options);
+  assert.ok(!data.description);
+ }
+});
+test('An empty UK catalogue can recover through a uniquely matching US listing',async()=>{
+ const data=await getTitleDetails(film,async url=>url.includes('itunes.apple')?json({results:url.includes('country=us')?[apple]:[]}):failure(),options);
+ assert.equal(data.source,'Apple TV');assert.equal(data.year,'2010');
+});
+test('Film fallback distinguishes Carrie remakes and the TV series by IMDb ID, title, year and format',async()=>{
+ const row=(type,id,year)=>({node:{objectType:type,content:{title:'Carrie',originalReleaseYear:year,externalIds:{imdbId:id},fullPath:'/uk/movie/carrie-'+year,shortDescription:'A shy teenager discovers telekinetic powers and confronts the cruelty around her.'}}});
+ const data=await getTitleDetails({title:'Carrie',type:'Film',imdbId:'tt1939659',year:'2013'},async url=>url.includes('justwatch')?json({data:{popularTitles:{edges:[row('MOVIE','tt0074285',1976),row('MOVIE','tt1939659',2013),row('SHOW','tt11540908',2026)]}}}):failure(),options);
+ assert.equal(data.source,'JustWatch');assert.equal(data.year,'2013');assert.equal(data.imdbId,'tt1939659');assert.match(data.sources[0].url,/carrie-2013$/);
+ for(const wrong of [row('SHOW','tt1939659',2013),row('MOVIE','tt0074285',2013),row('MOVIE','tt1939659',1976)]){
+  const rejected=await getTitleDetails({title:'Carrie',type:'Film',imdbId:'tt1939659',year:'2013'},async url=>url.includes('justwatch')?json({data:{popularTitles:{edges:[wrong]}}}):failure(),options);
+  assert.ok(!rejected.description);
+ }
+});
+test('A stalled catalogue does not hold up a verified independent fallback',{timeout:2000},async()=>{
+ const data=await getTitleDetails(film,async url=>url.includes('itunes.apple')?new Promise(()=>{}):url.includes('justwatch')?json({data:{popularTitles:{edges:[{node:{objectType:'MOVIE',content:{title:'Inception',originalReleaseYear:2010,externalIds:{imdbId:imdb},fullPath:'/uk/movie/inception',shortDescription:'A skilled thief enters dreams to steal secrets and must plant an idea instead.'}}}]}}}):failure(),options);
+ assert.equal(data.source,'JustWatch');assert.equal(data.state,'ready');
+});
+test('A stalled IMDb page cannot hold a ready, identity-checked film fallback',{timeout:1000},async()=>{
+ const result=await getTitleDetails(film,async url=>url.includes('imdb.com/title/')?new Promise(()=>{}):url.includes('itunes.apple')?json({results:[apple]}):failure(),options);
+ assert.equal(result.source,'Apple TV');assert.equal(result.year,'2010');
+});
+test('Remaining provider requests are cancelled once a usable description is returned',async()=>{
+ const pending=[];
+ const result=await getTitleDetails(film,async(url,init)=>{
+  if(url.includes('itunes.apple'))return json({results:[apple]});
+  if(url.includes('imdb.com/title/')){pending.push(init.signal);return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));}
+  return failure();
+ },options);
+ assert.equal(result.source,'Apple TV');assert.ok(pending.length);assert.ok(pending.every(signal=>signal.aborted));
+});
+test('One verified studio response does not wait for unrelated studio requests',{timeout:1000},async()=>{
+ const page='<script type="application/ld+json">'+JSON.stringify({'@type':'Movie',name:'Inception',datePublished:'2010-07-16',description:'A skilled thief enters dreams to steal secrets and must plant an idea instead.'})+'</script>';
+ const result=await getTitleDetails(film,async url=>url.includes('warnerbros.com')?html(page):url.includes('movies.disney.com')?new Promise(()=>{}):failure(),options);
+ assert.equal(result.source,'Warner Bros.');assert.equal(result.state,'ready');
+});
+test('A known film title/year does not wait for IMDb suggestions before searching Apple',{timeout:1000},async()=>{
+ const result=await getTitleDetails({...film,imdbId:''},async url=>url.includes('media-imdb')?new Promise(()=>{}):url.includes('itunes.apple')?json({results:[apple]}):failure(),options);
+ assert.equal(result.source,'Apple TV');assert.equal(result.year,'2010');
+});
+test('A film without a stored IMDb ID can still recover via its unique title and year',async()=>{
+ const result=await getTitleDetails({...film,imdbId:''},async url=>url.includes('media-imdb')?json({d:[suggestion]}):url.includes('imdb.com/title/')?html(ld()):failure(),options);
+ assert.equal(result.source,'IMDb');assert.equal(result.imdbId,imdb);assert.equal(result.description,'An IMDb synopsis.');
+});
+test('A supplied official series page does not depend on TVMaze availability',{timeout:1000},async()=>{
+ const site='https://www.cbs.com/shows/ncis/about/';
+ const result=await getTitleDetails({title:'NCIS',type:'Series',tvmazeShowId:'60',officialUrl:site},async url=>url.includes('api.tvmaze.com')?new Promise(()=>{}):url===site?html('<h1>About NCIS</h1><p>NCIS follows an investigative team handling crimes involving the United States Navy and Marine Corps.</p>'):failure(),options);
+ assert.equal(result.source,'CBS');assert.equal(result.state,'ready');
+});
+test('A missing stored film year can be recovered from the exact IMDb-linked film record',async()=>{
+ const row={node:{objectType:'MOVIE',content:{title:'Carrie',originalReleaseYear:2013,externalIds:{imdbId:'tt1939659'},fullPath:'/uk/movie/carrie-2013',shortDescription:'A shy teenager discovers telekinetic powers and confronts the cruelty around her.'}}};
+ const result=await getTitleDetails({title:'Carrie',type:'Film',imdbId:'tt1939659'},async url=>url.includes('justwatch')?json({data:{popularTitles:{edges:[row]}}}):failure(),options);
+ assert.equal(result.source,'JustWatch');assert.equal(result.year,'2013');assert.equal(result.imdbId,'tt1939659');
+});
+test('A slow season-count source cannot hold a ready TVMaze synopsis',{timeout:1000},async()=>{
+ const result=await getTitleDetails({title:'Show',type:'Series',tvmazeShowId:'12'},async url=>url.endsWith('/seasons')?new Promise(()=>{}):json({id:12,name:'Show',summary:'<p>The full programme follows a team investigating mysterious events.</p>'}),options);
+ assert.equal(result.source,'TVMaze');assert.equal(result.seasons,null);assert.equal(result.state,'ready');
+});
+test('An IMDb series fallback can answer while TVMaze is stalled',{timeout:1000},async()=>{
+ const result=await getTitleDetails({title:'Inception',type:'Series',imdbId:imdb,tvmazeShowId:'12'},async url=>url.includes('api.tvmaze.com')?new Promise(()=>{}):url.includes('imdb.com/title/')?html(ld({'@type':'TVSeries'})):failure(),options);
+ assert.equal(result.source,'IMDb');assert.equal(result.description,'An IMDb synopsis.');
+});
+test('A stalled official homepage cannot hide a verified TMDb film record',{timeout:1000},async()=>{
+ const result=await getTitleDetails(film,async url=>url.includes('/find/')?json({movie_results:[{id:27205,title:'Inception',release_date:'2010-07-16'}]}):url.endsWith('/movie/27205')?json({id:27205,imdb_id:imdb,title:'Inception',release_date:'2010-07-16',homepage:'https://www.paramountpictures.com/movies/inception',overview:'A skilled thief enters dreams to steal secrets and must plant an idea instead.'}):url.includes('paramountpictures')?new Promise(()=>{}):failure(),{...options,tmdbToken:'test-token'});
+ assert.equal(result.source,'TMDb');assert.equal(result.year,'2010');
+});
+test('An empty film database synopsis keeps a slower verified studio source available',async()=>{
+ const site='https://www.paramountpictures.com/movies/inception';
+ const result=await getTitleDetails(film,async url=>url.includes('/find/')?json({movie_results:[{id:27205,title:'Inception',release_date:'2010-07-16'}]}):url.endsWith('/movie/27205')?json({id:27205,imdb_id:imdb,title:'Inception',release_date:'2010-07-16',homepage:site,overview:''}):url===site?await new Promise(resolve=>setTimeout(()=>resolve(html('<h1>Inception</h1><meta property="og:description" content="A skilled thief enters dreams to steal secrets and must plant an idea instead.">')),180)):failure(),{...options,tmdbToken:'test-token'});
+ assert.equal(result.source,'Paramount Pictures');assert.equal(result.state,'ready');
+});
+test('Disney film pages prefer the full synopsis over truncated SEO and recognise the release date',()=>{
+ const title='Star Wars: The Mandalorian and Grogu',plot='An experienced bounty hunter and his young companion accept a dangerous mission for the New Republic.';
+ const page='<h1>'+title+'</h1><script type="application/ld+json">'+JSON.stringify({'@type':'Movie',name:title,dateCreated:'2026-05-22',description:'A truncated teaser...'})+'</script><p class="desc">'+plot+'</p>';
+ const data=parseFirstPartyDetails(page,'https://movies.disney.com/star-wars-the-mandalorian-and-grogu',{title,type:'Film',year:'2026',requireYear:true});
+ assert.equal(data.description,plot);assert.equal(data.year,'2026');assert.equal(data.source,'Disney');
+ assert.equal(parseFirstPartyDetails(page,'https://movies.disney.com/star-wars-the-mandalorian-and-grogu',{title,type:'Film',year:'2025',requireYear:true}),null);
+});
+test('Official franchise film pages cannot supply book plots or a different film year',()=>{
+ const title='Harry Potter and the Chamber of Secrets',plot='Young friends return to their magical school and investigate a dangerous mystery threatening its students.';
+ const page='<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:{pageData:{world:{heroTitle:title,heroDescription:plot,heroFootnote:'Released 2002 · Directed by Chris Columbus'}}}}})+'</script>';
+ const url='https://www.harrypotter.com/discover/films/harry-potter-and-the-chamber-of-secrets';
+ assert.equal(parseFirstPartyDetails(page,url,{title,type:'Film',year:'2002',requireYear:true}).description,plot);
+ assert.equal(parseFirstPartyDetails(page,url.replace('/films/','/books/'),{title,type:'Film',year:'2002'}),null);
+ assert.equal(parseFirstPartyDetails(page,url,{title,type:'Film',year:'2026',requireYear:true}),null);
+});
+test('An IMDb ID does not override a conflicting film name or release year',()=>{
+ assert.equal(parseIMDbDetails(ld({name:'Another film'}),imdb,'Film',film),null);
+ assert.equal(parseIMDbDetails(ld(),imdb,'Film',{...film,year:'1999'}),null);
+});
+test('A trusted domain and matching title cannot turn a TV series or book into a film',()=>{
+ for(const kind of ['TVSeries','TVEpisode','Book']){
+  const page='<meta property="og:title" content="Carrie"><script type="application/ld+json">'+JSON.stringify({'@type':kind,name:'Carrie',description:'A supernatural story about a young woman discovering unusual powers.'})+'</script>';
+  assert.equal(parseFirstPartyDetails(page,'https://www.paramountpictures.com/movies/carrie',{title:'Carrie',type:'Film'}),null);
+ }
+});
+test('An IMDb-matched film database record rescues a studio outage with explicit attribution',async()=>{
+ const data=await getTitleDetails(film,async url=>url.includes('/find/')?json({movie_results:[{id:27205,title:'Inception',release_date:'2010-07-16'}]}):url.endsWith('/movie/27205')?json({id:27205,imdb_id:imdb,title:'Inception',release_date:'2010-07-16',overview:'A skilled thief enters dreams to steal secrets and must plant an idea instead.',runtime:148}):failure(),{...options,tmdbToken:'test-token'});
+ assert.equal(data.source,'TMDb');assert.equal(data.descriptionSource,'TMDb');assert.equal(data.year,'2010');assert.equal(data.runtime,148);
+});
+test('IMDb remains a verified fallback when watch-service discovery finds no usable page',async()=>{
  const calls=[],result=await getTitleDetails(film,async url=>{calls.push(url);return html(ld());},options);
- assert.equal(result.description,'An IMDb synopsis.');assert.equal(result.runtime,148);assert.equal(result.ratingSource,'IMDb');assert.equal(result.source,'IMDb');assert.equal(result.state,'ready');assert.deepEqual(calls,['https://www.imdb.com/title/'+imdb+'/']);
+ assert.equal(result.description,'An IMDb synopsis.');assert.equal(result.runtime,148);assert.equal(result.ratingSource,'IMDb');assert.equal(result.source,'IMDb');assert.equal(result.state,'ready');assert.deepEqual(calls,['https://apis.justwatch.com/graphql','https://www.imdb.com/title/'+imdb+'/']);
  assert.equal(parseIMDbDetails(ld({url:'https://www.imdb.com/title/tt9999999/'}),imdb,'Film'),null);
  assert.equal(parseIMDbDetails(ld({'@type':'TVSeries'}),imdb,'Film'),null);
  assert.equal(parseIMDbDetails(ld({url:'https://www.imdb.com.evil.example/title/'+imdb+'/'}),imdb,'Film'),null);
@@ -56,7 +153,7 @@ test('Official film pages win over IMDb when a verified studio URL is supplied',
  },options);
  assert.equal(data.source,'Paramount Pictures');assert.equal(data.rating,7.1);
  assert.equal(data.description,'Paramount Pictures official synopsis of Example and the international mission.');
- assert.deepEqual(calls,[url,'https://www.imdb.com/title/'+id+'/']);
+ assert.deepEqual(calls,['https://apis.justwatch.com/graphql','https://www.imdb.com/title/'+id+'/',url]);
 });
 
 test('An IMDb-matched film finds its real studio page without copying TMDb editorial text',async()=>{
@@ -74,7 +171,7 @@ test('An IMDb-matched film finds its real studio page without copying TMDb edito
  assert.equal(data.description,'This is the verified studio homepage summary for the film Example.');
  assert.equal(data.source,'Paramount Pictures');
  assert.ok(!JSON.stringify(data).includes('Not an official synopsis'));
- assert.ok(calls.indexOf(site)<calls.indexOf('https://www.imdb.com/title/'+id+'/'));
+ assert.ok(calls.includes(site)&&calls.includes('https://www.imdb.com/title/'+id+'/'),'studio discovery and IMDb are both attempted');
 });
 test('A homepage from the wrong movie or untrusted host cannot supply title details',async()=>{
  const called=[],id='tt1234567';
@@ -158,7 +255,7 @@ test('A distributor fallback uses the full matching series synopsis, never its t
  assert.match(result.description,/NCIS \(Naval Criminal Investigative Service\) follows a team/);
  assert.match(result.description,/crimes with Navy or Marine Corps ties\.$/);
  assert.doesNotMatch(result.description,/returns as|Show More|Show Less|\.\.\./);
- assert.equal(result.synopsisScope,'series');assert.equal(result.synopsisVersion,3);
+ assert.equal(result.synopsisScope,'series');assert.equal(result.synopsisVersion,7);
  assert.equal(result.sources[0].url,site);
  assert.equal(parseFirstPartyDetails(page.replace('>NCIS</h2>','>NCIS: Sydney</h2>'),site,{title:'NCIS',type:'Series'}),null);
  assert.ok(urls.includes(site));
@@ -237,10 +334,11 @@ test('A TVMaze outage leaves series details unavailable when all fallbacks fail'
  assert.equal(result.state,'unavailable');assert.deepEqual(result.sources,[]);
  assert.equal(result.imdbUrl,'https://www.imdb.com/title/tt0903747/');
  assert.deepEqual(calls,[
+   'https://www.intl.paramountplus.com/gb/shows/show/',
    'https://api.tvmaze.com/shows/169',
+   'https://apis.justwatch.com/graphql',
    'https://www.imdb.com/title/tt0903747/'
- ],'the series locator is tried first, then IMDb if no official page is available');
- assert.ok(calls.every(url=>!url.includes('justwatch')));
+ ],'the service discovery and series locator are tried before the IMDb fallback');
 });
 test('A TVMaze response with the wrong IMDb ID cannot supply a same-name remake description',async()=>{
  const result=await getTitleDetails({title:'Twin',type:'Series',tvmazeShowId:'12',imdbId:'tt1111111'},async url=>url.includes('api.tvmaze.com')?json({id:12,name:'Twin',externals:{imdb:'tt2222222'},summary:'Wrong remake'}):failure(),options);
@@ -250,7 +348,7 @@ test('Film fallback uses a unique Apple title/year checked against its exact IMD
  const result=await getTitleDetails({...film,platform:'Apple TV'},async url=>url.includes('media-imdb')?json({d:[{...suggestion,id:'tt9999999',y:1999},suggestion]}):url.includes('itunes.apple')?json({results:[{...apple,trackId:2,releaseDate:'1999-01-01',longDescription:'Wrong year'},apple]}):failure(),options);
  assert.equal(result.description,'Apple film synopsis.');assert.equal(result.source,'Apple TV');assert.equal(result.year,'2010');assert.equal(result.runtime,148);assert.equal(result.imdbId,imdb);
 });
-test('IMDb failure and ambiguous Apple listings never trigger aggregator descriptions',async()=>{
+test('Ambiguous or unavailable fallbacks never substitute an unverified description',async()=>{
  const calls=[],request=async url=>{
   calls.push(url);
   if(url.includes('media-imdb'))return json({d:[suggestion]});
@@ -264,7 +362,7 @@ test('IMDb failure and ambiguous Apple listings never trigger aggregator descrip
  assert.equal(result.imdbId,imdb);
  assert.ok(calls.some(url=>url.includes('imdb.com/title')));
  assert.ok(calls.some(url=>url.includes('itunes.apple')));
- assert.ok(calls.every(url=>!/(justwatch|tvmaze|wikipedia|wikimedia|wikidata)/i.test(url)));
+ assert.ok(calls.every(url=>!/(tvmaze|wikipedia|wikimedia|wikidata)/i.test(url)));
 });
 test('Series with an IMDb rating but no synopsis never borrow another provider description',async()=>{
  const calls=[],result=await getTitleDetails({title:'Series',type:'Series',imdbId:imdb,tvmazeShowId:'12'},async url=>{
@@ -279,7 +377,7 @@ test('Series with an IMDb rating but no synopsis never borrow another provider d
  assert.equal(result.ratingSource,'IMDb');
  assert.deepEqual(result.sources.map(row=>row.name),['IMDb']);
  assert.ok(calls.includes('https://www.imdb.com/title/'+imdb+'/'));
- assert.ok(calls.every(url=>!url.includes('justwatch')));
+ assert.ok(calls.includes('https://apis.justwatch.com/graphql'),'availability is checked, but its own synopsis is not substituted for a series');
 });
 test('Metadata never requests Wikimedia sources',async()=>{
  const calls=[];await getTitleDetails(film,async url=>{calls.push(url);return failure();},options);
@@ -316,7 +414,7 @@ test('TVMaze whole-show details work across Origins, Chicago Fire and other seri
   assert.equal(result.source,'TVMaze');assert.equal(result.premiered,premiered,'stored current-season years do not override the original premiere');
   assert.equal(result.seasons,2);assert.equal(result.ratingSource,'TVMaze');assert.equal(result.runtime,42);
   assert.match(result.description,/\n\nThe team/);assert.doesNotMatch(result.description,/<[^>]*>/);
-  assert.deepEqual(calls,['https://api.tvmaze.com/shows/'+maze,'https://api.tvmaze.com/shows/'+maze+'/seasons']);
+  assert.deepEqual(calls,['https://www.intl.paramountplus.com/gb/shows/'+title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')+'/', 'https://api.tvmaze.com/shows/'+maze,'https://apis.justwatch.com/graphql','https://api.tvmaze.com/shows/'+maze+'/seasons']);
  }
 });
 test('TVMaze title-only discovery requires a unique exact title and matches the original year',async()=>{
@@ -373,7 +471,7 @@ test('Apple descriptions reject trailers and episode summaries rather than displ
    return failure();
   },options);
   assert.ok(!result.description);
-  assert.equal(result.descriptionSource,'');
+  assert.ok(!result.descriptionSource);
  }
 });
 
@@ -388,4 +486,63 @@ test('An explicitly supplied Wikipedia URL is rejected before any source request
 
 test('Unsupported types never cause provider requests',async()=>{
  const result=await getTitleDetails({type:'Game',imdbId:imdb},()=>{throw Error('Unexpected request');},options);assert.equal(result.state,'unmatched');
+});
+
+test('A shortened provider preview never replaces the complete show-level overview',async()=>{
+ const selected={title:'Example Agency',type:'Series',imdbId:'tt12345678',tvmazeShowId:'12345'};
+ const complete='A team of agents investigates crimes across the coast, solving complex cases while confronting the personal costs of their dangerous work.';
+ const page='<meta property="og:title" content="Example Agency"><meta property="og:description" content="The team starts to inves...">';
+ const result=await getTitleDetails(selected,async url=>url==='https://api.tvmaze.com/shows/12345'?json({id:12345,name:selected.title,externals:{imdb:selected.imdbId},officialSite:'https://www.cbs.com/shows/example-agency/',summary:complete,premiered:'2020-01-01'}):url.includes('cbs.com')?html(page):failure(),options);
+ assert.equal(result.description,complete);assert.equal(result.descriptionSource,'TVMaze');
+});
+
+test('Regional streaming About copy wins over a shorter catalogue synopsis and episode player text',async()=>{
+ const title='Example Agency',full='A coastal investigative team tackles crimes involving naval personnel. The agents travel widely, untangling dangerous cases while supporting one another through the demands of the job.';
+ const page='<h1>Example Agency</h1><meta property="og:description" content="A coastal team begins to inves..."><p>Episode 4: A suspect escapes.</p><div class="show-description">'+full+'</div><p>Featuring: Actor names.</p>';
+ const result=await getTitleDetails({title,type:'Series',imdbId:'tt12345678',tvmazeShowId:'12345',country:'GB',platform:'Paramount+'},async url=>url==='https://www.intl.paramountplus.com/gb/shows/example-agency/'?html(page):url==='https://api.tvmaze.com/shows/12345'?json({id:12345,name:title,externals:{imdb:'tt12345678'},summary:'A shorter complete description of an investigative team.',premiered:'2020-01-01'}):failure(),{...options,providerTimeoutMs:1000});
+ assert.equal(result.description,full);assert.equal(result.descriptionSource,'Paramount+');assert.equal(result.descriptionMethod,'watch-service');
+ assert.doesNotMatch(result.description,/Episode 4|Featuring|\.\.\.$/);
+});
+
+test('ITV opaque player URLs and landing-page episode metadata cannot describe the whole show',()=>{
+ const info={title:'9-1-1',type:'Series'},plot='The hottest day of the year has the first responders feeling the pressure.';
+ const page='<title>9-1-1</title><meta name="description" content="'+plot+'">';
+ for(const path of ['/watch/9-1-1/10a7152/10a7152a0011','/watch/9-1-1/10a7152']){
+  assert.equal(parseFirstPartyDetails(page,'https://www.itv.com'+path,info),null);
+ }
+ const full='A drama following emergency responders as they balance dangerous rescue work with the challenges of their personal lives.';
+ const about=page+'<h2>About 9-1-1</h2><p>'+full+'</p>';
+ assert.equal(parseFirstPartyDetails(about,'https://www.itv.com/watch/9-1-1/10a7152',info).description,full);
+});
+test('A selected episode description cannot leak through a correctly titled series page',()=>{
+ const plot='A heatwave puts the rescue crew under pressure during a difficult shift.';
+ const page='<title>Rescue Crew</title><meta name="description" content="'+plot+'"><script type="application/ld+json">'+JSON.stringify([{'@type':'TVSeries',name:'Rescue Crew'},{'@type':'TVEpisode',name:'Heatwave',description:plot}])+'</script>';
+ assert.equal(parseFirstPartyDetails(page,'https://www.hulu.com/series/rescue-crew',{title:'Rescue Crew',type:'Series'}),null);
+});
+test('NBC watch-website boilerplate is stripped from the actual programme premise',()=>{
+ const full='A family of federal agents balances their duty to the country and each other.';
+ const page='<title>Line of Fire | NBC</title><h1>Line of Fire</h1><meta name="description" content="Line of Fire - Watch episodes on NBC.com and the NBC App. '+full+'">';
+ const result=parseFirstPartyDetails(page,'https://www.nbc.com/line-of-fire',{title:'Line of Fire',type:'Series'});
+ assert.equal(result.description,full);assert.doesNotMatch(result.description,/Watch episodes|NBC App|NBC.com/);
+});
+test('An ITV episode preview falls back to a verified whole-series synopsis',async()=>{
+ const full='Rescue Crew follows emergency workers through dangerous rescues and the pressures of their personal lives.';
+ const page='<title>Rescue Crew</title><meta name="description" content="A heatwave overwhelms the crew during a difficult shift.">';
+ const result=await getTitleDetails({title:'Rescue Crew',type:'Series',tvmazeShowId:'12345',officialUrl:'https://www.itv.com/watch/rescue-crew/10a1234'},async url=>{
+  if(url.includes('itv.com'))return html(page);
+  if(url==='https://api.tvmaze.com/shows/12345')return json({id:12345,name:'Rescue Crew',premiered:'2020-01-01',summary:full});
+  return failure();
+ },options);
+ assert.equal(result.description,full);assert.equal(result.descriptionSource,'TVMaze');
+});
+
+test('Saved TVMaze ID, exact title and year recover details across conflicting IMDb provider IDs',async()=>{
+ const show={id:91405,name:'NCIS: New York',premiered:'2026-10-06',status:'Running',externals:{imdb:'tt41814911'},summary:'A team of investigators protects a major city and its port.'};
+ const selected={title:show.name,type:'Series',tvmazeShowId:'91405',year:'2026',imdbId:'tt41814550'};
+ const request=async url=>url==='https://api.tvmaze.com/shows/91405'?json(show):url.endsWith('/seasons')?json([{number:1}]):failure();
+ const result=await getTitleDetails(selected,request,options);
+ assert.equal(result.description,show.summary);assert.equal(result.status,'Running');assert.equal(result.source,'TVMaze');
+ for(const changed of [{...selected,title:'NCIS: Origins'},{...selected,year:'2025'},{...selected,year:''},{...selected,tvmazeShowId:''}]){
+  assert.ok(!(await getTitleDetails(changed,request,options)).description,'conflicting IDs require all three independent anchors');
+ }
 });

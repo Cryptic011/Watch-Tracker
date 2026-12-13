@@ -1,4 +1,82 @@
 {
+  "d1f6b9c84e2a7135f0d8c6b4a9e3f2175c0d8b6a": {
+    "title": "Open Library directly to Series",
+    "changes": [
+      "Selecting Library now opens the Series view by default while keeping the bottom navigation available."
+    ]
+  },
+  "e4e07876027e7a7aa28f4b2ff61dc70157ff6ab4": {
+    "title": "Reuse rendered pages to reduce navigation lag",
+    "changes": [
+      "Keep complete Home, Library, Calendar, and Recurring content mounted when navigating back, instead of rebuilding it on every tap.",
+      "Refresh only the active page after library changes, skip schedule work while Home or other pages are open, and avoid rerendering unchanged background sync acknowledgements."
+    ]
+  },
+  "a046dcab09ba833c5957586688830c9a45ff8ce2": {
+    "title": "Render navigation destinations before showing them",
+    "changes": [
+      "Render destination content before its first visible frame so pages no longer fill in after opening.",
+      "Skip mounting the hidden library gallery while Calendar or Recurring is open, reducing navigation work."
+    ]
+  },
+  "9d8c64f1b5eb48d4a83680feb4cbdba780553474": {
+    "title": "Reduce bottom-menu page-change delay",
+    "changes": [
+      "Show the selected page before running its heavier content refresh, so bottom-menu navigation responds immediately.",
+      "Skip rebuilding hidden dashboards in Library-only pages and discard stale renders when users tap through pages quickly."
+    ]
+  },
+  "8c17e2247a947d16a4d03185eb9c936d6b535f45": {
+    "title": "Improve poster and episode detail accuracy",
+    "changes": [
+      "Add TMDb poster backups for films and series when available, matched by media type, exact title, release year and IMDb identity where known.",
+      "Reject ambiguous same-name poster matches instead of selecting whichever provider ranks first, and retain existing artwork when providers are unavailable.",
+      "Fill missing episode descriptions and stills from TMDb only after matching the IMDb-linked series, season, episode number and title; keep verified publisher posters and existing TVMaze details preferred."
+    ]
+  },
+  "b40598003b016f499f21873b1e516185c77f6cb4": {
+    "title": "Speed up page navigation",
+    "changes": [
+      "Make page changes quicker and less choppy with a shorter, subtler transition that starts before page rendering.",
+      "Shorten navigation indicators and animate Search consistently, while respecting reduced-motion preferences."
+    ]
+  },
+  "83b929ac3a7680938119d49072a149c45fbaec56": {
+    "title": "Make Pages deployment retries reliable",
+    "changes": [
+      "Give each deployment attempt its own artifact and wait for the uploaded file to be visible before publishing."
+    ]
+  },
+  "be44a4bcd9934ae487feeb10e22a642330f194e6": {
+    "title": "Improve Settings access and protect edits to removed titles",
+    "changes": [
+      "Keep sign-in and Settings usable on small screens and with a keyboard, with a direct Account & Sync shortcut.",
+      "Keep the selected Library sort and preserve recorded episodes when marking a show watched in bulk.",
+      "Show dates without a confirmed release time separately and standardise the import and watched progress labels.",
+      "Keep keyboard focus in the title editor, and show season placeholders when verified season artwork is missing.",
+      "Keep titles deleted across devices and make conflicting offline edits exportable from Account & Sync."
+    ]
+  },
+  "4eee412e28b546b4ae1ffe0c171f19a52dc1f88b": {
+    "title": "Protect imported progress and verify release sources",
+    "changes": [
+      "Keep recorded episode ticks and notes through incomplete schedules, episode corrections, and backup restores.",
+      "Preserve newer library edits when an import fails, and distinguish same-name titles with conflicting catalogue IDs.",
+      "Require matching source information before confirming a selected streaming service’s release time.",
+      "Route background reminder scans to the configured Supabase environment."
+    ]
+  },
+  "bfe02e466af042fba65d40d0414555f62042d7ec": {
+    "title": "Protect watched progress, PIN changes and library imports",
+    "changes": [
+      "Keep saved watched episodes and history when an episode provider returns an incomplete schedule, including editor previews and background reminder refreshes.",
+      "Change the PIN and revoke other sessions together, rolling everything back if either operation fails.",
+      "Cancel library imports after signing out, switching accounts or renewing the account session.",
+      "Preserve notes, identifiers, dates and watched history when importing multiple Watch Tracker backups or backups inside ZIP files.",
+      "Keep unrelated shows separate when different catalogue providers use the same numeric identifier.",
+      "Add regression tests and a local PostgreSQL check for PIN-change rollback and access permissions."
+    ]
+  },
   "f2b07bbf6c593374ffb52856491b232f1f46304e": {
     "title": "Reminder backend deployment (PR #1)",
     "changes": [
@@ -63,20 +141,6 @@
     ],
     "number": 224
   },
-  "__current": {
-    "title": "Protect saved progress and fix all twelve review findings",
-    "changes": [
-      "Preserve edits across browser tabs, rapid saves, offline storage and cloud acknowledgements.",
-      "Import legacy records once so deliberately deleted titles stay deleted.",
-      "Keep manually logged films separate from same-name series and match the selected film remake/year.",
-      "Protect recovered PINs and revoke stale requests through atomic credential transactions.",
-      "Require signed workflow identity for deployment notifications and prevent concurrent reminder sends.",
-      "Keep online pages and assets usable when cache storage fails.",
-      "Save manual platform edits and clear the watched summary after unmarking the final episode.",
-      "Restore supported official Netflix and Paramount descriptions, source links and Anime details.",
-      "Add PostgreSQL and Chromium/WebKit regressions for the review findings, including shared-storage tabs."
-    ]
-  },
   "37f6c39e9d0355b1bde705cb3fcb3cda2533119f": {
     "title": "Keep upcoming TV releases visible for 24 hours",
     "changes": [
@@ -110,7 +174,7 @@
     "number": 274
   },
   "737498912c0ad423cc4de25468de8bc2a79b80a0": {
-    "title": "Weekly Releases opt-out regression test — failed build",
+    "title": "Weekly Releases opt-out regression test \u2014 failed build",
     "changes": [
       "Attempted to add regression coverage for the per-show Hide from Weekly Releases preference.",
       "The build failed because the assertion expected the wrong checkbox selector; corrected by commit 91cd960."
@@ -118,7 +182,7 @@
     "number": 273
   },
   "052cc746bdcbaff93e343a177532b69f7d611a01": {
-    "title": "Add per-show Weekly Releases visibility setting — cancelled build",
+    "title": "Add per-show Weekly Releases visibility setting \u2014 cancelled build",
     "changes": [
       "Added a per-show checkbox to hide a series from Weekly Releases without removing it from the Library.",
       "Kept episode tracking and reminders attached to the existing media record.",
@@ -134,7 +198,7 @@
       "Open the new title page from upcoming releases, Prior Releases, TBA entries, recurring shows and saved search results instead of the old episode tracker or editor.",
       "Keep series on Episodes by default, with Details to the right, and restore focus to the clicked link on close.",
       "Move Recurring weekly shows to a collapsed dropdown at the top of Library home, with keyboard-accessible expansion and preserved open state during updates.",
-      "Add Recurring weekly shows as a separate Monday–Sunday section unaffected by Library filters, search, sorting, or the release-calendar range.",
+      "Add Recurring weekly shows as a separate Monday\u2013Sunday section unaffected by Library filters, search, sorting, or the release-calendar range.",
       "Keep each show listed, hold its aired episode for 24 hours, then advance to the next confirmed episode; retain Next episode TBA when no date is announced.",
       "Save verified recurring patterns across edits, metadata refreshes and reloads, respecting explicit Weekly Releases exclusions and showing device-local dates.",
       "Match Settings categories, Track Sync, and detail panels to the same grey as Changelog, with consistent separators and theme-aware light-mode colours.",
@@ -196,18 +260,56 @@
     ]
   },
   "55adbe4ab385eb6aadc30a6e4a8e269af9754512": {
-    "title": "Keep series and film descriptions about the whole title",
+    "title": "Validate whole-title synopses across IMDb and Apple fallbacks",
     "changes": [
       "Validate IMDb and Apple TV fallbacks with the same whole-title rules as official broadcaster and studio synopses, rejecting season, episode and trailer text.",
-      "Retain verified title-level facts and source links without requesting Wikipedia, Wikidata or Wikimedia pages.",
-      "Save changed titles and episode deltas to account-scoped database rows with atomic conflict checks.",
-      "Reopen the full app offline; retain local edits across reopening and upload them on reconnection.",
-      "Create a single-use recovery code in Account & Sync; a PIN reset rotates the code and revokes old sessions.",
-      "Continue Watching lists each started show’s next released episode with one-tap marking and Undo.",
-      "Use shareable page URLs with Back/Forward and restored Library and Search state.",
-      "Load episode rows when opening a season; preserve expanded seasons during progress updates.",
-      "Organise titles with Favourites, Archive and custom lists without replacing watch status or history.",
-      "Retain the colour-only schedule status and 24-hour grace period."
+      "Retain verified title-level facts and source links without requesting Wikipedia, Wikidata or Wikimedia pages."
+    ]
+  },
+  "fbae69daf3e1240871f25b2a293a94dd9b74aab3": {
+    "changes": [
+      "Restore the main show cover above the episode list."
+    ]
+  },
+  "0f230e51d72b542dcaf1e2a6ce74570dddf00f0b": {
+    "changes": [
+      "Keep reminder status, reconnect controls and the test button consistent with the device connection.",
+      "Repair missing subscriptions during a test and renew endpoints rejected as expired.",
+      "Send only the current reminder stage after missed background scans."
+    ]
+  },
+  "344f5a0d7310842671db4204865b9c286eef2080": {
+    "changes": [
+      "Ignore reminder action results after the signed-in account session changes."
+    ]
+  },
+  "71b0235f0401af2b417abab6729f576ee3e46baa": {
+    "changes": [
+      "Renew the device push endpoint when Reconnect Reminders is selected."
+    ]
+  },
+  "63f109664b6aac011155cb2538f8459fa69fde5e": {
+    "changes": [
+      "Smooth series and season opening and keep episode-list headings pinned."
+    ]
+  },
+  "b093006d7ff100b1dfa23717a46666fca5eede6e": {
+    "changes": [
+      "Prepare the push key and service worker before the reconnect tap.",
+      "Start Safari subscription directly from the tap and preserve existing valid subscriptions.",
+      "Check that the browser retained the subscription before showing reminders as enabled."
+    ]
+  },
+  "6bca1747cbab7d82337ff9b3e2068798a9f68362": {
+    "changes": [
+      "Stopped deleted legacy titles returning on sign-in.",
+      "Enabled Planned film reminders for explicit GMT release times; date-only releases stay unconfirmed.",
+      "Allowed explicitly confirmed removals while retaining offline sync, revision checks, accidental-loss guards and recovery history.",
+      "Added atomic notification delivery leases and checked acknowledgements.",
+      "Required signed GitHub workflow identity for deployment alerts.",
+      "Opened the notified title with account checks.",
+      "Kept explicit reminder preferences when archiving on web and native iOS.",
+      "Updated Capacitor CLI and cleared the reported dependency advisory."
     ]
   }
 }

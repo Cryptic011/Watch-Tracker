@@ -1,15 +1,301 @@
-## 2026-10-24 — Fix twelve review findings across saved data, metadata and reminders
-- Merge device writes transactionally across browser tabs and preserve pending edits during acknowledgements and rapid saves.
-- Consume legacy imports only after the imported library is durable, preventing deleted titles from returning at sign-in.
-- Preserve manually logged films alongside same-name television adaptations.
-- Keep film verification tied to the selected year and provider identity instead of another remake.
-- Serialize PIN recovery, PIN changes and session creation so revoked requests cannot replace recovered credentials.
-- Require a signed GitHub Actions identity for deployment notifications and atomically lease reminder deliveries.
-- Keep successful online pages and assets available when runtime cache storage fails.
-- Save the visible platform value, including manual edits and clearing a previous provider.
-- Clear watched summaries when the final episode is unmarked.
-- Accept supported official Netflix/Paramount sources with verified attribution and load Anime details as series metadata.
-- Gate publishing on new unit, PostgreSQL and Chromium/WebKit regressions, including two tabs sharing device storage.
+## 2026-11-30 — Reduce bottom-menu page-change delay
+- Show the selected page before running its heavier content refresh, so bottom-menu navigation responds immediately.
+- Skip rebuilding hidden dashboards in Library-only pages and discard stale renders when users tap through pages quickly.
+
+## 2026-11-30 — Improve poster and episode detail accuracy
+- Add TMDb poster backups for films and series when available, matched by media type, exact title, release year and IMDb identity where known.
+- Reject ambiguous same-name poster matches instead of selecting whichever provider ranks first, and retain existing artwork when providers are unavailable.
+- Fill missing episode descriptions and stills from TMDb only after matching the IMDb-linked series, season, episode number and title; keep verified publisher posters and existing TVMaze details preferred.
+
+## 2026-11-30 — Speed up page navigation
+- Make page changes feel quicker and less choppy with a shorter, subtler transition that starts before page rendering.
+- Shorten the navigation indicators and include Search in the shared transition, while respecting reduced-motion preferences.
+
+## 2026-11-30 — Add confirmed upcoming episodes early
+- Add upcoming episodes to the episode list as soon as verified episode titles, descriptions and release dates are available, without treating them as already released episodes.
+- Show the confirmed release date in the top-right of each episode row using DD/MM/YY.
+- Resolve dates against the selected UK release platform and avoid duplicates with episodes already released.
+
+## 2026-11-25 — Apply the Paramount+ UK release clock across the catalogue
+- Apply the configured 08:00 UK release time to every selected Paramount+ UK series, not only Marshals and Sheriff Country.
+- For CBS-sourced episodes, derive the next-day UK platform date from the US Eastern broadcast calendar date; do not reuse the CBS airtime or its UTC date rollover.
+- Convert 08:00 through Europe/London so GMT/BST is handled by the episode date, and keep the configured clock distinct from an officially published exact time.
+- Keep the regional resolver identical in the browser and reminder worker and add coverage for an unrelated Paramount+ title.
+
+## 2026-11-25 — Canonical official streaming releases
+- Added official episode-level release records for Sheriff Country S2E7 and S2E8 using Paramount Press Express episode and release listings.
+- Normalized the show-page next episode date, calendar schedule, and recurring schedule from the same official episode record; conflicting provider snapshots can no longer create different dates for the same episode.
+- Kept US CBS broadcast timestamps separate from UK Paramount+ next-day streaming timestamps and removed the calendar-only date-priority workaround.
+- Added regression coverage for stale Sheriff Country S2E7 dates.
+- Kept the UK 08:00 platform clock explicitly separate from official confirmation: Paramount's source confirms next-day availability, but does not publish an exact UK release hour.
+
+## 2026-11-25 — Keep next-episode dates consistent across pages
+- Use the same confirmed next-episode date on the show page and calendar when a provider schedule row conflicts with the episode's next-date pointer.
+- Add a regression for Sheriff Country S2E7 so the stale 5 December entry cannot override the confirmed 12 December UK streaming date.
+
+## 2026-11-22 — Make Pages deployment retries reliable
+- Give each deployment attempt its own artifact and wait for the uploaded file to be visible before publishing.
+
+## 2026-11-22 — Improve Settings access and protect edits to removed titles
+- Keep sign-in and Settings usable on small screens and with a keyboard, with a direct Account & Sync shortcut.
+- Keep the selected Library sort and preserve recorded episodes when marking a show watched in bulk.
+- Show dates without a confirmed release time separately and standardise the import and watched progress labels.
+- Keep keyboard focus in the title editor, and show season placeholders when verified season artwork is missing.
+- Keep titles deleted across devices and make conflicting offline edits exportable from Account & Sync.
+
+## 2026-11-17 — Protect imported progress and verify release sources
+- Keep recorded episode ticks and notes through incomplete schedules, episode corrections, and backup restores.
+- Preserve newer library edits when an import fails, and distinguish same-name titles with conflicting catalogue IDs.
+- Require matching source information before confirming a selected streaming service’s release time.
+- Route background reminder scans to the configured Supabase environment.
+
+## 2026-11-16 — Keep release sources tied to the selected platform
+- Preserve the selected service when older broadcast metadata remains on a show.
+- Do not reuse a different broadcaster's clock for streaming release status, calendar cards, episode dates or notifications. Keep watched history intact while streaming availability is unconfirmed.
+
+## 2026-11-16 — Preserve the selected release platform
+- Default verified UK catalogue entries for Marshals and Sheriff Country to Paramount+ while preserving broadcast choices for existing titles.
+- Keep a streaming episode upcoming until platform availability even when the broadcast feed has advanced to next week.
+
+## 2026-11-16 — Paramount+ UK episode availability
+- Use Monday 08:00 for Marshals and Saturday 08:00 for Sheriff Country when Paramount+ is the saved platform, using the requested streaming clock.
+- Share the release time across calendars, episode dates, availability status and background reminders while preserving source timestamps and watched history.
+
+## 2026-11-11 — Simplify release reminder text
+- Show the countdown, airtime, DD/MM date and episode number, removing today and tomorrow wording.
+
+## 2026-11-10 — Countdown first in release reminders
+- Start advance reminders with the remaining hours or minutes, followed by the release day, airtime and DD/MM date.
+
+## 2026-11-06 — Episode posters with verified frame fallbacks
+- Prefer a genuine publisher-labelled episode poster, then the verified image/frame for that same episode.
+- Show matched episode frames immediately while optional publisher artwork loads, and retain them if a poster fails.
+- Refresh the poster-only cache and preserve the poster/frame preference offline.
+- Keep episode placeholders only when neither source has usable artwork; do not substitute season or show covers.
+
+## 2026-11-06 — Episode posters only
+- Require a publisher poster label and exact episode match; an official-host screenshot is not enough.
+- Remove TVMaze stills, generic publisher images and screenshot fallbacks from episode rows.
+- Discard legacy cached stills and unclassified images, including offline; use an episode placeholder when no poster is verified.
+- Preserve series/season covers, episode descriptions, dates and watch controls.
+
+## 2026-11-06 — Complete episode artwork rollout
+- Show episode titles, release dates and matching stills immediately while optional publisher artwork loads.
+- Ignore delayed image errors from replaced images so they cannot erase current artwork.
+- Publish the episode-artwork backend required by the earlier website update.
+
+## 2026-11-05 — Prefer publisher episode artwork
+- Prefer episode-specific images published in the verified broadcaster's structured metadata over TVMaze episode stills.
+- Match series, season, episode number and episode title; reject shared covers, conflicting images and unsupported image hosts.
+- Keep the matching TVMaze image as a broken/missing-artwork fallback, followed by the episode-number placeholder, and retain both sources offline.
+- Bound and cache publisher lookups through the authenticated catalogue gateway. Coverage depends on publisher metadata; images are not visually classified.
+
+## 2026-11-05 — Green released-episode bar
+- Turn the shared episode release bar green and label it Released once its confirmed airtime has passed.
+- Keep future and unconfirmed release dates amber, using the same UTC release instant as the calendar and reminders.
+- Update an open show's release bar at airtime and on return to the app without rebuilding season controls or notes.
+
+## 2026-11-05 — Stop late release alerts and retain phone activation
+- Expire release alerts after 15 minutes instead of replaying them for 24 hours; use the same expiry in push-service delivery.
+- Start new notification registrations with upcoming reminders, without replaying alerts from before registration.
+- Preserve the phone connection and delivery history when signing out, pause server delivery, and reconnect on the next sign-in without another activation.
+- Prevent foreground repair from reconnecting during sign-out; keep explicit reminder opt-outs in place.
+- Add regressions for the Chicago Fire morning catch-up, recurring future alerts, sign-out/sign-in, and notification opt-outs.
+
+## 2026-11-05 — Remove unused native iOS project
+- Remove the unused Xcode project, bundled website copies, native adapter, iOS setup guides and native-only tests.
+- Remove Capacitor and the iOS bundler dependencies, build commands and obsolete repair script.
+- Preserve the website/PWA assets, Web Push, account sync, backend functions, migrations, and web regression checks.
+- Keep production reminder coverage independent of the removed native helper and correct the setup documentation.
+
+## 2026-11-05 — Recent shows above Watchlist
+- Add a matching poster-card Recents row above Watchlist, showing the latest 15 shows by their added date.
+
+## 2026-11-05 — Release date in reminder brackets
+- Replace advance reminder countdowns with the release date in DD/MM brackets, keeping the day and airtime.
+
+## 2026-11-05 — Draggable Shows and Films and recurring weekdays
+- Make the Shows and Films selector follow a drag and open the selected page on release, with the same slide motion as the main dock.
+- Snap cancelled or short drags back to the selected page and preserve normal taps.
+- Keep Calendar as a chronological next-14-days view; organise Recurring Shows from Monday to Sunday with one entry per show's confirmed weekday.
+- Prefer the explicit provider schedule over stale recurring snapshots when a release time changes.
+
+## 2026-11-05 — Episode dates and clear reminder timing
+- Show each episode's release date beside its name as DD/MM, calculated in GMT.
+- Include today, tomorrow or the release date and an accurate countdown in advance push reminders, without a timezone label.
+- Use “New episode is available” for release notifications.
+
+## 2026-11-05 — Home recommendations, navigation and reminder continuity
+- Base recommendations on saved library interests, with favourites and watched shows weighted more strongly; include matching current shows and exclude saved titles.
+- Load Home posters through the verified artwork loader, including legacy poster fields, and retain resolved covers across reopening.
+- Preview descriptions in three lines with More and Less controls for the full text.
+- Restrict Back gestures to the left edge and preserve horizontal scrolling through shows and Home rows.
+- Add the matching sliding selection animation to Shows and Films and animate their content separately from the dock.
+- Keep Episode Queue for unstarted shows only, removing any show with watched episode progress.
+- Move Recurring shows out of Library to a dedicated calendar-style page, reached from a small badge beside the calendar timezone.
+- Remember reminder activation on each device in local storage and IndexedDB, repair missing connections automatically, and preserve explicit device turn-off choices.
+
+## 2026-11-04 — Episode description positioning
+- Centre the description box within the screen and keep it clear of device safe areas.
+- Separate the episode heading and close button from the scrollable description text.
+- Keep the box open when tapping its padding and close it when tapping outside.
+
+## 2026-11-04 — Home, Library, descriptions and account continuity
+- Add library-based recommendations, recent episode activity, upcoming releases and recent additions to Home.
+- Place a matching Shows and Films dock above the main navigation within Library.
+- Open episode descriptions in a dismissible box and keep whole-show descriptions free of premiere promotions.
+- Use the title alone in Details and add View all shows & films beneath upcoming seasons.
+- Match changelog entries to the repository's actual workflow runs and embed run metadata for offline access.
+- Add passkey sign-in and registration for Face ID, Touch ID and device password managers.
+- Use one Import and Export area. Import Trakt ZIP, JSON and CSV exports with a preview and merged watch history, and accept existing Watch Tracker exports.
+- Sync appearance and sort preferences, preserve concurrent collection edits, and retain verified episode metadata offline, with public provider responses cached for connection failures.
+- Add an option to protect offline storage and improve navigation transitions.
+
+## 2026-11-03 — Separate the Shows overview from saved titles
+- Open the complete grid from Saved shows in the Shows header. Keep the watchlist, queue and upcoming releases on the Shows overview.
+
+## 2026-11-03 — Keep saved grids on the Shows and Films pages
+- Use Library for navigation and recurring shows. Display saved posters and filters only on the dedicated Shows and Films pages.
+
+## 2026-11-03 — Simplify Library navigation
+- Open the dedicated Shows and Films pages from one compact row in the Library toolbar.
+
+## 2026-11-03 — Restore Home and dedicate pages to Shows and Films
+- Restore Home with search and shortcuts to Library and Calendar.
+- Open dedicated Shows and Films pages from poster cards in Library. Keep Recent selected when entering Library or either page.
+- Reduce the size of the Shows posters and tighten the spacing between sections.
+
+## 2026-11-03 — Organise Shows and Films inside Library
+- Put the Shows watchlist, episode queue, upcoming episodes, upcoming seasons and recurring releases inside Library, alongside a separate Films view.
+- Open Library with Recent selected.
+- Remove Search controls from Calendar and reduce release card spacing and height.
+
+## 2026-11-03 — Tidy the Shows toolbar
+- Remove the extra Settings button and align the status selector with the filter button.
+
+## 2026-11-03 — Separate Shows, Calendar and Library
+- Give Calendar a dedicated navigation page and move collapsible Recurring shows into Library.
+- Build Shows around poster watchlists, a released-episode queue, episodes in the next seven days and upcoming seasons grouped by year.
+- Open Library with Recent selected by default; retain its filter controls and restore explicit filter choices through navigation.
+- Keep the shared search button and the tinted navigation animation across Shows, Calendar, Library and Settings.
+
+## 2026-11-03 — Show one calendar card per episode, with its title
+- Prefer the current episode schedule over stale recurring entries and next-episode pointers when an airtime changes.
+- Show the episode name immediately after its season and episode number in both calendars, retaining names through browser and background refreshes.
+- Refresh older schedules with missing episode names without changing watched history or adding delays to airtimes.
+
+## 2026-11-03 — Use source airtimes without added delays
+- Remove the four-hour availability delay, regional streaming substitutions and fixed Marshals clock override from calendar cards and reminders.
+- Show the actual scheduled airtime in advance notifications; expire advance alerts after 15 minutes instead of replaying them hours late.
+- Keep FBI and CIA's separate source timestamps and their 61-minute gap. Preserve existing watch history and sent-delivery records.
+
+## 2026-11-02 — Keep today's releases visible until midnight
+- Keep releases in their dated calendar section for the whole day, including after their release time.
+- Move them to Prior Releases at the next GMT midnight. Apply the same boundary to Calendar and Recurring shows.
+
+## 2026-11-02 — Restore season covers and show episode titles
+- Keep each season's own poster where available; use the matching show's cover for missing or broken season artwork.
+- Show the episode number once, with its actual title underneath. Fetch titles alongside episode images, including for older saved shows.
+
+## 2026-11-02 — Restore calendar show posters
+- Load hidden poster images immediately once their card enters view, then reveal them after the image loads.
+- Keep watching both calendars as you scroll and when other app surfaces render, so later cards also receive their show artwork.
+- Verify decoded, visible posters from saved artwork and the matching show provider in Chromium and WebKit.
+
+## 2026-11-02 — Remove calendar filters and clean the whole display
+- Remove Today, This week and all calendar range tabs; always show one 14-day dated list.
+- Ignore legacy range links so old saved navigation cannot restore the old filtered calendar.
+- Remove duplicate headings, totals, footnotes and extra confirmation/exclusion panels from the calendar.
+- Keep poster cards, collapsible calendars and a compact current-week Prior Releases section at the bottom.
+
+## 2026-11-02 — Replace the complete calendar display
+- Use one shared dated poster-card calendar across Calendar and Recurring shows.
+- Replace the repeating Monday–Sunday buckets with actual release dates across the next 14 days.
+- Apply confirmed-time filtering, chronological ordering, collapsible sections and this-week-only Prior Releases everywhere.
+- Show separate cards for the same series on different dates and keep covers and episode details on each card.
+
+## 2026-11-02 — Collapsible fourteen-day release calendar
+- Show the next 14 calendar days by default, grouped by date with cover artwork and episode/time details.
+- Preserve the independently collapsible Calendar and Recurring shows sections.
+- Move Prior Releases to the bottom and limit it to already-released titles from the current Monday-to-Sunday week, including timed releases earlier today.
+- Retain Today and This week filters, exclusions and unconfirmed-streaming sections. Keep date-only releases in a separate confirmation section instead of the dated calendar or Prior Releases.
+
+## 2026-11-02 — Allow touch dragging between navigation pages
+- Ignore the original button’s capture-loss event when touch capture transfers to the navigation bar.
+- Keep the drag active until release so it can switch Home, Library and Settings in both directions.
+- Add real touch-input regression coverage alongside the existing mouse-drag checks.
+
+## 2026-11-02 — Tinted sliding bottom navigation
+- Add an explicit sliding selected-page pill to Home, Library and Settings.
+- Follow horizontal dragging, snap on release, and continue interrupted tap animations from the visible position.
+- Use solid tinted colours without transparency, blur, glass highlights or elastic stretching; retain smooth sliding and a shorter reduced-motion glide.
+- Preserve Search, keyboard visibility, navigation history and the current Home/Library layout.
+
+## 2026-10-29 — Fix the nine code-review findings
+- Stop fresh sign-ins from reimporting deleted legacy titles; account creation retains the original import flow.
+- Save confirmed film release times in GMT, send timed Planned-film reminders, and keep date-only releases explicitly unconfirmed.
+- Preserve explicitly confirmed removals through offline saves and revision conflicts without weakening accidental-loss protection or recovery history.
+- Claim reminder deliveries atomically with expiring leases, check acknowledgement writes, and reject stale senders.
+- Require signed GitHub workflow identity for deployment alerts and keep notification failures separate from successful publication.
+- Open the notified title with account checks, and retain explicit reminder preferences when archiving on both web and native iOS.
+- Update the Capacitor CLI and its lockfile to remove the reported development dependency advisory.
+
+## 2026-10-27 — Prevent repeat library loss and retain recovery versions
+- Reject unexpected sync requests that remove most or all saved titles, including requests from older app versions.
+- Block direct bulk deletions and preserve prior versions of changed/deleted titles in private server storage.
+- Recover the protected cloud library automatically after a blocked save while retaining independent edits and additions.
+- Keep the five most recent nonempty on-device library copies before replacing the local cache.
+
+## 2026-10-27 — Show headings and episode numbers in notifications
+- Use only the show/film name as the notification heading, avoiding a repeated app name beside iOS’s attribution.
+- Add season/episode numbers to episode release and advance reminders; use “New show out now” for premieres and films.
+- Keep platform names and timing notes out of notification text. iOS retains its own web-app attribution.
+
+## 2026-10-27 — Restore missing recurring calendar entries
+- Resolve saved series without provider IDs instead of skipping their schedule refresh.
+- Include a dated episode or season premiere even when only one future release is announced.
+- Keep the full 14-day schedule in the reminder worker and preserve exclusions and saved watch progress.
+
+## 2026-10-27 — Consistent Search navigation and keyboard layout
+- Keep the same two-button Library/Settings capsule when Search opens, without adding a temporary third tab.
+- Hide the web or native dock while the Search keyboard is open; restore it when the keyboard closes or Search exits.
+- Let results use the freed space above the keyboard and preserve Search close, page history and Library scroll restoration.
+
+## 2026-10-26 — Keep release notifications minimal
+- Use only the show or film name as the notification title.
+- Use “New episode out in …” or “Film out in …” as the body; at release, use “out now”.
+- Remove platform names, season numbers and estimated-airtime notes from notification text while retaining the release timing rules.
+
+## 2026-10-26 — Offline reliability and lasting reminder connections
+- Open saved libraries immediately when offline and retain queued edits for automatic sync.
+- Fall back to the complete installed app on failed or stalled navigation; keep up to 150 viewed public artwork images for offline browsing.
+- Preserve valid reminder subscriptions through temporary connection failures, retry checks automatically, and repair missing server registrations without another reconnect tap.
+- Keep intentional device turn-off and notification permission controls intact.
+
+## 2026-10-26 — Keep episode and website text out of About
+- Reject ITV player descriptions and opaque episode URLs as sources of whole-show metadata.
+- Cross-check descriptions against structured episode records and exclude matching episode plots.
+- Remove broadcaster watch-site boilerplate and refresh older cached descriptions; retain the existing details fields.
+
+## 2026-10-26 — Prioritise complete platform About descriptions
+- Look for whole-title About text on regional streaming platforms before broadcaster and catalogue fallbacks.
+- Reject shortened previews and metadata-only text; refresh cached cut-off descriptions.
+- Keep release date, released seasons and status alongside the complete synopsis.
+
+## 2026-10-26 — Apply the four-hour watchable-time rule
+- Prefer confirmed regional streaming times, retaining Marshals at Monday 08:00 UK on Paramount+.
+- Where no streaming time is confirmed, estimate episode availability at broadcast start plus four hours: one hour for the show and three hours to become watchable.
+- Apply the rule to existing episode records, calendar cards and reminders without changing saved broadcast dates or watched history. Label estimates explicitly and never add the delay twice.
+
+## 2026-10-26 — Keep unresolved streaming shows visible
+- Check every date in the two-week regional streaming window with bounded request concurrency.
+- Show unconfirmed streaming releases explicitly in both schedules, separate from undated releases and confirmed release times.
+- Compact empty weekdays and retain the streaming-first reminder rules.
+
+## 2026-10-26 — Centre and animate primary navigation
+- Centre Library and Settings in a floating capsule with a sliding selection highlight and directional page transitions.
+- Keep the separate Library search action clear of the capsule on small screens, with safe-area spacing and light/dark styling.
+- Preserve immediate navigation, repeated Library taps, browser history and reduced-motion preferences.
 
 ## 2026-10-24 — Use TVMaze for whole-series details
 - Load series overviews directly from the matching TVMaze show record across saved titles and search.
@@ -721,3 +1007,11 @@
 - Remove duplicate status delivery from the deployment workflow and fail visibly if the private notification secret is missing.
 
 - Correct Changelog run labels to use the overall All workflows history position, not the individual workflow's run_number. Display only `Run N (short-commit)` before the change title.
+
+## 2026-11-12 — Protect watched progress, PIN changes and library imports
+- Retain saved watched episodes and history when a provider returns a shortened schedule, including editor previews and server reminder refreshes.
+- Change the PIN and revoke other sessions in one database transaction; a failure leaves the old credential and sessions unchanged.
+- Cancel pending imports after sign-out, account switching or session replacement, including error recovery.
+- Preserve native backup fields across multiple files and mixed ZIP imports, and distinguish Trakt IDs from TVDB IDs.
+- Add regression coverage and a local PostgreSQL test for transaction rollback, passkey revocation and backend-only permissions.
+- Bind this release's detailed notes through an explicit commit trailer so the complete fix can ship in one commit.

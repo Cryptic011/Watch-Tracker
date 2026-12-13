@@ -2,7 +2,11 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { getUKAvailability } from "./uk-availability.mjs";
 import { getTitleDetails } from "./title-details.mjs";
+import { getEpisodeArtwork } from "./episode-artwork.mjs";
+import { passkeyAction } from "./passkeys.mjs";
+import { getRecommendations } from "./recommendations.mjs";
 import { introducedDuplicate, mayChangeTitleIdentity } from "./duplicate-titles.mjs";
+import { searchTMDbArtwork } from "./catalogue-artwork.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -92,9 +96,9 @@ function imdbSuggestion(row: any) {
   };
 }
 
-async function searchCatalog(query: string, country: string) {
+async function searchCatalog(query: string, country: string, includeArtwork = false, tmdbToken = "") {
   const normalized = query.normalize("NFKC").toLocaleLowerCase("en");
-  const key = `${country}:${normalized}`;
+  const key = `${country}:${includeArtwork ? "artwork:" : ""}${normalized}`;
   const cached = catalogCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   if (cached) catalogCache.delete(key);
@@ -102,10 +106,12 @@ async function searchCatalog(query: string, country: string) {
   const imdbURL = `https://v3.sg.media-imdb.com/suggestion/titles/x/${encodeURIComponent(query.toLowerCase())}.json`;
   const appleURL = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=${country}&media=movie&entity=movie&limit=${MAX_CATALOG_RESULTS_PER_SOURCE}&lang=en_gb&explicit=Yes`;
   const tvMazeURL = `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`;
-  const [imdbResult, appleResult, tvMazeResult] = await Promise.allSettled([
-    fetchCatalogJSON(imdbURL), fetchCatalogJSON(appleURL), fetchCatalogJSON(tvMazeURL),
+  const [providers, tmdbRows] = await Promise.all([
+    Promise.allSettled([fetchCatalogJSON(imdbURL), fetchCatalogJSON(appleURL), fetchCatalogJSON(tvMazeURL)]),
+    includeArtwork ? searchTMDbArtwork(query, fetch, tmdbToken) : Promise.resolve([]),
   ]);
-  if ([imdbResult, appleResult, tvMazeResult].every(result => result.status === "rejected")) {
+  const [imdbResult, appleResult, tvMazeResult] = providers;
+  if ([imdbResult, appleResult, tvMazeResult].every(result => result.status === "rejected") && !tmdbRows.length) {
     catalogCache.delete(key);
     const unavailable = new Error("Catalogue providers are temporarily unavailable.");
     (unavailable as Error & { code?: string }).code = "catalog_unavailable";
@@ -150,6 +156,7 @@ async function searchCatalog(query: string, country: string) {
       });
     }
   }
+  results.push(...tmdbRows);
 
   catalogCache.delete(key);
   catalogCache.set(key, { value: results, expiresAt: Date.now() + CATALOG_CACHE_MS });
@@ -187,14 +194,35 @@ async function isMaintenanceAdmin(accountId: string) {
   return safeEqual(candidate, MAINTENANCE_ADMIN_HASH);
 }
 
-async function createSession(accountId: string, pinHash: string, pinSalt: string) {
+async function createSession(accountId: string) {
   const token = randomToken();
   const tokenHash = await sha256(token);
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
-  const { data, error } = await db.rpc("watchlog_create_pin_session", { p_account: accountId, p_pin_hash: pinHash, p_pin_salt: pinSalt, p_token_hash: tokenHash, p_expires_at: expires });
+  const { error } = await db.from("watchlog_pin_sessions").insert({ token_hash: tokenHash, account_id: accountId, expires_at: expires });
   if (error) throw error;
-  if (!data?.ok) return { ok: false as const, code: String(data?.code || "invalid_login"), retryAfter: Number(data?.retryAfter || 0) };
-  return { ok: true as const, token, expiresAt: expires };
+  // Scope housekeeping to this account and never fail a successful sign-in.
+  try {
+    const { error: cleanupError } = await db.from("watchlog_pin_sessions").delete().eq("account_id", accountId).lt("expires_at", new Date().toISOString());
+    if (cleanupError) console.warn("Expired PIN session cleanup failed", cleanupError);
+  } catch (cleanupError) {
+    console.warn("Expired PIN session cleanup failed", cleanupError);
+  }
+  return { token, expiresAt: expires };
+}
+
+// PIN verification happens outside PostgreSQL. Recheck the verified
+// credential and lock inside the transaction that issues the session.
+async function createVerifiedPinSession(accountId: string, pinHash: string, pinSalt: string) {
+  const token = randomToken();
+  const tokenHash = await sha256(token);
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  const {data,error} = await db.rpc("watchlog_create_pin_session", {
+    p_account:accountId, p_pin_hash:pinHash, p_pin_salt:pinSalt,
+    p_token_hash:tokenHash, p_expires_at:expiresAt,
+  });
+  if(error)throw error;
+  if(data?.ok!==true)return {ok:false as const,code:String(data?.code||"invalid_login"),retryAfter:Math.max(1,Number(data?.retryAfter)||1)};
+  return {ok:true as const,token,expiresAt};
 }
 
 async function getSession(req: Request) {
@@ -242,6 +270,10 @@ Deno.serve(async (req: Request) => {
   const action = String(body?.action || "");
 
   try {
+    if (action === "passkey_auth_options" || action === "passkey_auth_verify") {
+      const result=await passkeyAction(req,body,{db,createSession,readLibrary,readMaintenance,isMaintenanceAdmin});
+      return json(result.body,result.status);
+    }
     if (action === "app_status") {
       const maintenance = await readMaintenance();
       return json({ ok: true, maintenance: maintenance.enabled, message: maintenance.message, updatedAt: maintenance.updatedAt });
@@ -286,8 +318,8 @@ Deno.serve(async (req: Request) => {
           .select("updated_at,revision")
           .single();
         if (libraryError) throw libraryError;
-        const session = await createSession(account.id,pinHash,b64(salt));
-        if (!session.ok) return json({ error: "Account credential changed during registration. Sign in again.", code: "invalid_login" }, 409);
+        const session = await createVerifiedPinSession(account.id,pinHash,b64(salt));
+        if(!session.ok)return json({error:"Account credential changed during registration. Sign in again.",code:"invalid_login"},409);
         return json({ ok: true, account: { id: account.id, email: account.email, displayName: account.display_name }, updatedAt: library.updated_at, revision: Number(library.revision || 0), sessionToken: session.token, expiresAt: session.expiresAt });
       } catch (registrationError) {
         await db.from("watchlog_pin_library").delete().eq("account_id", account.id);
@@ -333,12 +365,10 @@ Deno.serve(async (req: Request) => {
         return json({ error: maintenance.message, code: "maintenance", maintenance: true }, 503);
       }
 
-      // Session issuance shares recovery's account-row lock and rechecks the
-      // exact credential after PBKDF2. No session can appear after revocation.
-      const session = await createSession(account.id,account.pin_hash,account.pin_salt);
-      if (!session.ok) {
-        if (session.code === "locked") return json({ error: `Too many incorrect PIN attempts. Try again in ${Math.ceil(session.retryAfter / 60)} minute(s).`, code: "locked", retryAfter: session.retryAfter }, 429);
-        return json({ error: "Email or PIN is incorrect. Try signing in again.", code: "invalid_login" }, 401);
+      const session = await createVerifiedPinSession(account.id,account.pin_hash,account.pin_salt);
+      if(!session.ok){
+        if(session.code==="locked")return json({error:`Too many incorrect PIN attempts. Try again in ${Math.ceil(session.retryAfter/60)} minute(s).`,code:"locked",retryAfter:session.retryAfter},429);
+        return json({error:"Email or PIN is incorrect. Try signing in again.",code:"invalid_login"},401);
       }
       const library=await readLibrary(account.id);
       return json({ ok: true, account: { id: account.id, email: account.email, displayName: account.display_name }, items: Array.isArray(library?.items) ? library!.items : [], updatedAt: library?.updated_at || null, revision: Number(library?.revision || 0), sessionToken: session.token, expiresAt: session.expiresAt });
@@ -360,6 +390,27 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if(action.startsWith("passkey_")){
+      const result=await passkeyAction(req,body,{db,session,derivePin,unb64,safeEqual});
+      return json(result.body,result.status);
+    }
+    if(action==="recommendations"){
+      return json({ok:true,results:await getRecommendations(body.seeds,fetchCatalogJSON,{exclude:body.exclude,country:body.country})});
+    }
+    if(action==="preferences"){
+      if(body.patch){
+        const patch=body.patch;
+        if(typeof patch!=="object"||Array.isArray(patch)||Object.keys(patch).some(key=>!["appearance","sort"].includes(key))||
+          (patch.appearance&&!["system","light","dark"].includes(patch.appearance))||
+          (patch.sort&&!["current","recent","release","title","platform","watched","shows"].includes(patch.sort)))return json({error:"Invalid preferences"},400);
+        const {data,error}=await db.rpc("watchlog_patch_preferences",{p_account:session.accountId,p_patch:patch});
+        if(error)throw error;
+        return json({ok:true,preferences:data||{}});
+      }
+      const {data,error}=await db.from("watchlog_pin_accounts").select("preferences").eq("id",session.accountId).single();
+      if(error)throw error;
+      return json({ok:true,preferences:data.preferences||{}});
+    }
     if (action === "maintenance_admin_status" || action === "set_maintenance") {
       if (!maintenanceAdmin && !(await isMaintenanceAdmin(session.accountId))) {
         return json({ error: "This account cannot manage maintenance mode.", code: "forbidden" }, 403);
@@ -388,6 +439,10 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if (action === "episode_artwork") {
+      return json({ ok: true, ...await getEpisodeArtwork(body,fetch,{tmdbToken:Deno.env.get("TMDB_API_READ_TOKEN")||""}) });
+    }
+
     if (action === "catalog_details") {
       if (!new Set(["Film", "Series"]).has(body.type)) return json({ error: "Choose a film or series.", code: "invalid_type" }, 400);
       const details = await getTitleDetails(body,fetch,{tmdbToken:Deno.env.get("TMDB_API_READ_TOKEN")||""});
@@ -399,7 +454,7 @@ Deno.serve(async (req: Request) => {
       const country = String(body.country || "gb").trim().toLowerCase();
       if (query.length < 2) return json({ error: "Enter at least two characters.", code: "invalid_query" }, 400);
       if (!new Set(["gb", "us"]).has(country)) return json({ error: "Invalid catalogue country.", code: "invalid_country" }, 400);
-      const results = await searchCatalog(query, country);
+      const results = await searchCatalog(query, country, body.artwork === true, Deno.env.get("TMDB_API_READ_TOKEN") || "");
       return json({ ok: true, results });
     }
 
@@ -461,8 +516,11 @@ Deno.serve(async (req: Request) => {
           if(duplicate)return json({error:`“${duplicate.title}” is already in your library.`,code:"duplicate_title",duplicateId:duplicate.duplicateId,...current},409);
         }
       }
-      const requestHash=await sha256(JSON.stringify({expectedRevision:body.expectedRevision,changes}));
-      const {data:saved,error}=await db.rpc("watchlog_patch_library_once",{p_account:session.accountId,p_revision:body.expectedRevision,p_changes:changes,p_request_hash:requestHash});
+      const confirmedDeletes=body.confirmedDeletes;
+      if(confirmedDeletes!==undefined&&(!Array.isArray(confirmedDeletes)||confirmedDeletes.length>10000||confirmedDeletes.some((id:any)=>typeof id!=="string"||id.length<1||id.length>200)))return json({error:"Invalid confirmed removals."},400);
+      const confirmed=Array.isArray(confirmedDeletes)&&confirmedDeletes.length>0;
+      const requestHash=await sha256(JSON.stringify({expectedRevision:body.expectedRevision,changes,...(confirmed?{confirmedDeletes}:{})}));
+      const {data:saved,error}=await db.rpc(confirmed?"watchlog_patch_confirmed_once":"watchlog_patch_library_once",{p_account:session.accountId,p_revision:body.expectedRevision,p_changes:changes,p_request_hash:requestHash,...(confirmed?{p_confirmed_deletes:confirmedDeletes}:{})});
       if(error)throw error;
       if(!saved?.ok)return json({error:"Library changed on another device. Both changes will be kept.",...saved},409);
       return json(saved);
@@ -481,9 +539,9 @@ Deno.serve(async (req: Request) => {
       if (!validPin(pin)) return json({ error: "PIN must be exactly 4 digits." }, 400);
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const pinHash = await derivePin(pin, salt);
-      const { data: changed, error } = await db.rpc("watchlog_change_pin", { p_account: session.accountId, p_session_token_hash: session.tokenHash, p_pin_hash: pinHash, p_pin_salt: b64(salt) });
+      const { data: changed, error } = await db.rpc("watchlog_change_pin", { p_account: session.accountId, p_token_hash: session.tokenHash, p_pin_hash: pinHash, p_pin_salt: b64(salt) });
       if (error) throw error;
-      if (!changed) return json({ error: "Session expired. Sign in again.", code: "session_expired" }, 401);
+      if (!changed) return json({ error: "Session expired. Sign in again." }, 401);
       return json({ ok: true });
     }
 

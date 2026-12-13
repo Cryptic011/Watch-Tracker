@@ -76,7 +76,7 @@
     root.querySelectorAll(".discovery-poster img").forEach(img=>img.addEventListener("error",()=>{img.hidden=true;},{once:true}));
   }
   function renderTitleSearch(){
-    $("discovery-browse")?.classList.toggle("hidden",Boolean(discoveryQuery.trim()));
+    $("discovery-format-filters")?.classList.toggle("hidden",!discoveryQuery.trim());
     const expanded=new Set([...discoveryResults.querySelectorAll("[data-discovery-row]")].filter(row=>row.querySelector("details")?.open).map(row=>row.dataset.discoveryRow));
     const local=discoveryLibraryMatches(),localIDs=new Set(local.map(item=>String(item.id)));
     const visible=discoveryRows.map((item,index)=>({item,index})).filter(({item})=>["Film","Series"].includes(item.format)&&(discoveryFilter==="All"||item.format===discoveryFilter)).filter(({item})=>{
@@ -111,7 +111,7 @@
     if(discoveryDialog.open)discoveryDialog.close();
   }
   function resetTitleSearch(){
-    pauseTitleSearch();discoveryRows=[];discoveryQuery="";discoveryOwner=String(currentUser?.id||"");discoveryInput.value="";discoveryFilter="All";discoveryError=false;discoveryDetailItem=null;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
+    pauseTitleSearch();discoveryRows=[];discoveryQuery="";discoveryOwner=String(currentUser?.id||"");discoveryInput.value="";discoveryInput.placeholder="Search movies and series";discoveryFilter="All";discoveryError=false;discoveryDetailItem=null;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
     discoveryResults.replaceChildren();discoveryResults._discoveryMarkup=null;$("discovery-library-results").replaceChildren();$("discovery-library-results")._discoveryMarkup=null;$("discovery-library").classList.add("hidden");$("discovery-detail-body").replaceChildren();
   }
   function activateTitleSearch(){
@@ -120,8 +120,11 @@
     const query=discoveryInput.value.trim();
     if(query.length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==query&&(discoveryGlobalRequestedQuery===query||!discoveryLibraryMatches(query).length))void runTitleSearch({global:discoveryGlobalRequestedQuery===query});
   }
-  function openTitleSearch(){
-    switchTab("search");discoveryInput.focus();
+  function openTitleSearch(query=''){
+    resetTitleSearch();$("search-sheet-results").scrollTop=0;
+    searchInput.value='';searchQuery='';
+    discoveryInput.value=query;discoveryQuery=query;
+    switchTab("search");discoveryInput.focus({preventScroll:true});
   }
   async function runTitleSearch({global=false}={}){
     clearTimeout(discoveryTimer);discoveryController?.abort();
@@ -157,25 +160,53 @@
     renderTitleSearch();
   }
 
-  function addDiscoveryTitle(item){
-    if(!item||!currentUser)return;
+  async function addDiscoveryTitle(item){
+    if(!item||!currentUser)return false;
+    item=globalThis.WatchLogRegionalReleases?.catalogueItem(item,{country:releaseViewingCountry()})||item;
     dismissTitleSearchKeyboard();
     if(discoveryDialog.open)discoveryDialog.close();
     const duplicate=discoveryDuplicate(item);
-    if(duplicate){openMediaRow(duplicate.id);return;}
-    openAdd();void selectSuggestion(item);
+    if(duplicate){openMediaRow(duplicate.id);return false;}
+    const type=item.format||item.type,title=String(item.title||'').trim();
+    if(!title||!['Film','Series','Anime'].includes(type))return false;
+    const account=String(currentUser.id),generation=persistenceGeneration,stamp=nowISO();
+    const saved={id:uuid(),title,type,status:'Planned',createdAt:stamp,updatedAt:stamp,date:localISODate(),
+      imdbId:item.imdbId||(item.source==='imdb'?item.externalId:'')||'',
+      tvmazeShowId:type==='Film'?'':String(item.tvmazeId||item.tvmazeShowId||(item.source==='tvmaze'?item.externalId:'')||''),
+      releaseYear:String(item.year||item.releaseYear||''),platform:item.platform||'',...(item.broadcastPlatform?{broadcastPlatform:item.broadcastPlatform}:{}),posterUrl:discoveryImage(item.posterUrl),
+      filmReleaseDate:type==='Film'?(item.releaseDate||''):'',filmReleaseSource:type==='Film'&&item.releaseDate?(item.releaseSource||item.source||'Catalogue'):'',
+      watchedSeasons:type==='Film'?null:0,curSeason:type==='Film'?null:0,curEp:type==='Film'?null:0,
+      watchedEpisodes:{},episodeHistory:[],episodeCounts:{},airedEpisodeCounts:{},releasedEpisodes:{},episodeScheduleVerified:false};
+    if(typeof isWeakFilmRecord==='function'&&isWeakFilmRecord(saved)&&mediaItems.some(row=>row.type!=='Film'&&normalizeTitle(row.title)===normalizeTitle(title))){
+      showAppToast('Choose a verified film result with a year or release date for this title.','warn');return false;
+    }
+    // Insert before the first await: a second tap sees the existing identity.
+    mediaItems.unshift(saved);render();
+    try{
+      await persistLibrary(mediaItems,{background:true,precleaned:true});
+      if(generation!==persistenceGeneration||String(currentUser?.id)!==account)return true;
+      showAppToast('Added to Planned. Find it in Library → Recent.','success');
+      const current=mediaItems.find(row=>String(row.id)===String(saved.id));
+      if(current)void scheduleMetadataRefresh(current);
+      return true;
+    }catch(error){
+      if(generation===persistenceGeneration&&String(currentUser?.id)===account)showAppToast('Adding needs attention. Your title is still open; retry Sync.','warn');
+      return false;
+    }
   }
   function showDiscoveryDetail(item,trigger){
     if(!item)return;dismissTitleSearchKeyboard();discoveryDetailItem=item;discoveryReturnFocus=trigger;
     $("discovery-detail-title").textContent=item.title;
-    $("discovery-detail-body").innerHTML=`<div class="discovery-detail-intro">${discoveryPoster(item)}<div><p class="discovery-meta">${esc([item.year,item.format,item.detail].filter(Boolean).join(" · "))}</p>${discoveryDuplicate(item)?'<p class="discovery-added">✓ Already added</p>':""}</div></div><p class="discovery-full-description">${esc(discoveryDescription(item)||"Checking verified sources…")}</p><p data-discovery-detail-source>${discoveryAttribution(item)}</p><button type="button" class="btn btn-primary btn-full" id="discovery-detail-add">${discoveryDuplicate(item)?"View in library":"Add to library"}</button>`;
+    $("discovery-detail-body").innerHTML=`<div class="discovery-detail-intro">${discoveryPoster(item)}<div><p class="discovery-meta">${esc([item.year,item.format,item.detail].filter(Boolean).join(" · "))}</p>${discoveryDuplicate(item)?'<p class="discovery-added">✓ Already added</p>':""}</div></div><div data-discovery-description>${window.WatchLogGallery.descriptionMarkup(discoveryDescription(item)||"Checking verified sources…")}</div><p data-discovery-detail-source>${discoveryAttribution(item)}</p><button type="button" class="btn btn-primary btn-full" id="discovery-detail-add">${discoveryDuplicate(item)?"View in library":"Add to library"}</button>`;
     wireDiscoveryImages($("discovery-detail-body"));
     $("discovery-detail-add").onclick=()=>addDiscoveryTitle(discoveryDetailItem);
     discoveryDialog.showModal();
+    $("discovery-detail-body").querySelector("[data-discovery-description] p").classList.add("discovery-full-description");
+    window.WatchLogGallery.wireDescriptions($("discovery-detail-body"));
     if(typeof fetchOfficialTitleDetails==="function")void fetchDiscoveryDescription(item).then(description=>{
       if(!discoveryDialog.open||discoveryDetailItem!==item)return;
       if(description)item.description=description;
-      const body=$("discovery-detail-body");body.querySelector('.discovery-full-description').textContent=discoveryDescription(item)||"A verified description is temporarily unavailable.";
+      const body=$("discovery-detail-body");body.querySelector('[data-discovery-description]').innerHTML=window.WatchLogGallery.descriptionMarkup(discoveryDescription(item)||"A verified description is temporarily unavailable.");body.querySelector("[data-discovery-description] p").classList.add("discovery-full-description");window.WatchLogGallery.wireDescriptions(body);
       body.querySelector('[data-discovery-detail-source]').innerHTML=discoveryAttribution(item);
     }).catch(()=>{});
   }
@@ -188,7 +219,6 @@
   $("discovery-retry").onclick=()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});};
   $("discovery-search-global").onclick=()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});};
   $("discovery-library-results").addEventListener("click",event=>{const button=event.target.closest("[data-library-open]");if(button&&mediaItems.some(item=>String(item.id)===button.dataset.libraryOpen)){dismissTitleSearchKeyboard();openMediaRow(button.dataset.libraryOpen,button);}});
-  document.querySelectorAll("[data-browse-format]").forEach(button=>button.onclick=()=>{discoveryFilter=button.dataset.browseFormat;renderTitleSearch();discoveryInput.placeholder=discoveryFilter==="Film"?"Search movies":"Search series";discoveryInput.focus();});
   $("discovery-manual").onclick=()=>{if(!currentUser)return;openAdd();titleInput.value=discoveryInput.value.trim();titleInput.focus();};
   document.querySelectorAll("[data-discovery-filter]").forEach(button=>button.onclick=()=>{dismissTitleSearchKeyboard();discoveryFilter=button.dataset.discoveryFilter;renderTitleSearch();if(discoveryInput.value.trim().length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==discoveryQuery&&!discoveryLibraryMatches().length)void runTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();});
   discoveryResults.addEventListener("click",event=>{
@@ -198,3 +228,49 @@
   $("discovery-close").onclick=()=>discoveryDialog.close();
   discoveryDialog.addEventListener("click",event=>{if(event.target===discoveryDialog)discoveryDialog.close();});
   discoveryDialog.addEventListener("close",()=>{if(discoveryReturnFocus?.isConnected)discoveryReturnFocus.focus({preventScroll:true});discoveryReturnFocus=null;});
+
+  function closeTitleSearch(){dismissTitleSearchKeyboard();switchTab(searchReturnTab);addBtn.focus({preventScroll:true});}
+  $("close-title-search").onclick=closeTitleSearch;
+  $("discovery-view").addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&!discoveryDialog.open){event.preventDefault();closeTitleSearch();return;}
+  });
+
+  // Keyboard and browser chrome resize the visual viewport independently of
+  // the layout viewport. Keep only results scrollable and preserve the page.
+  let titleSearchViewportState=null;
+  function titleSearchViewportBounds(viewport,layoutHeight){
+    const height=Math.max(1,Number(viewport?.height)||Number(layoutHeight)||1);
+    const maximumOffset=Math.max(0,Number(layoutHeight)-height);
+    return {height,top:Math.max(0,Math.min(Number(viewport?.offsetTop)||0,maximumOffset))};
+  }
+  function updateTitleSearchViewport(){
+    if(!titleSearchViewportState)return;
+    const layoutHeight=Math.max(window.innerHeight||0,document.documentElement.clientHeight||0);
+    const bounds=titleSearchViewportBounds(window.visualViewport,layoutHeight),sheet=$("discovery-view");
+    sheet.style.setProperty('--search-viewport-top',bounds.top+'px');
+    sheet.style.setProperty('--search-viewport-height',bounds.height+'px');
+    document.documentElement.classList?.toggle('search-keyboard-open',layoutHeight-bounds.height>120);
+  }
+  function setTitleSearchSheetOpen(open){
+    const body=document.body,sheet=$("discovery-view");
+    if(open){
+      if(!titleSearchViewportState){
+        const properties=['position','top','left','width','overflow'];
+        titleSearchViewportState={x:window.scrollX||0,y:window.scrollY||0,styles:Object.fromEntries(properties.map(key=>[key,body.style[key]]))};
+        Object.assign(body.style,{position:'fixed',top:-titleSearchViewportState.y+'px',left:-titleSearchViewportState.x+'px',width:'100%',overflow:'hidden'});
+      }
+      updateTitleSearchViewport();
+    }else if(titleSearchViewportState){
+      const previous=titleSearchViewportState;titleSearchViewportState=null;
+      Object.assign(body.style,previous.styles);
+      sheet.style.removeProperty('--search-viewport-top');sheet.style.removeProperty('--search-viewport-height');
+      document.documentElement.classList?.remove('search-keyboard-open');
+      window.scrollTo({left:previous.x,top:previous.y,behavior:'instant'});
+    }
+  }
+  if(typeof window!=='undefined'){
+    window.visualViewport?.addEventListener('resize',updateTitleSearchViewport);
+    window.visualViewport?.addEventListener('scroll',updateTitleSearchViewport);
+    window.addEventListener?.('resize',updateTitleSearchViewport);
+  }
+  $("discovery-view").addEventListener('click',event=>{if(event.target===$("discovery-view"))closeTitleSearch();});

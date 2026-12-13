@@ -1,0 +1,1 @@
+revoke execute on function public.watchlog_handle_new_user() from public, anon, authenticated;

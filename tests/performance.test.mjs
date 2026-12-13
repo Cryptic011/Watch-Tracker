@@ -1,3 +1,4 @@
+process.env.TZ = "UTC";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,6 +13,25 @@ function functions(names,globals={}){
  vm.runInContext(names.map(name=>extractFunction(html,name)).join('\n'),c);
  return c;
 }
+test('Quiet sync backs off to one minute but tracker activity and pending saves retain fast polling',()=>{
+ let time=100000,tracker=null,pending=false;
+ const c=functions(['cloudSyncPollDelay'],{Date:{now:()=>time},document:{querySelector:()=>tracker},cloudSyncLastActivity:0,cloudSyncIdleRounds:0,CLOUD_SYNC_INTERVAL_MS:10000,hasPending:()=>pending,localSyncPending:()=>false});
+ for(const [round,delay] of [[0,10000],[1,20000],[2,40000],[3,60000],[99,60000]]){c.cloudSyncIdleRounds=round;assert.equal(c.cloudSyncPollDelay(),delay);}
+ tracker={};assert.equal(c.cloudSyncPollDelay(),10000);tracker=null;
+ pending=true;assert.equal(c.cloudSyncPollDelay(),10000);pending=false;
+ c.cloudSyncLastActivity=time-1000;assert.equal(c.cloudSyncPollDelay(),10000);
+});
+test('Metadata maintenance and pending-reminder retries leave no recurring timer while hidden',()=>{
+ for(const name of ['scheduleMetadataMaintenance','scheduleReminderStatusRetry']){
+  const timers=new Map();let serial=0;
+  const c=functions([name],{metadataMaintenanceTimer:null,backgroundReminderRetryTimer:null,backgroundReminderConnection:'pending',publicMaintenance:{enabled:false},currentUser:{id:'a'},navigator:{onLine:true},document:{visibilityState:'visible'},SERIES_RELEASE_CHECK_MS:60000,setTimeout:(fn,ms)=>{timers.set(++serial,{fn,ms});return serial;},clearTimeout:id=>timers.delete(id)});
+  c[name]();assert.equal(timers.size,1);assert.equal([...timers.values()][0].ms,60000);
+  c.document.visibilityState='hidden';c[name]();assert.equal(timers.size,0);
+  c.document.visibilityState='visible';c.navigator.onLine=false;c[name]();assert.equal(timers.size,0);
+  c.navigator.onLine=true;c.currentUser=null;c[name]();assert.equal(timers.size,0);
+  if(name==='scheduleMetadataMaintenance'){c.publicMaintenance.enabled=true;c[name]();assert.equal(timers.size,1,'an open maintenance notice can recover without reloading');}
+ }
+});
 const sortNames=['isEpisodeTrackable','currentSortInfo','releaseSortInfo','addedSortTime','watchedSortTime','compareCurrentOrder','compareRecentOrder','compareReleaseRecency','sortMediaRows'];
 test('Timeline sorts calculate expensive keys once per title and retain existing order',()=>{
  const now=Date.now();
@@ -48,16 +68,49 @@ test('Statistics normalize released and watched progress once per show',()=>{
 test('Saves on Settings and Search do not sort or rebuild the hidden Library',()=>{
  let trackers=0;
  const c=functions(['render'],{renderFrame:0,currentUser:{id:'account'},currentTab:'settings',
-  $:()=>({classList:{toggle(){}}}),categoryControlsVisible:()=>false,updateCounts(){},updateFloatingAddVisibility(){},renderDashboard(){},
+  $:()=>({classList:{toggle(){}}}),savedTitleControlsVisible:()=>false,updateCounts(){},updateFloatingAddVisibility(){},renderDashboard(){},
   currentVisibleMediaRows(){throw Error('Hidden Library must not be sorted');},updateEpisodeTracker(){trackers++;}});
  c.render();c.currentTab='search';c.render();assert.equal(trackers,2);
 });
+test('Navigation reuses clean destination pages and data renders invalidate the cache',()=>{
+ const calls={home:0,library:0,schedule:0,trackers:0},classes={add(){},toggle(){}},element={classList:classes};
+ const c=functions(['render'],{
+ renderFrame:0,homeRenderDirty:false,libraryRenderDirty:false,scheduleRenderDirty:false,galleryCallbacksReady:true,
+ homeRenderKey:'account',libraryRenderKey:'account:Series:false:All:current::',
+ scheduleRenderKey:'account:calendar:upcoming',selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',selectedCalendarRange:'upcoming',
+ currentUser:{id:'account'},currentTab:'library',
+ calendarOnlyPage:false,libraryOnlyPage:false,savedShows:false,activeFilter:'All',activeSort:'current',
+ searchQuery:'',libraryScope:'',sortMode:{},mediaList:element,emptyState:element,
+ $:()=>element,window:{WatchLogGallery:{getCategory:()=> 'Series',mount(){}}},
+ savedTitleControlsVisible:()=>true,categoryControlsVisible:()=>true,
+ updateCounts(){},updateFloatingAddVisibility(){},
+ renderHomeDashboard(){calls.home++;},renderLibraryFeatures(){calls.library++;},
+ currentVisibleMediaRows(){throw Error('Clean Library should not be rebuilt');},
+ renderDashboard(){calls.schedule++;},updateEpisodeTracker(){calls.trackers++;}
+ });
+ c.render(true);assert.deepEqual(calls,{home:0,library:0,schedule:0,trackers:1});
+ c.calendarOnlyPage=true;c.render(true);assert.deepEqual(calls,{home:0,library:0,schedule:0,trackers:2});
+ c.calendarOnlyPage=false;c.libraryOnlyPage=true;c.render(true);assert.deepEqual(calls,{home:0,library:0,schedule:0,trackers:3});
+ c.libraryOnlyPage=false;c.render();assert.equal(calls.home,1,'data changes rebuild Home once');
+ assert.equal(c.homeRenderDirty,false,'rendered Home is marked current after a data change');
+});
+test('Opening Recurring does not rebuild the hidden Home feature shelves',()=>{
+ const root={classList:{toggle(){}}};
+ const c=functions(['renderDashboard'],{
+  document:{getElementById:()=>root},currentUser:{id:'account'},currentTab:'library',
+  calendarOnlyPage:true,selectedScheduleView:'recurring',
+  renderScheduleNavigation(){},renderRecurringWeeklySchedule(){},renderWatchStatistics(){},
+  renderLibraryFeatures(){throw Error('Recurring navigation must not rebuild Home feature shelves');}
+ });
+ assert.doesNotThrow(()=>c.renderDashboard());
+});
+
 test('Hidden Settings does not calculate watch statistics',()=>{
  let reads=0;
  const c=functions(['renderWatchStatistics'],{currentUser:{id:'account'},currentTab:'library',watchStatistics(){reads++;throw Error('Hidden statistics');}});
  c.renderWatchStatistics();c.currentTab='search';c.renderWatchStatistics();c.currentUser=null;c.currentTab='settings';c.renderWatchStatistics();assert.equal(reads,0);
 });
-test('Recurring schedule wakes at airing, 24-hour rollover, or local midnight',()=>{
+test('Recurring schedule wakes at airing, 24-hour rollover, or GMT midnight',()=>{
  const c=functions(['recurringScheduleDelay']);
  const now=new Date(2026,9,23,12),air=new Date(now.getTime()+2*3600000);
  assert.equal(c.recurringScheduleDelay([{date:air}],now),2*3600000);
@@ -73,7 +126,7 @@ test('An unchanged Library keeps its existing poster DOM',()=>{
  vm.runInContext(fs.readFileSync(new URL('../library-gallery.js',import.meta.url),'utf8'),c);
  let writes=0;
  const host={classList:{add(){}},addEventListener(){},querySelectorAll:()=>[],set innerHTML(value){writes++;this.markup=value;}};
- const rows=[{id:'film',type:'Film',title:'Film'}],api={};
+ const rows=[{id:'film',type:'Film',title:'Film'}],api={items:()=>rows,last:()=>null};
  c.window.WatchLogGallery.mount(host,rows,api);
  c.window.WatchLogGallery.mount(host,structuredClone(rows),api);
  assert.equal(writes,1,'saving identical content must preserve focus and loaded posters');
@@ -97,4 +150,105 @@ test('A long season is applied as one progress update with bounded work',()=>{
  const unmarked=c.applySeasonToggle({...marked,curSeason:1,curEp:500},1,false,events.map(event=>({...event,kind:'unmark'})));
  assert.equal(unmarked.watchedEpisodes[1],undefined);assert.equal(unmarked.watchedEpisodes[2].length,3);
  assert.equal(unmarked.watchedSeasons,1);assert.equal(unmarked.curSeason,2);assert.equal(unmarked.curEp,3);
+});
+
+test('Recent additions sort by original creation time across statuses, without using edit timestamps',()=>{
+ const c=functions(['sortMediaRows','recentAdditionTime','itemMatchesCurrentView'],{activeSort:'title',activeFilter:'Recent',currentTab:'library',categoryControlsVisible:()=>true,librarySearchScore:()=>1,titleCollator:new Intl.Collator('en')});
+ const items=[{id:'older',title:'A',status:'Watched',createdAt:'2020-01-01',updatedAt:'2099-01-01'},
+  {id:'new',title:'Z',status:'Watching',createdAt:'2026-11-01'},
+  {id:'unknown',title:'B',status:'Planned',updatedAt:'2099-01-02'}];
+ assert.deepEqual(Array.from(c.sortMediaRows(items).rows,item=>item.id),['new','older','unknown']);
+ for(const item of items)assert.equal(c.itemMatchesCurrentView(item,'',[],Date.now()),true);
+ assert.equal(items[0].id,'older','sorting does not mutate saved records');
+});
+
+
+test('Home shelves use bounded stable top-N selection rather than sorting the full library',()=>{
+ const c=functions(['insertHomeTopRow','topHomeRows'],{});
+ const rows=Array.from({length:6000},(_,index)=>({id:index,score:(index*37)%113}));
+ let ranked=0,compared=0;
+ const actual=c.topHomeRows(rows,32,row=>{ranked++;return row.score;},(left,right)=>{compared++;return right-left;});
+ const expected=[...rows].sort((left,right)=>right.score-left.score).slice(0,32).map(row=>row.id);
+ assert.deepEqual(Array.from(actual,row=>row.item.id),expected);
+ assert.equal(ranked,rows.length,'each row receives a rank once');
+ assert.ok(compared<=rows.length*32,'rank comparison work stays bounded by library size times shelf size');
+ assert.equal(rows[0].id,0,'selection does not mutate the saved library');
+});
+
+test('Home activity scans long episode histories without allocating a large spread argument list',()=>{
+ let conversions=0;
+ const c=functions(['homeActivityTime'],{toMillis:value=>{conversions++;return Number(value)||0;}});
+ const history=Array.from({length:50000},(_,index)=>({kind:index===49999?'unmark':'mark',watchedAt:index}));
+ assert.equal(c.homeActivityTime({episodeHistory:history,lastEpisodeWatchedAt:7}),49998);
+ assert.equal(conversions,49999,'unmarked episodes are skipped without converting their timestamps');
+ assert.equal(c.homeActivityTime({episodeHistory:[],lastEpisodeWatchedAt:9}),9);
+});
+
+test('Library Continue Watching selects only the visible top eight and skips hidden scopes entirely',()=>{
+ let scans=0;
+ const c=functions(['libraryContinueRows'],{
+  isEpisodeTrackable:()=>true,
+  releasedEpisodeMap:()=>{scans++;return{};},
+  watchedEpisodeMap:()=>({1:[1]}),
+  nextWatchEpisode:item=>({season:1,episode:item.id+1}),
+  toMillis:value=>Number(value)||0,
+  titleCollator:new Intl.Collator('en')
+ });
+ const items=Array.from({length:5000},(_,id)=>({id,title:'Show '+id,status:'Watching',lastEpisodeWatchedAt:id}));
+ const hidden=c.libraryContinueRows(items,()=>true,'All',false,false);
+ assert.equal(hidden.total,0);assert.equal(hidden.rows.length,0);assert.equal(scans,0);
+ const collapsed=c.libraryContinueRows(items,()=>true,'All',false,true,8);
+ assert.equal(collapsed.total,5000);assert.equal(collapsed.rows.length,8);
+ assert.deepEqual(Array.from(collapsed.rows,row=>row.item.id),[4999,4998,4997,4996,4995,4994,4993,4992]);
+ const expanded=c.libraryContinueRows(items,()=>true,'All',true);
+ assert.equal(expanded.total,5000);assert.equal(expanded.rows.length,5000);
+ assert.equal(expanded.rows[0].item.id,4999);
+ assert.equal(scans,10000,'hidden scope avoids work; each visible pass scans once');
+});
+
+test('Settings, Search and Calendar page renders do not rescan the Library status counters',()=>{
+ let counts=0,trackers=0;
+ const c=functions(['render'],{
+  renderFrame:0,currentUser:{id:'account'},currentTab:'settings',libraryOnlyPage:true,calendarOnlyPage:false,selectedScheduleView:'calendar',selectedCalendarRange:'upcoming',
+  updateCounts(){counts++;},updateFloatingAddVisibility(){},updateEpisodeTracker(){trackers++;},
+  $:()=>({classList:{toggle(){},add(){}}}),renderDashboard(){},
+  mediaList:{classList:{add(){}}},emptyState:{classList:{add(){}}}
+ });
+ c.render();
+ c.currentTab='search';c.render();
+ c.currentTab='library';c.calendarOnlyPage=true;c.render();
+ assert.equal(counts,0);
+ assert.equal(trackers,3);
+});
+
+
+test('Home builds all visible shelves and recommendation seeds in one library pass',()=>{
+ const c=functions(['insertHomeTopRow','homeActivityTime','homeShelfData'],{
+  recentAdditionTime:item=>Number(item.createdAt)||0,
+  isEpisodeTrackable:item=>item.type==='Series',
+  toMillis:value=>Number(value)||0,
+  nextWatchEpisode:item=>item.next?{season:1,episode:item.next}:null,
+  titleCollator:new Intl.Collator('en')
+ });
+ const source=Array.from({length:4000},(_,id)=>({
+  id,title:'Show '+id,type:id%4===0?'Film':'Series',archived:id%17===0,
+  createdAt:(id*47)%997,activity:id%5===0?id+1:0,lastEpisodeWatchedAt:id%5===0?id+1:0,next:id%3===0?id%10+1:0,
+  favorite:id%13===0,status:id%7===0?'Watching':'Planned',watchedEpisodes:id%5===0?{1:[1]}:{}
+ }));
+ let addedCalls=0;
+ c.recentAdditionTime=item=>{addedCalls++;return Number(item.createdAt)||0;};
+ const actual=c.homeShelfData(source);
+ const visible=source.filter(item=>!item.archived);
+ const referenceRecent=[...visible].sort((a,b)=>b.createdAt-a.createdAt).slice(0,12).map(item=>item.id);
+ const referenceContinue=visible.filter(item=>item.type==='Series'&&item.activity&&item.next)
+  .sort((a,b)=>b.activity-a.activity).slice(0,12).map(item=>item.id);
+ const referenceSeeds=visible.map(item=>{
+  const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
+  return{item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0)};
+ }).sort((a,b)=>b.weight-a.weight||b.item.createdAt-a.item.createdAt).slice(0,32).map(({item})=>item.id);
+ assert.deepEqual(Array.from(actual.recent,row=>row.item.id),referenceRecent);
+ assert.deepEqual(Array.from(actual.continued,row=>row.item.id),referenceContinue);
+ assert.deepEqual(Array.from(actual.items,item=>item.id),visible.map(item=>item.id));
+ assert.deepEqual(Array.from(actual.seeds,row=>row.title),referenceSeeds.map(id=>'Show '+id));
+ assert.equal(addedCalls,visible.length,'each non-archived title is ranked during the one pass');
 });

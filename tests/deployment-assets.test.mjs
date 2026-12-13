@@ -9,7 +9,7 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'watchlog-build-'));
   try{
     const original=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8')
-      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script src="build-info.js"></script>');
+      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script defer src="build-info.js"></script>');
     const html=original+'\n<script src="https://example.test/external.js?v=1"></script>';
     fs.writeFileSync(path.join(dir,'index.html'),html);
     fs.writeFileSync(path.join(dir,'release-notes.json'),'{}');
@@ -22,7 +22,7 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
       execFileSync(process.execPath,['build-info.mjs'],{cwd:dir});
       const built=fs.readFileSync(path.join(dir,'index.html'),'utf8'),sha=git('rev-parse','HEAD');
       const assets=[...built.matchAll(/(?:src|href)="([^"?]+\.(?:js|css))\?v=([^"#]+)"/g)].filter(m=>!m[1].startsWith('https:'));
-      assert.equal(assets.length,16);
+      assert.equal(assets.length,23);
       for(const asset of assets)assert.equal(asset[2],sha,asset[1]);
       assert.ok(built.includes(`"sha":"${sha}"`));
       assert.ok(built.includes('https://example.test/external.js?v=1'));
@@ -30,7 +30,28 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
       return assets[0][0];
     };
     const first=run();
+    const firstSha=git('rev-parse','HEAD');
+    fs.writeFileSync(path.join(dir,'release-notes.json'),JSON.stringify({
+      __current:{title:'Unrelated stale task',changes:['Old unrelated changes']},
+      [firstSha]:{title:'First build notes',changes:['First commit only'],commit:'wrong-sha',number:999,date:'1900-01-01'}
+    }));
     git('-c','user.name=Test','-c','user.email=test@example.test','commit','--allow-empty','-m','Second build');
     assert.notEqual(run(),first);
+    const metadata=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
+    assert.equal(metadata.commits[0].title,'Second build');
+    assert.deepEqual(metadata.commits[0].changes,['Second build']);
+    const older=metadata.commits.find(entry=>entry.commit===firstSha);
+    assert.equal(older.title,'First build');
+    assert.deepEqual(older.changes,['First commit only']);
+    assert.notEqual(older.number,999);assert.notEqual(older.date,'1900-01-01');
+    const noteId='c'.repeat(40),notes=JSON.parse(fs.readFileSync(path.join(dir,'release-notes.json'),'utf8'));
+    notes[noteId]={changes:['One consolidated change']};
+    fs.writeFileSync(path.join(dir,'release-notes.json'),JSON.stringify(notes));
+    git('-c','user.name=Test','-c','user.email=test@example.test','commit','--allow-empty','-m','Third build','-m','Release-Notes: '+noteId);
+    run();
+    const third=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
+    assert.equal(third.commits[0].commit,git('rev-parse','HEAD'));
+    assert.deepEqual(third.commits[0].changes,['One consolidated change']);
+    assert.deepEqual(third.commits[1].changes,['Second build']);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

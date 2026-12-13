@@ -1,21 +1,45 @@
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
-const rows=execFileSync('git',['log','--topo-order','--format=%H%x09%cs%x09%s'],{encoding:'utf8'}).trim().split('\n');
+const rows=execFileSync('git',['log','--topo-order','--format=%H%x09%cs%x09%s%x09%(trailers:key=Release-Notes,valueonly,separator=%x2C)'],{encoding:'utf8'}).trim().split('\n');
 const notes=JSON.parse(readFileSync('release-notes.json','utf8'));
-const commits=rows.map((row,index)=>{const [commit,date,...subject]=row.split('\t');const title=subject.join('\t');const note=notes[commit]||(index===0?notes.__current:null);return {number:rows.length-index+7,commit,date,title,changes:[title],...note};});
+// Release notes belong to an exact commit, never whichever commit is newest.
+// Identity and chronology always come from Git, even for curated notes.
+const commits=rows.map((row,index)=>{const [commit,date,title,noteId]=row.split('\t');const note=notes[commit]||(/^[a-f0-9]{40}$/.test(noteId||'')?notes[noteId]:null);return {number:rows.length-index+7,commit,date,title,changes:Array.isArray(note?.changes)&&note.changes.length?note.changes:[title]};});
 const releaseNumber=commits.length+7;
+const repository=process.env.GITHUB_REPOSITORY||'Cryptic011/Watch-Tracker';
+const runNumber=Number(process.env.GITHUB_RUN_NUMBER)||null;
+const runAttempt=Number(process.env.GITHUB_RUN_ATTEMPT)||1;
+let workflowRuns=[];
+if(process.env.GITHUB_ACTIONS==='true'&&commits[0]?.commit===process.env.GITHUB_SHA){
+  try{
+    for(let page=1;page<=10;page++){
+      const headers={Accept:'application/vnd.github+json'};
+      if(process.env.GH_TOKEN)headers.Authorization='Bearer '+process.env.GH_TOKEN;
+      const response=await fetch('https://api.github.com/repos/'+repository+'/actions/workflows/pages.yml/runs?per_page=100&page='+page,{headers,signal:AbortSignal.timeout(10000)});
+      if(!response.ok)break;
+      const rows=(await response.json()).workflow_runs||[];
+      workflowRuns.push(...rows.filter(run=>run.head_branch==='main'));
+      if(rows.length<100)break;
+    }
+  }catch(error){console.warn('Using embedded workflow run metadata for this build.');}
+}
+for(const entry of commits){
+  const runs=workflowRuns.filter(run=>run.head_sha===entry.commit).map(run=>({workflowRunNumber:run.run_number,workflowRunAttempt:run.run_attempt,workflowRunId:run.id,status:run.conclusion||run.status}));
+  if(entry===commits[0]&&runNumber&&!runs.length)runs.push({workflowRunNumber:runNumber,workflowRunAttempt:runAttempt,workflowRunId:Number(process.env.GITHUB_RUN_ID)||null,status:'in_progress'});
+  if(runs.length){entry.workflowRuns=runs;entry.workflowRunNumber=runs[0].workflowRunNumber;entry.status=runs[0].status;}
+}
 if(Number.isInteger(releaseNumber)&&commits[0])commits[0].number=releaseNumber;
-const script='window.WATCHLOG_BUILD='+JSON.stringify({count:commits.length,releaseNumber,sha:commits[0].commit,commits}).replaceAll('<','\\u003c')+';\n';
+const script='window.WATCHLOG_BUILD='+JSON.stringify({count:commits.length,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits}).replaceAll('<','\\u003c')+';\n';
 writeFileSync('build-info.js',script);
 // Embed metadata so the page and changelog cannot cache different revisions.
 const html=readFileSync('index.html','utf8');
-const marker='<script src="build-info.js"></script>';
+const marker='<script defer src="build-info.js"></script>';
 if(!html.includes(marker))throw new Error('Build metadata script marker missing');
 // Each deployment must request its own scripts/styles, including files whose
 // hand-written query version was not changed. Keep external URLs untouched.
 const versionedHtml=html.replace(/\b(src|href)="([^"?#]+\.(?:js|css))(?:\?[^"#]*)?"/g,(attribute,name,path)=>
   /^(?:[a-z]+:|\/\/)/i.test(path)?attribute:`${name}="${path}?v=${commits[0].commit}"`);
-writeFileSync('index.html',versionedHtml.replace(`<script src="build-info.js?v=${commits[0].commit}"></script>`,()=>'<script>'+script+'</script>'));
+writeFileSync('index.html',versionedHtml.replace(`<script defer src="build-info.js?v=${commits[0].commit}"></script>`,()=>'<script>'+script+'</script>'));
 
 const builtHtml=readFileSync('index.html','utf8');
 const shellAssets=['index.html',...new Set([...builtHtml.matchAll(/\b(?:src|href)="([^"#]+\.(?:js|css|png|svg|webmanifest)(?:\?[^"#]*)?)"/g)].map(match=>match[1]).filter(path=>! /^(?:[a-z]+:|\/\/)/i.test(path)&&!path.startsWith('build-info.js')))];

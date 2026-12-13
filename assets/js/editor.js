@@ -1,5 +1,19 @@
+  function setFilmReleaseInputs(raw,releaseTimeConfirmed=false){
+    const value=String(raw||'');
+    const hasTimestamp=/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+    const dateOnlyNoon=/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(value);
+    const stamped=hasTimestamp&&(releaseTimeConfirmed===true||!dateOnlyNoon);
+    const input=stamped?toLocalInput(raw):value;
+    filmReleaseDate.value=input.slice(0,10);
+    const time=$('film-release-time');
+    if(time)time.value=stamped?input.slice(11,16):'';
+  }
+  function storedFilmRelease(){
+    const date=filmReleaseDate.value,time=$('film-release-time')?.value||'';
+    return date?(time?storedDateFromInput(date+'T'+time):date):'';
+  }
   function updateFilmVerifyNote(result){
-    if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";
+    if(filmVerifyNote)filmVerifyNote.textContent=$('film-release-time')?.value?'Release time saved in GMT. Planned films can receive timed reminders.':'Release date only. Add a confirmed GMT release time to receive timed film reminders.';
   }
 
   function editorVerificationKey(type=typeSelect.value,title=titleInput.value){
@@ -33,11 +47,11 @@
     return pending.promise;
   }
 
-  async function fillFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",preserveManual=false,year="",platform="",shouldApply=()=>true}={}){
+  async function fillFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",seedTimeConfirmed=false,preserveManual=false,year="",platform="",shouldApply=()=>true}={}){
     const canApply=typeof shouldApply==="function"?shouldApply:()=>true;
     if(preserveManual&&filmReleaseDate.value){
       if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";
-      const manual={date:filmReleaseDate.value,source:"Manual",sources:[]};
+      const manual={date:storedFilmRelease(),source:"Manual",sources:[]};
       if(canApply())rememberEditorVerification("Film",manual);
       return manual;
     }
@@ -50,8 +64,10 @@
       pending.resolvedImdbId=String(result.imdbId||"");
       if(!canApply())return result;
       if(result.imdbId)$("imdb-id").value=result.imdbId;
-      filmReleaseDate.value=result.date||"";
-      filmReleaseSource.value=result.date?(result.source||"Verified sources"):"";
+      // An unavailable provider result cannot erase a previously saved date
+      // or confirmed clock time just because the editor was opened.
+      if(result.date){setFilmReleaseInputs(result.date,result.releaseTimeConfirmed===true);filmReleaseSource.value=result.source||"Verified sources";}
+      else if(seedDate){setFilmReleaseInputs(seedDate,seedTimeConfirmed===true);filmReleaseSource.value=seedSource||"Saved release";}
       updateFilmVerifyNote(result);
       rememberEditorVerification("Film",result);
       return result;
@@ -237,6 +253,7 @@
 
   async function selectSuggestion(item){
     if(!item)return;
+    item=globalThis.WatchLogRegionalReleases?.catalogueItem(item,{country:releaseViewingCountry()})||item;
     const duplicate=findTrackedDuplicate({title:item.title,type:item.format,imdbId:item.imdbId,tvmazeShowId:item.tvmazeId,releaseYear:item.year},mediaItems,$("item-id").value);
     if(duplicate){
       if(!$("item-id").value){closeEditor();openMediaRow(duplicate.id);return;}
@@ -251,12 +268,12 @@
     void loadUKAvailability();
     const film=item.format==="Film";seriesSection.style.display=film?"none":"flex";if(film)clearAiringFields();upcomingSection.style.display=film?"none":"flex";filmSection.style.display=film?"flex":"none";
     if(film){
-      $("total-seasons").value="";$("watched-seasons").value="";$("cur-season").value="";$("cur-ep").value="";$("next-season-num").value="";$("next-season-date").value="";filmReleaseDate.value="";filmReleaseSource.value="";
+      $("total-seasons").value="";$("watched-seasons").value="";$("cur-season").value="";$("cur-ep").value="";$("next-season-num").value="";$("next-season-date").value="";setFilmReleaseInputs("");filmReleaseSource.value="";
       try{await fillFilmReleaseData(item.title,{imdbId:$("imdb-id").value||"",seedDate:item.releaseDate||"",seedSource:item.releaseSource||item.source||"Film catalogue",year:item.year||"",platform:item.platform||"",shouldApply});}
       catch(e){if(shouldApply()){console.warn("Film release verification failed",e);filmReleaseDate.value=isFutureDateOnly(item.releaseDate)?item.releaseDate:"";filmReleaseSource.value=filmReleaseDate.value?(item.releaseSource||item.source||"Film catalogue"):"";}}
       if(shouldApply())refreshEditorDuplicateWarning();return;
     }
-    filmReleaseDate.value="";filmReleaseSource.value="";
+    setFilmReleaseInputs("");filmReleaseSource.value="";
     const sid=item.tvmazeId||(item.source==="tvmaze"?item.externalId:"");
     $("tvmaze-id").value=sid||"";
     try{await fillSeasonData(sid||"",item.title,{imdbId:selectedImdbId,year:item.year||"",platform:item.platform||"",shouldApply});}catch(e){console.warn(e);}
@@ -311,9 +328,11 @@
     upcomingSection.style.display=film?"none":"flex";
     filmSection.style.display=film?"flex":"none";
     if(film){clearAiringFields();if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";}
-    else{filmReleaseDate.value="";filmReleaseSource.value="";}
+    else{setFilmReleaseInputs("");filmReleaseSource.value="";}
   };
-  filmReleaseDate.addEventListener("input",()=>{editorVerification=null;if(typeSelect.value==="Film")filmReleaseSource.value="Manual";});
+  const filmReleaseChanged=()=>{editorApplyRevision++;editorVerification=null;if(typeSelect.value==="Film")filmReleaseSource.value="Manual";updateFilmVerifyNote();};
+  filmReleaseDate.addEventListener("input",filmReleaseChanged);
+  $('film-release-time').addEventListener('input',filmReleaseChanged);
 
   function loadStoredAiringFields(item){
     if(!item?.airingSeason&&!item?.nextEpisodeNum&&!item?.nextEpisodeDate){clearAiringFields();return;}
@@ -326,10 +345,15 @@
     $("next-episode-num").value=item.nextEpisodeNum??"";
     $("next-episode-title").value=item.nextEpisodeTitle||"";
     $("next-episode").value=item.nextEpisodeNum?`Episode ${item.nextEpisodeNum}${item.nextEpisodeTitle?` • ${item.nextEpisodeTitle}`:""}`:"Date TBA";
-    $("next-episode-date").value=item.nextEpisodeDate?toLocalInput(item.nextEpisodeDate):"";
+    setReleaseInput($("next-episode-date"),item,item.nextEpisodeDate,{kind:"episode",season:item.airingSeason||item.curSeason||item.nextSeasonNum,number:item.nextEpisodeNum,releaseTimeConfirmed:item.nextEpisodeTimeConfirmed===true});
     if(airingNote)airingNote.textContent="Refreshing the current episode schedule…";
   }
 
+  function showEditor(){
+    modal.classList.remove("hidden");
+    if(!modal.open)modal.showModal();
+    $("modal-title").focus({preventScroll:true});
+  }
   function openAdd(){
     mediaForm._baseItem=null;
     clearTimeout(searchTimer);cancelSuggestionProgress();activeCatalogueController?.abort();activeCatalogueController=null;searchRequestId++;editorApplyRevision++;activeTitleSearchKey="";titleSuggestionsWanted=false;editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
@@ -341,7 +365,7 @@
     if(seasonVerifyNote)seasonVerifyNote.textContent="Series identity is checked with IMDb; episode and season data comes from TVMaze.";
     if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";
     $("modal-title").textContent="Log Title";deleteBtn.classList.add("hidden");
-    seriesSection.style.display="flex";upcomingSection.style.display="flex";filmSection.style.display="none";modal.classList.remove("hidden");
+    seriesSection.style.display="flex";upcomingSection.style.display="flex";filmSection.style.display="none";showEditor();
   }
 
   async function openEdit(id){
@@ -352,18 +376,18 @@
     $("item-id").value=item.id;$("tvmaze-id").value=item.tvmazeShowId||"";$("imdb-id").value=item.imdbId||"";$("release-year").value=item.releaseYear||"";
     $("title").value=item.title||"";$("type").value=item.type||"Series";$("status").value=item.status==="Saved"?"Planned":(item.status||"Planned");$("hide-from-weekly-releases").checked=item.hideFromWeeklyReleases===true;
     $("total-seasons").value=item.totalSeasons??"";$("watched-seasons").value=item.watchedSeasons??"";$("cur-season").value=item.curSeason??"";$("cur-ep").value=item.curEp??"";
-    $("next-season-num").value=item.nextSeasonNum??"";$("next-season-date").value=item.nextSeasonDate?toLocalInput(item.nextSeasonDate):"";
-    filmReleaseDate.value=item.filmReleaseDate||"";filmReleaseSource.value=item.filmReleaseSource||"";$("platform").value=item.platform||"";
+    $("next-season-num").value=item.nextSeasonNum??"";setReleaseInput($("next-season-date"),item,item.nextSeasonDate,{kind:"season",season:item.nextSeasonNum,number:item.nextSeasonNum,releaseTimeConfirmed:item.nextSeasonTimeConfirmed===true});
+    setFilmReleaseInputs(item.filmReleaseDate||"",item.filmReleaseTimeConfirmed===true);filmReleaseSource.value=item.filmReleaseSource||"";$("platform").value=item.platform||"";updateFilmVerifyNote();
     void loadUKAvailability();
     configureProgressOptions({highest:item.totalSeasons,episodeCounts:item.episodeCounts||{},airedEpisodeCounts:item.airedEpisodeCounts||{[item.curSeason]:item.currentSeasonEpisodeCount||0},releasedEpisodes:item.releasedEpisodes||{},latestAired:item.curSeason,currentEpisode:item.curEp,completedSeasons:item.verifiedCompletedSeasons,episodeScheduleAvailable:item.episodeScheduleVerified===true||Boolean(Object.keys(item.airedEpisodeCounts||{}).length)},{season:item.curSeason,episode:item.curEp});
     loadStoredAiringFields(item);
     const film=item.type==="Film";seriesSection.style.display=film?"none":"flex";upcomingSection.style.display=film?"none":"flex";filmSection.style.display=film?"flex":"none";if(film)clearAiringFields();
-    $("modal-title").textContent="Edit Title";deleteBtn.classList.remove("hidden");modal.classList.remove("hidden");
+    $("modal-title").textContent="Edit Title";deleteBtn.classList.remove("hidden");showEditor();
     const metadataAge=Date.now()-toMillis(item.metadataUpdatedAt);
     const metadataFresh=toMillis(item.metadataUpdatedAt)>0&&metadataAge<SERIES_METADATA_STALE_MS;
     if((film&&(item.filmReleaseSource==="Manual"||metadataFresh))||(!film&&(item.tvmazeShowId||item.imdbId)&&!seriesMetadataRefreshCandidate(item,Date.now(),{ignoreRetry:true})))return;
     if(film){
-      try{await fillFilmReleaseData(item.title,{imdbId:item.imdbId||"",seedDate:item.filmReleaseDate||"",seedSource:item.filmReleaseSource||"",preserveManual:item.filmReleaseSource==="Manual",year:item.releaseYear||"",platform:item.platform||"",shouldApply});}
+      try{await fillFilmReleaseData(item.title,{imdbId:item.imdbId||"",seedDate:item.filmReleaseDate||"",seedSource:item.filmReleaseSource||"",seedTimeConfirmed:item.filmReleaseTimeConfirmed===true,preserveManual:item.filmReleaseSource==="Manual",year:item.releaseYear||"",platform:item.platform||"",shouldApply});}
       catch(e){console.warn("Film release re-check failed",e);}
     }else{
       const options={imdbId:item.imdbId||"",year:item.releaseYear||"",platform:item.platform||""};
@@ -376,11 +400,12 @@
     resetUKAvailability();
     hideDuplicateWarning();clearTimeout(searchTimer);activeCatalogueController?.abort();activeCatalogueController=null;cancelSuggestionProgress();searchRequestId++;
     editorApplyRevision++;editorVerificationInFlight=null;titleSuggestionsWanted=false;
-    activeTitleSearchKey="";suggestList.classList.add("hidden");modal.classList.add("hidden");
+    activeTitleSearchKey="";suggestList.classList.add("hidden");if(modal.open)modal.close();modal.classList.add("hidden");
     // Let the submit handler enqueue its save before considering a reload.
     setTimeout(()=>applyPendingAppUpdate(),0);
   }
   addBtn.onclick=()=>openTitleSearch();closeModal.onclick=closeEditor;modal.addEventListener("click",e=>{if(e.target===modal)closeEditor();});
+  modal.addEventListener("cancel",event=>{event.preventDefault();closeEditor();});
   saveBtn.addEventListener("click",event=>{event.preventDefault();mediaForm.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));});
 
   mediaForm.onsubmit=async e=>{
@@ -388,8 +413,8 @@
     try{
       const existingId=$("item-id").value,id=existingId||uuid(),title=$("title").value.trim(),type=$("type").value;
       if(!title)throw new Error("Enter a title.");
-      // Choosing a provider copies it into this field. The visible value,
-      // including an intentional blank, is the user's final choice.
+      // The selector copies its choice into the editable field; the final
+      // visible value, including blank, is what the user chose to save.
       const platform=String($("platform").value||"").trim(),releaseYear=$("release-year").value||"",requestedImdbId=$("imdb-id").value||"";
       let sid=$("tvmaze-id").value,verified=null;
       const recentVerification=freshEditorVerification(type,title);
@@ -398,6 +423,7 @@
         if(recentVerification){verified=recentVerification;sid=verified.resolvedShowId||sid;}
       }
       const current=mediaItems.find(x=>String(x.id)===String(id));
+      if(existingId&&!current)throw new Error("This title was removed from your library while editing.");
       const previous=String(mediaForm._baseItem?.id)===String(id)?mediaForm._baseItem:current;
       const episodeHistory=Array.isArray(previous?.episodeHistory)?previous.episodeHistory:[];
       const numOrNull=x=>$(x).value===""?null:Number.parseInt($(x).value,10);
@@ -412,6 +438,7 @@
         id,title,type,status,hideFromWeeklyReleases:type==="Film"?false:$("hide-from-weekly-releases").checked,tvmazeShowId:type==="Film"?"":(sid||""),imdbId:$("imdb-id").value||requestedImdbId,releaseYear,
         totalSeasons:total,watchedSeasons:type==="Film"?null:numOrNull("watched-seasons"),curSeason,curEp:type==="Film"?null:numOrNull("cur-ep"),
         currentSeasonEpisodeCount:type==="Film"?null:Number(airedEpisodeCounts?.[curSeason]||0)||null,currentSeasonTotalEpisodes:type==="Film"?null:Number(episodeCounts?.[curSeason]||0)||null,episodeCounts:type==="Film"?{}:episodeCounts,airedEpisodeCounts:type==="Film"?{}:airedEpisodeCounts,releasedEpisodes:type==="Film"?{}:(verified?.episodeScheduleAvailable===true?(verified.releasedEpisodes||{}):(previous?.releasedEpisodes||releasedEpisodeMap({type,airedEpisodeCounts,episodeScheduleVerified:true}))),episodeImages:type==="Film"?{}:(verified?.episodeScheduleAvailable===true?(verified.episodeImages||{}):(previous?.episodeImages||{})),episodeImagesSource:type==="Film"?"":(verified?.episodeScheduleAvailable===true?"TVMaze":previous?.episodeImagesSource||""),
+        broadcastPlatform:type==="Film"?"":(verified?.broadcastPlatform||previous?.broadcastPlatform||""),
         seasonImages:type==="Film"?{}:(verified?.episodeScheduleAvailable===true?(verified.seasonImages||{}):(previous?.seasonImages||{})),seasonImagesSource:type==="Film"?"":(verified?.episodeScheduleAvailable===true?"TVMaze":previous?.seasonImagesSource||""),
         scheduledEpisodeReleases:type==="Film"?[]:(verified?.scheduledEpisodeReleases||previous?.scheduledEpisodeReleases||[]),
         recurringWeeklySchedule:type==="Film"?null:(verified?.episodeScheduleAvailable===true
@@ -419,22 +446,30 @@
           :(String(previous?.tvmazeShowId||"")===String(sid||"")?previous?.recurringWeeklySchedule:null)),
         episodeScheduleVerified:type==="Film"?false:(verified?.episodeScheduleAvailable===true||previous?.episodeScheduleVerified===true),
         airingSeason:type==="Film"?null:numOrNull("airing-season"),latestEpisodeNum:type==="Film"?null:numOrNull("latest-episode-num"),latestEpisodeTitle:type==="Film"?"":$("latest-episode-title").value||"",
-        latestEpisodeDate:type==="Film"?"":(verified?.latestEpisodeDate||previous?.latestEpisodeDate||""),seriesReleaseDate:type==="Film"?"":(verified?.seriesReleaseDate||previous?.seriesReleaseDate||""),
-        nextEpisodeNum:type==="Film"?null:numOrNull("next-episode-num"),nextEpisodeTitle:type==="Film"?"":$("next-episode-title").value||"",nextEpisodeDate:type==="Film"?"":storedDateFromInput($("next-episode-date").value,verified?.nextEpisode?episodeReleaseTimestamp(verified.nextEpisode):(previous?.nextEpisodeDate||"")),
-        nextSeasonNum:type==="Film"?"":($("next-season-num").value?Number($("next-season-num").value):""),nextSeasonDate:type==="Film"?"":storedDateFromInput($("next-season-date").value,verified?.upcoming?(verified.nextEpisode&&Number(verified.nextEpisode.season)===Number(verified.upcoming.number)?episodeReleaseTimestamp(verified.nextEpisode):(verified.upcoming.premiereDate||"")):(previous?.nextSeasonDate||"")),
-        filmReleaseDate:type==="Film"?(filmReleaseDate.value||""):"",filmReleaseSource:type==="Film"?(filmReleaseDate.value?(filmReleaseSource.value||"Manual"):""):"",
+        latestEpisodeDate:type==="Film"?"":(verified?.latestEpisodeDate||previous?.latestEpisodeDate||""),latestEpisodeTimeConfirmed:type==="Film"?false:(verified?.episodeScheduleAvailable===true?verified.latestEpisodeTimeConfirmed===true:previous?.latestEpisodeTimeConfirmed===true),seriesReleaseDate:type==="Film"?"":(verified?.seriesReleaseDate||previous?.seriesReleaseDate||""),
+        nextEpisodeNum:type==="Film"?null:numOrNull("next-episode-num"),nextEpisodeTitle:type==="Film"?"":$("next-episode-title").value||"",nextEpisodeDate:type==="Film"?"":storedReleaseInput($("next-episode-date"),verified?.nextEpisode?episodeReleaseTimestamp(verified.nextEpisode):(previous?.nextEpisodeDate||"")),
+        nextEpisodeTimeConfirmed:type==="Film"?false:(verified?.episodeScheduleAvailable===true?verified.nextEpisodeTimeConfirmed===true:storedReleaseTimeConfirmed($("next-episode-date"),previous?.nextEpisodeDate||"")),
+        nextSeasonNum:type==="Film"?"":($("next-season-num").value?Number($("next-season-num").value):""),nextSeasonDate:type==="Film"?"":storedReleaseInput($("next-season-date"),verified?.upcoming?(verified.nextEpisode&&Number(verified.nextEpisode.season)===Number(verified.upcoming.number)?episodeReleaseTimestamp(verified.nextEpisode):(verified.upcoming.premiereDate||"")):(previous?.nextSeasonDate||"")),
+        nextSeasonTimeConfirmed:type==="Film"?false:(verified?.episodeScheduleAvailable===true?verified.nextSeasonTimeConfirmed===true:storedReleaseTimeConfirmed($("next-season-date"),previous?.nextSeasonDate||"")),
+        filmReleaseDate:type==="Film"?storedFilmRelease():"",filmReleaseSource:type==="Film"?(filmReleaseDate.value?(filmReleaseSource.value||"Manual"):""):"",filmReleaseTimeConfirmed:type==="Film"?Boolean($("film-release-time")?.value):false,
         verifiedCompletedSeasons:type==="Film"?null:(Number.isFinite(Number(verified?.completedSeasons))?Number(verified.completedSeasons):Number(previous?.verifiedCompletedSeasons||0)),
-        episodeHistory:type==="Film"?[]:episodeHistory,...(type==="Film"?{watchedEpisodes:{}}:(Object.prototype.hasOwnProperty.call(previous||{},"watchedEpisodes")?{watchedEpisodes:Object.keys(airedEpisodeCounts).length?normalizeWatchedEpisodeMap(previous.watchedEpisodes,airedEpisodeCounts):previous.watchedEpisodes}:{})),lastEpisodeWatchedAt:type==="Film"?"":(previous?.lastEpisodeWatchedAt||""),
+        episodeHistory:type==="Film"?[]:episodeHistory,...(type==="Film"?{watchedEpisodes:{}}:(Object.prototype.hasOwnProperty.call(previous||{},"watchedEpisodes")?{watchedEpisodes:normalizeWatchedEpisodeMap(previous.watchedEpisodes)}:{})),lastEpisodeWatchedAt:type==="Film"?"":(previous?.lastEpisodeWatchedAt||""),
         lastWatchedSeason:type==="Film"?null:(previous?.lastWatchedSeason??null),lastWatchedEpisode:type==="Film"?null:(previous?.lastWatchedEpisode??null),
-        platform,date:watchedDate,createdAt:previous?.createdAt||nowISO(),updatedAt:previous?.updatedAt||nowISO()
+        platform,date:watchedDate,createdAt:previous?.createdAt||(previous?"":nowISO()),updatedAt:previous?.updatedAt||nowISO()
       };
       if(type!=="Film"&&item.episodeScheduleVerified===true){
         const releases=releasedEpisodeMap(item),progressChanged=!previous||Number(previous.watchedSeasons||0)!==Number(item.watchedSeasons||0)||Number(previous.curSeason||0)!==Number(item.curSeason||0)||Number(previous.curEp||0)!==Number(item.curEp||0);
         if(progressChanged){
           const available=releases[Number(item.curSeason||0)]||[],requested=Number(item.curEp||0),validEpisode=available.length?Math.max(0,...available.filter(episode=>episode<=requested)):requested;
-          item.curEp=validEpisode||null;item.watchedEpisodes=progressWatchedEpisodeMap(releases,Number(item.watchedSeasons||0),Number(item.curSeason||0),validEpisode);
+          item.curEp=validEpisode||null;
+          const next=progressWatchedEpisodeMap(releases,Number(item.watchedSeasons||0),Number(item.curSeason||0),validEpisode);
+          for(const [season,numbers] of Object.entries(item.watchedEpisodes||{})){
+            const unavailable=numbers.filter(number=>!releases[season]?.includes(number));
+            if(unavailable.length)next[season]=[...(next[season]||[]),...unavailable].sort((a,b)=>a-b);
+          }
+          item.watchedEpisodes=next;
           const highest=highestWatchedEpisode(item.watchedEpisodes);item.curSeason=highest?.season||null;item.curEp=highest?.episode||null;item.lastWatchedSeason=highest?.season||null;item.lastWatchedEpisode=highest?.episode||null;item.lastEpisodeWatchedAt=highest?nowISO():"";
-        }else if(Object.prototype.hasOwnProperty.call(previous||{},"watchedEpisodes"))item.watchedEpisodes=normalizeWatchedEpisodeMap(previous.watchedEpisodes,releases);
+        }
       }
       item=migratePlannedStatuses([item]).rows[0];
       const duplicate=findTrackedDuplicate(item,mediaItems,id);
@@ -451,7 +486,7 @@
       /* Display the edit immediately, save it on this device, then sync it.
          Metadata checks run after the editor closes. */
       render();closeEditor();
-      void persistLibrary(mediaItems,{background:true,precleaned:true});
+      void persistLibrary(mediaItems,{background:true,precleaned:true}).catch(error=>console.warn("Background title save failed",error));
       if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification});
     }catch(err){if(err?.code!=="duplicate"){console.error(err);alert(err.message||"Save failed.");}}
     finally{saveBtn.disabled=false;saveBtn.textContent="Save";}
@@ -459,7 +494,7 @@
   deleteBtn.onclick=async()=>{
     const id=$("item-id").value,index=mediaItems.findIndex(x=>String(x.id)===String(id)),item=mediaItems[index];if(!item)return;
     const generation=persistenceGeneration;
-    mediaItems=mediaItems.filter(x=>String(x.id)!==String(id));render();closeEditor();
+    confirmedLibraryDeletes.add(String(id));mediaItems=mediaItems.filter(x=>String(x.id)!==String(id));render();closeEditor();
     try{
       await persistLibrary(mediaItems,{background:true,precleaned:true});
       showAppToast(`${item.title} removed`,"success",6000,async()=>{
@@ -475,10 +510,11 @@
     applyAppearance();
     activeSort=savedSortMode();sortMode.value=activeSort;
     updateAuthMode();
-    await refreshPublicMaintenance();
+    const maintenance=refreshPublicMaintenance();
     if(!await restorePinSession()){
+      await maintenance;
       showAuth();
       if(!publicMaintenance.enabled)await prefillLegacyAccount();
     }
   }
-  start().catch(err=>{console.error(err);showAuth();showMessage(`Watched Logger could not start: ${err.message||err}`);});
+  start().catch(err=>{console.error(err);showAuth();showMessage(`Watch Tracker could not start: ${err.message||err}`);});

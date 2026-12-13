@@ -5,7 +5,7 @@
      ---------------------------------------------------------
      Supabase Auth/email is NOT used. No SMTP, verification or
      password-reset email is required. The browser talks only to
-     Watched Logger's custom PIN API. The API stores a salted PBKDF2 PIN
+     Watch Tracker's custom PIN API. The API stores a salted PBKDF2 PIN
      verifier, rate-limits failed PIN attempts, and returns an
      opaque session token. Libraries are stored per account and
      also cached locally for offline use.
@@ -27,15 +27,18 @@
   let cloudSessionToken = "";
   let isSignUp = false;
   let maintenanceOwnerAccess = false;
-  let publicMaintenance = {enabled:false,message:"Watched Logger is currently under maintenance. Please try again shortly."};
+  let publicMaintenance = {enabled:false,message:"Watch Tracker is currently under maintenance. Please try again shortly."};
   let activeFilter = "All";
   let currentTab = "library";
+  let libraryOnlyPage=false;
+  let savedShows=false;
+  let calendarOnlyPage=false;
   let globalSwipeX=0,globalSwipeY=0,globalSwipeAt=0,globalSwipeTarget=null,globalSwipeHandledAt=0;
   let swipeActive=false,swipeComplete=false,swipeVertical=false;
   function beginSwipe(x,y,target){
     globalSwipeX=x;globalSwipeY=y;globalSwipeAt=Date.now();globalSwipeTarget=target;
     // Horizontal poster rows own their gestures in both directions, even at an end.
-    swipeActive=!target?.closest?.('input,textarea,select,[contenteditable="true"],.gallery-carousel');
+    swipeActive=x>=0&&x<=28&&!target?.closest?.('input,textarea,select,[contenteditable="true"],.gallery-carousel,.home-carousel,.shows-poster-row,.library-type-dock,#discovery-view,.bottom-tabs,[data-schedule-back],.schedule-shortcut');
     swipeComplete=false;swipeVertical=false;
   }
   function handleGlobalSwipe(endX,endY,event){
@@ -47,6 +50,7 @@
     if(event.cancelable)event.preventDefault();
     const openDialog=document.querySelector("dialog[open]");
     if(openDialog){
+      if(openDialog===modal){closeEditor();return;}
       if(openDialog.classList?.contains?.("gallery-detail")){window.WatchLogGallery?.back?.();return;}
       if(openDialog.id==="recovery-code-dialog"&&!document.getElementById("recovery-code-saved")?.checked){showAppToast("Save your recovery code before closing.","warn");return;}
       openDialog.close();return;
@@ -54,6 +58,7 @@
     if(!episodeTrackerModal.classList.contains("hidden")){closeEpisodeTrackerSheet();return;}
     if(!modal.classList.contains("hidden")){closeEditor();return;}
     if(window.WatchLogNavigation?.back?.())return;
+    if(typeof selectedScheduleView==='string'&&selectedScheduleView){closeScheduleView();return;}
     if(currentTab!=="library"){switchTab("library");return;}
     window.WatchLogGallery?.back?.();
   }
@@ -61,6 +66,7 @@
   document.addEventListener("touchmove",event=>{const t=event.changedTouches?.[0];if(!t)return;const dx=t.clientX-globalSwipeX,dy=t.clientY-globalSwipeY;if(swipeActive&&!swipeVertical&&dx>12&&Math.abs(dx)>Math.abs(dy)*1.5&&event.cancelable)event.preventDefault();handleGlobalSwipe(t.clientX,t.clientY,event);},{passive:false,capture:true});
   document.addEventListener("touchend",event=>{const t=event.changedTouches?.[0];if(t)handleGlobalSwipe(t.clientX,t.clientY,event);swipeActive=false;},{passive:false,capture:true});
   document.addEventListener("touchcancel",()=>{swipeActive=false;},{passive:true,capture:true});
+  document.addEventListener("pointercancel",()=>{swipeActive=false;},{passive:true,capture:true});
   document.addEventListener("pointerdown",event=>{if(event.isPrimary===false||event.button>0)return;beginSwipe(event.clientX,event.clientY,event.target);},{passive:true,capture:true});
   document.addEventListener("pointermove",event=>{if(event.pointerType!=="touch")handleGlobalSwipe(event.clientX,event.clientY,event);},{passive:false,capture:true});
   document.addEventListener("pointerup",event=>{if(event.pointerType!=="touch"){handleGlobalSwipe(event.clientX,event.clientY,event);swipeActive=false;}},{passive:false,capture:true});
@@ -102,6 +108,7 @@
   const CLOUD_REQUEST_TIMEOUT_MS = 12 * 1000;
   const CLOUD_SYNC_INTERVAL_MS = 10 * 1000;
   let cloudSyncTimer=null,cloudSyncInFlight=null,cloudSyncFailures=0,cloudSyncAuthBlocked=false;
+  let cloudSyncIdleRounds=0,cloudSyncLastActivity=0;
   const pendingCloudAccounts=new Set();
   let authPausedDialogs=[];
   const EXTERNAL_REQUEST_TIMEOUT_MS = 8 * 1000;
@@ -188,8 +195,9 @@
   settingsView.appendChild(maintenanceAdminSection);
   const reminderActivitySection=document.getElementById("private-reminder-history");
   if(reminderActivitySection)document.querySelector('#settings-view [data-settings-panel="reminders"]')?.appendChild(reminderActivitySection);
-  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h3>Library backup</h3><p class="small-note">Export a recoverable copy of titles, watch progress, and reminder preferences. Restore merges by title ID.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export Backup</button><label class="btn btn-secondary btn-full backup-import-label" for="import-library-backup">Restore Backup<input id="import-library-backup" type="file" accept="application/json,.json" hidden /></label></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
-  settingsView.querySelector(".profile-card")?.appendChild(backupSection);
+  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h3>Import &amp; export</h3><p class="small-note">Import Trakt ZIP, JSON or CSV exports, or a Watch Tracker export. Export your library and watched history for safekeeping.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
+  $("account-sync-card").appendChild(backupSection);
+  $("choose-library-backup").onclick=()=>$("import-library-backup").click();
   const whatsNewButton=document.createElement("button");
   whatsNewButton.id="whats-new-button";whatsNewButton.type="button";whatsNewButton.className="whats-new-button";
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");
@@ -216,7 +224,7 @@
   const currentBuild=window.WATCHLOG_BUILD||{count:0,releaseNumber:null,sha:"",commits:[]};
   const version=document.createElement("div");version.className="changelog-version";
   $("changelog-body").appendChild(version);
-  version.textContent=`App commit ${Number.isInteger(currentBuild.releaseNumber)?currentBuild.releaseNumber:currentBuild.count} · ${currentBuild.sha.slice(0,7)}`;
+  version.textContent=`${Number.isInteger(currentBuild.runNumber)?"Run #"+currentBuild.runNumber:"App commit"} · ${currentBuild.sha.slice(0,7)}`;
   let APP_CHANGELOG_FULL=window.WATCHLOG_BUILD?.commits||APP_CHANGELOG.filter(entry=>entry.commit);
   const statusBySha=new Map();
   const statusLabels={success:"Verified",failure:"Failed",cancelled:"Cancelled",timed_out:"Timed out",action_required:"Action required",skipped:"Skipped",stale:"Stale",in_progress:"In progress",queued:"Queued"};
@@ -251,32 +259,44 @@
     body.appendChild(fragment);changelogDialog._entriesRendered=true;
   };
   let pushStatusesInFlight=null;
+  let pushStatusesLoadedAt=0;
   const loadPushStatuses=()=>{
     if(pushStatusesInFlight)return pushStatusesInFlight;
+    if(pushStatusesLoadedAt&&Date.now()-pushStatusesLoadedAt<60000)return Promise.resolve();
     pushStatusesInFlight=(async()=>{
+      const workflowByCommit=new Map();
+      const entries=currentBuild.commits?.length?currentBuild.commits:APP_CHANGELOG_FULL;
+      const commitsBySha=new Map(entries.map(entry=>[entry.commit,entry]));
       try{
-        const runs=[],seenStatuses=new Set(),commitsBySha=new Map((currentBuild.commits||[]).map(entry=>[entry.commit,entry]));
+        const signal=AbortSignal.timeout(10000);
         for(let page=1;page<=10;page++){
-          const response=await fetch("https://api.github.com/repos/Cryptic011/Watched-Tracker/actions/runs?per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"}});
-          if(!response.ok)throw new Error("GitHub Actions request failed");
-          const data=await response.json();
-          for(const run of (data.workflow_runs||[])) {
-            if(!run.head_sha||run.head_branch!=="main")continue;
-            const title=String(run.head_commit?.message||run.display_title||"Repository push").split("\n")[0];
-            const matchingCommit=commitsBySha.get(run.head_sha);
-            const entry={appCommit:Number.isInteger(matchingCommit?.number)?matchingCommit.number:null,workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,commit:run.head_sha,date:String(run.created_at||"").slice(0,10),title,changes:[title],status:run.conclusion||run.status||"unknown"};
-            runs.push(entry);
-            if(!seenStatuses.has(run.head_sha)){seenStatuses.add(run.head_sha);statusBySha.set(run.head_sha,entry.status);}
+          // Browser and other workflows must not displace older Pages deploys.
+          const response=await fetch("https://api.github.com/repos/Cryptic011/Watch-Tracker/actions/workflows/pages.yml/runs?branch=main&per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"},signal});
+          if(!response.ok)break;
+          const data=await response.json(),rows=data.workflow_runs||[];
+          for(const run of rows){
+            if(!commitsBySha.has(run.head_sha)||run.head_branch!=="main"||run.path!==".github/workflows/pages.yml")continue;
+            const entry={workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,status:run.conclusion||run.status||"unknown"};
+            const matching=workflowByCommit.get(run.head_sha)||[];
+            matching.push(entry);workflowByCommit.set(run.head_sha,matching);
           }
-          if((data.workflow_runs||[]).length<100)break;
+          if(rows.length<100)break;
         }
-        const workflowByCommit=new Map();
-        for(const run of runs){const list=workflowByCommit.get(run.commit)||[];list.push(run);workflowByCommit.set(run.commit,list);}
-        APP_CHANGELOG_FULL=(currentBuild.commits||APP_CHANGELOG_FULL).map(entry=>{const matching=workflowByCommit.get(entry.commit)||[];const run=matching[0];return {...entry,workflowRuns:matching,workflowRunNumber:run?.workflowRunNumber??entry.workflowRunNumber??null,status:run?.status||statusBySha.get(entry.commit)||entry.status};});
-        renderChangelogEntries();
-      }catch(_){
-        renderChangelogEntries();
-      }
+      }catch(_){/* Keep the packaged history when the API is slow or unavailable. */}
+      if(!workflowByCommit.size)return;
+      APP_CHANGELOG_FULL=entries.map(entry=>{
+        const matching=workflowByCommit.get(entry.commit);
+        if(!matching?.length)return entry;
+        const key=attempt=>String(attempt.workflowRunId??attempt.workflowRunNumber)+":"+String(attempt.workflowRunAttempt);
+        const attempts=new Map((entry.workflowRuns||[]).map(attempt=>[key(attempt),attempt]));
+        for(const attempt of matching)attempts.set(key(attempt),attempt);
+        const workflowRuns=[...attempts.values()].sort((a,b)=>(b.workflowRunNumber||0)-(a.workflowRunNumber||0)||(b.workflowRunAttempt||0)-(a.workflowRunAttempt||0));
+        const latest=workflowRuns[0];
+        statusBySha.set(entry.commit,latest.status);
+        return {...entry,workflowRuns,workflowRunNumber:latest.workflowRunNumber??entry.workflowRunNumber??null,status:latest.status};
+      });
+      pushStatusesLoadedAt=Date.now();
+      renderChangelogEntries();
     })().finally(()=>{pushStatusesInFlight=null;});
     return pushStatusesInFlight;
   };
@@ -304,7 +324,7 @@
   ukPlatformGroup.innerHTML='<label for="uk-platform">Currently available in the UK</label><select id="uk-platform" aria-describedby="uk-platform-note"><option value="">Choose a title first</option></select><p id="uk-platform-note" class="small-note" role="status"></p><a id="uk-platform-link" class="small-note" target="_blank" rel="noopener noreferrer">Check on JustWatch UK</a>';
   const watchedPlatformGroup=$("platform").closest(".form-group");
   watchedPlatformGroup.before(ukPlatformGroup);
-  watchedPlatformGroup.querySelector("label").textContent="Where you watched it";
+  watchedPlatformGroup.querySelector("label").textContent="Watched on";
   $("platform").placeholder="Choose above or enter a previous platform";
   const ukPlatform=$("uk-platform"),ukPlatformNote=$("uk-platform-note"),ukPlatformLink=$("uk-platform-link");
   let ukAvailabilityRevision=0,ukAvailabilityController=null,selectedUKPlatform="";
@@ -380,35 +400,26 @@
   mediaForm.addEventListener("change",markEditorUserChange);
 
   function nowISO(){return new Date().toISOString();}
-  const DEVICE_TIME_ZONE=Intl.DateTimeFormat().resolvedOptions().timeZone||"";
+  const DEVICE_TIME_ZONE="UTC"; // All app clocks use GMT year-round.
   const USER_LOCALE=(()=>{
     const candidates=[...((Array.isArray(navigator.languages)&&navigator.languages)||[]),navigator.language].filter(Boolean);
     let locale="en-GB";
     for(const candidate of candidates){try{new Intl.DateTimeFormat(candidate);locale=candidate;break;}catch(_){}}
-    const language=String(locale).split(/[-_]/)[0].toLowerCase();
-    if(language!=="en")return locale;
-    if(["Europe/London","Europe/Belfast","Europe/Guernsey","Europe/Isle_of_Man","Europe/Jersey"].includes(DEVICE_TIME_ZONE))return"en-GB";
-    if(DEVICE_TIME_ZONE==="Europe/Dublin")return"en-IE";
-    if(DEVICE_TIME_ZONE.startsWith("Europe/"))return"en-GB";
-    if(DEVICE_TIME_ZONE.startsWith("Australia/"))return"en-AU";
-    if(["Pacific/Auckland","Pacific/Chatham"].includes(DEVICE_TIME_ZONE))return"en-NZ";
-    if(["America/Toronto","America/Vancouver","America/Edmonton","America/Winnipeg","America/Halifax","America/St_Johns","America/Regina"].includes(DEVICE_TIME_ZONE))return"en-CA";
-    if(["America/New_York","America/Chicago","America/Denver","America/Los_Angeles","America/Phoenix","America/Anchorage","Pacific/Honolulu"].includes(DEVICE_TIME_ZONE)||DEVICE_TIME_ZONE.startsWith("America/Indiana/")||DEVICE_TIME_ZONE.startsWith("America/Kentucky/")||DEVICE_TIME_ZONE.startsWith("America/North_Dakota/"))return"en-US";
     return locale;
   })();
   document.documentElement.lang=USER_LOCALE;
-  const LOCAL_DATE_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{day:"2-digit",month:"2-digit",year:"numeric"});
-  const LOCAL_DATE_TIME_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
-  const LOCAL_WEEKDAY_DATE_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"});
+  const LOCAL_DATE_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",day:"2-digit",month:"2-digit",year:"numeric"});
+  const LOCAL_DATE_TIME_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  const LOCAL_WEEKDAY_DATE_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"});
   function validLocalDate(year,month,day,hour=12,minute=0){
-    const d=new Date(year,month-1,day,hour,minute);
-    return d.getFullYear()===year&&d.getMonth()===month-1&&d.getDate()===day&&d.getHours()===hour&&d.getMinutes()===minute?d:null;
+    const d=new Date(Date.UTC(year,month-1,day,hour,minute));
+    return d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day&&d.getUTCHours()===hour&&d.getUTCMinutes()===minute?d:null;
   }
   function localISODate(value=new Date()){
     const d=value instanceof Date?value:new Date(value);
     if(Number.isNaN(d.getTime()))return"";
     const p=n=>String(n).padStart(2,"0");
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+    return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}`;
   }
   function dateFromLocalValue(value){
     if(value instanceof Date)return Number.isNaN(value.getTime())?null:new Date(value.getTime());
@@ -422,7 +433,7 @@
       const month=months[match[2].slice(0,3).toLowerCase()];
       if(month)return validLocalDate(Number(match[3]),month,Number(match[1]));
     }
-    const parsed=new Date(text);
+    const parsed=new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text)?text+'Z':text);
     return Number.isNaN(parsed.getTime())?null:parsed;
   }
   function formatLocalDate(value){const d=dateFromLocalValue(value);return d?LOCAL_DATE_FORMATTER.format(d):String(value||"");}
@@ -495,7 +506,7 @@
   }
   openDuplicateBtn.onclick=()=>{const id=duplicateWarningItemId;hideDuplicateWarning();if(id){closeEditor();openMediaRow(id);}};
   function uuid(){return crypto.randomUUID?crypto.randomUUID():`item_${Date.now()}_${Math.random().toString(36).slice(2)}`;}
-  function toMillis(v){const n=new Date(v||0).getTime();return Number.isFinite(n)?n:0;}
+  function toMillis(v){const n=new Date(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(v)?v+'Z':v||0).getTime();return Number.isFinite(n)?n:0;}
   function isEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v||"").trim());}
   function normalizeEmail(v){return String(v||"").trim().toLowerCase();}
   function validPin(v){return /^\d{4}$/.test(String(v||""));}
@@ -512,8 +523,8 @@
     const statusMeta=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(statusMeta)statusMeta.content="black-translucent";
   }
   appearanceQuery.addEventListener?.("change",()=>{if(savedAppearance()==="system")applyAppearance("system");});
-  // Preferences category drill-in navigation; existing controls remain authoritative.
-  function showSettingsCategory(category){
+  // Keep focus on the active Settings page.
+  function showSettingsCategory(category,{focus=false}={}){
     const menu=document.getElementById("settings-category-menu");
     const quick=document.querySelector(".settings-quick-actions");
     const heading=document.querySelector("#settings-view .preferences-heading");
@@ -524,6 +535,11 @@
     if(category==="maintenance"&&selected.dataset.authorized!=="true")return;
     menu?.classList.add("hidden");quick?.classList.add("hidden");heading?.classList.add("hidden");
     panels.forEach(panel=>panel.classList.toggle("hidden",panel!==selected));
+    if(focus){
+      const title=selected.querySelector(".section-label");
+      if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
+    }
+    if(category==="account")void window.refreshAccountPasskeys?.();
     if(typeof recordAppNavigation==="function")recordAppNavigation();
     window.scrollTo?.({top:0,behavior:"auto"});
   }
@@ -536,8 +552,12 @@
     if(typeof recordAppNavigation==="function")recordAppNavigation();
     window.scrollTo?.({top:0,behavior:"auto"});
   }
-  document.querySelectorAll("#settings-view [data-settings-open]").forEach(button=>button.addEventListener("click",()=>showSettingsCategory(button.dataset.settingsOpen)));
-  document.querySelectorAll("#settings-view [data-settings-back]").forEach(button=>button.addEventListener("click",showSettingsMenu));
+  document.querySelectorAll("#settings-view [data-settings-open]").forEach(button=>button.addEventListener("click",()=>showSettingsCategory(button.dataset.settingsOpen,{focus:true})));
+  document.querySelectorAll("#settings-view [data-settings-back]").forEach(button=>button.addEventListener("click",()=>{
+    const category=button.closest("[data-settings-panel]")?.dataset.settingsPanel;
+    showSettingsMenu();
+    document.querySelector(`#settings-view [data-settings-open="${category}"]`)?.focus({preventScroll:true});
+  }));
   document.getElementById("settings-sync-shortcut")?.addEventListener("click",()=>{document.getElementById("sync-now")?.click();});
 
   async function sha256(value){const bytes=new TextEncoder().encode(String(value));const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");}

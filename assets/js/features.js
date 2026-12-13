@@ -1,5 +1,13 @@
 /* Library organisation, Continue Watching, offline readiness and recovery. */
 let libraryScope='',featureAccount='',continueExpanded=false;
+// Keep status, favourites and collection filters together.
+const libraryFilterPills=document.querySelector('#list-toolbar .filter-pills');
+const libraryCollectionControl=$('library-collections');
+if(libraryFilterPills&&libraryCollectionControl){
+  const panel=document.createElement('section');panel.className='library-filter-panel';panel.setAttribute('aria-label','Filter titles');
+  libraryFilterPills.before(panel);panel.append(libraryFilterPills,libraryCollectionControl);
+  libraryCollectionControl.querySelector('label').textContent='Favourites & collections';
+}
 function collectionNames(items=mediaItems){return [...new Set(items.flatMap(item=>Array.isArray(item.lists)?item.lists:[]))].filter(name=>typeof name==='string'&&name.trim()).sort((a,b)=>titleCollator.compare(a,b));}
 function libraryScopeIncludes(item){
   if(libraryScope==='archived')return item.archived===true;
@@ -15,27 +23,47 @@ async function saveTitleOrganisation(id,patch){
   try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}
   catch(error){const currentIndex=mediaItems.findIndex(item=>String(item.id)===String(id));if(currentIndex>=0&&mediaItems[currentIndex]===updated)mediaItems[currentIndex]=previous;render();showAppToast('This change could not be saved. Please retry.','warn');return false;}
 }
+function libraryContinueRows(items,scopeIncludes,filter,expanded,visible=true,limit=8){
+  const rows=[];
+  let total=0;
+  if(!visible)return{rows,total};
+  for(const item of items){
+    if(!scopeIncludes(item)||item.archived===true||!isEpisodeTrackable(item)||(filter!=='All'&&item.status!==filter))continue;
+    const releases=releasedEpisodeMap(item),watched=watchedEpisodeMap(item,releases),next=nextWatchEpisode(item,releases,watched);
+    if(!next||!(item.status==='Watching'||Object.values(watched).some(episodes=>episodes.length)))continue;
+    total++;
+    const entry={item,next,activity:toMillis(item.lastEpisodeWatchedAt)};
+    if(expanded){rows.push(entry);continue;}
+    let index=0;
+    while(index<rows.length&&(rows[index].activity>entry.activity||
+      (rows[index].activity===entry.activity&&titleCollator.compare(rows[index].item.title,item.title)<=0)))index++;
+    if(index>=limit)continue;
+    rows.splice(index,0,entry);
+    if(rows.length>limit)rows.pop();
+  }
+  if(expanded)rows.sort((a,b)=>b.activity-a.activity||titleCollator.compare(a.item.title,b.item.title));
+  return{rows,total};
+}
 function renderLibraryFeatures(){
   const account=String(currentUser?.id||'');
   if(featureAccount!==account){featureAccount=account;libraryScope='';continueExpanded=false;}
   const toolbar=$('library-collections'),root=$('continue-watching');if(!toolbar||!root)return;
   const category=window.WatchLogGallery?.getCategory?.()||'';
-  const visible=Boolean(currentUser&&categoryControlsVisible());toolbar.classList.toggle('hidden',!visible);
+  const visible=Boolean(currentUser&&savedTitleControlsVisible());
+  toolbar.classList.toggle('hidden',!visible);
   $('library-features').classList.toggle('hidden',!visible);
   root.classList.add('hidden');
   if(!visible){if(currentTab==='library'&&!category)libraryScope='';return;}
-  const categoryItems=mediaItems.filter(item=>category==='Film'?item.type==='Film':item.type!=='Film');
-  const options=[['',category==='Film'?'All movies':'All series'],['favourites','Favourites'],['archived','Archived'],...collectionNames(categoryItems).map(name=>['list:'+name,name])];
+  const categoryItems=mediaItems.filter(item=>!category||category==='All'|| (category==='Film'?item.type==='Film':item.type!=='Film'));
+  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],['archived','Archived'],...collectionNames(categoryItems).map(name=>['list:'+name,name])];
   if(!options.some(([value])=>value===libraryScope))libraryScope='';
   const select=$('library-collection-select'),markup=options.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('');
   if(select._options!==markup){select.innerHTML=markup;select._options=markup;}select.value=libraryScope;
-  const rows=mediaItems.filter(item=>libraryScopeIncludes(item)&&item.archived!==true&&isEpisodeTrackable(item)&&(activeFilter==='All'||item.status===activeFilter)).flatMap(item=>{
-    const releases=releasedEpisodeMap(item),watched=watchedEpisodeMap(item,releases),next=nextWatchEpisode(item,releases,watched);
-    return next&&(item.status==='Watching'||Object.values(watched).some(episodes=>episodes.length))?[{item,next}]:[];
-  }).sort((a,b)=>toMillis(b.item.lastEpisodeWatchedAt)-toMillis(a.item.lastEpisodeWatchedAt)||titleCollator.compare(a.item.title,b.item.title));
-  const shown=continueExpanded?rows:rows.slice(0,8);
-  root.classList.toggle('hidden',category!=='Series'||Boolean(searchQuery.trim())||!['All','Watching'].includes(activeFilter)||!rows.length);
-  updateDashboardMarkup(root,rows.length?`<section class="dashboard-section"><h2>Continue Watching</h2><div class="continue-list">${shown.map(({item,next})=>`<article class="continue-row"><button type="button" class="continue-open" data-continue-open="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>Next · S${next.season} E${next.episode}</span></button><button type="button" class="episode-quick-button" data-continue-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>${episodeLogBusy.has(String(item.id))?'Saving…':'Mark watched'}</button></article>`).join('')}</div>${rows.length>8?`<button type="button" class="btn btn-secondary" data-continue-more>${continueExpanded?'Show fewer':'Show all '+rows.length+' shows'}</button>`:''}</section>`:'');
+  const continueVisible=category==='Series'&&!String(searchQuery||'').trim()&&['All','Watching'].includes(activeFilter);
+  const {rows,total:continueTotal}=libraryContinueRows(mediaItems,libraryScopeIncludes,activeFilter,continueExpanded,continueVisible); 
+  const shown=rows;
+  root.classList.toggle('hidden',!continueVisible||!continueTotal);
+  updateDashboardMarkup(root,rows.length?`<details class="dashboard-section continue-watching-section" data-dashboard-section="continue" aria-labelledby="continue-watching-title"><summary><h2 id="continue-watching-title">Continue Watching</h2><span class="continue-chevron" aria-hidden="true">⌄</span></summary><div class="continue-list">${shown.map(({item,next})=>`<article class="continue-row"><button type="button" class="continue-open" data-continue-open="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>Next · S${next.season} E${next.episode}</span></button><button type="button" class="episode-quick-button" data-continue-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>${episodeLogBusy.has(String(item.id))?'Saving…':'Mark watched'}</button></article>`).join('')}</div>${continueTotal>8?`<button type="button" class="btn btn-secondary" data-continue-more>${continueExpanded?'Show fewer':'Show all '+continueTotal+' shows'}</button>`:''}</details>`:'');
 }
 $('library-collection-select').onchange=event=>{saveNavigationPosition();libraryScope=event.target.value;render();recordAppNavigation();};
 $('continue-watching').addEventListener('click',event=>{
@@ -75,7 +103,7 @@ $('generate-recovery-code').onclick=async()=>{
 };
 $('recovery-code-saved').onchange=event=>{$('close-recovery-code').disabled=!event.target.checked;};
 $('copy-recovery-code').onclick=async()=>{
-  try{await navigator.clipboard.writeText(displayedRecoveryCode);$('recovery-copy-status').textContent='Copied. Store this somewhere safe outside Watch Logger.';}
+  try{await navigator.clipboard.writeText(displayedRecoveryCode);$('recovery-copy-status').textContent='Copied. Store this somewhere safe outside Watch Tracker.';}
   catch(_){$('recovery-copy-status').textContent='Select and copy the code above.';}
 };
 $('close-recovery-code').onclick=()=>{displayedRecoveryCode='';$('recovery-code-output').textContent='';$('recovery-code-dialog').close();};

@@ -4,13 +4,12 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const version=source.match(/const SHELL_BUILD="([^"]+)"/)[1],scope='https://app.test/Watched-Tracker/';
-function worker({fail=false,offline=false,cacheFailure=''}={}){
+function worker({fail=false,offline=false,navigationFailure=false,stalled=false}={}){
  const listeners={},stores=new Map(),requests=[];let skipped=0;
  const key=request=>new URL(request.url||String(request),scope).href;
  const caches={keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name),open:async name=>{
-  if(cacheFailure==='open')throw Error('Cache unavailable');
   if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);
-  return {match:async request=>{if(cacheFailure==='read')throw Error('Cache unavailable');return map.get(key(request))?.clone();},put:async(request,response)=>{if(cacheFailure==='write')throw Object.assign(Error('Storage full'),{name:'QuotaExceededError'});map.set(key(request),response.clone());},addAll:async assets=>{
+  return {keys:async()=>[...map.keys()].map(url=>new Request(url)),delete:async request=>map.delete(key(request)),match:async request=>map.get(key(request))?.clone(),put:async(request,response)=>map.set(key(request),response.clone()),addAll:async assets=>{
    const staged=await Promise.all(assets.map(async request=>{const response=await fetcher(request);if(!response.ok)throw Error('Missing asset');return [key(request),response];}));
    for(const [url,response] of staged)map.set(url,response.clone());
   }};
@@ -19,11 +18,13 @@ function worker({fail=false,offline=false,cacheFailure=''}={}){
   const url=key(request);requests.push(url);if(offline)throw Error('Offline');
   if(url.endsWith('asset-manifest.json'))return Response.json({version,assets:['index.html','assets/js/app-core.js?v='+version,'assets/css/app.css?v='+version]});
   if(fail&&url.includes('app.css'))return new Response('Missing',{status:404});
+  if(stalled&&url===scope)return new Promise(()=>{});
+  if(navigationFailure&&url===scope)return new Response('Unavailable',{status:503});
   return new Response('asset '+url);
  };
- const self={registration:{scope},addEventListener:(type,fn)=>listeners[type]=fn,skipWaiting:async()=>{skipped++;},clients:{claim:async()=>{}}};
- vm.runInNewContext(source,{self,URL,Request,Response,caches,fetch:fetcher});
- return {listeners,caches,stores,requests,skipped:()=>skipped};
+ const shown=[];const self={registration:{scope,showNotification:async(title,options)=>shown.push({title,options})},addEventListener:(type,fn)=>listeners[type]=fn,skipWaiting:async()=>{skipped++;},clients:{claim:async()=>{},matchAll:async()=>[]}};
+ vm.runInNewContext(source,{self,URL,Request,Response,caches,fetch:fetcher,AbortController,setTimeout,clearTimeout});
+ return {listeners,caches,stores,requests,shown,skipped:()=>skipped};
 }
 test('Offline install stages every versioned asset before activating',async()=>{
  const app=worker();let work;app.listeners.install({waitUntil:promise=>work=promise});await work;
@@ -48,13 +49,52 @@ test('Offline navigation uses HTML from the complete matching shell',async()=>{
  await shell.put(scope+'index.html',new Response('matching shell'));await navigation.put(scope+'index.html',new Response('other build'));
  let work;app.listeners.fetch({request:{url:scope,method:'GET',mode:'navigate'},respondWith:promise=>work=promise});assert.equal(await (await work).text(),'matching shell');
 });
-test('Online scripts, styles and navigation survive runtime cache failures',async()=>{
- for(const cacheFailure of ['open','read','write']){
-  const app=worker({cacheFailure});
-  for(const request of [new Request(scope+'assets/js/new.js?v=next'),new Request(scope+'assets/css/new.css?v=next'),{url:scope,method:'GET',mode:'navigate'}]){
-   let work;app.listeners.fetch({request,respondWith:promise=>work=promise});
-   const response=await work;assert.equal(response.status,200);assert.match(await response.text(),/^asset /);
-  }
-  assert.equal(app.requests.length,3,'a broken runtime cache still uses the available network');
+
+
+test('A temporary server failure opens the complete installed shell',async()=>{
+ const app=worker({navigationFailure:true}),shell=await app.caches.open('watchlog-shell-'+version);
+ await shell.put(scope+'index.html',new Response('installed shell'));
+ let work;app.listeners.fetch({request:{url:scope,method:'GET',mode:'navigate'},respondWith:promise=>work=promise});
+ assert.equal(await (await work).text(),'installed shell');assert.equal(app.requests.length,1);
+});
+
+test('Viewed public artwork remains available offline and its cache is bounded',async()=>{
+ const app=worker();
+ const imageRequest=i=>({url:'https://static.tvmaze.com/uploads/images/'+i+'.jpg',method:'GET',destination:'image'});
+ const request=async i=>{let work;app.listeners.fetch({request:imageRequest(i),respondWith:promise=>work=promise});return work;};
+ for(let i=0;i<152;i++)await request(i);
+ const cache=await app.caches.open('watchlog-artwork-v1');
+ assert.equal((await cache.keys()).length,150);assert.equal(await cache.match(imageRequest(0)),undefined);
+ const count=app.requests.length;await request(151);assert.equal(app.requests.length,count);
+ for(const request of [{url:'https://backend.test/private.jpg',method:'GET',destination:'image'}, {...imageRequest(999),destination:''}]){
+  let claimed=false;app.listeners.fetch({request,respondWith(){claimed=true;}});assert.equal(claimed,false);
  }
+});
+
+
+test('A stalled navigation falls back within the offline startup deadline',async()=>{
+ const app=worker({stalled:true}),cache=await app.caches.open('watchlog-shell-'+version);
+ await cache.put(scope+'index.html',new Response('saved shell'));
+ let work;app.listeners.fetch({request:{url:scope,method:'GET',mode:'navigate'},respondWith:promise=>work=promise});
+ assert.equal(await (await work).text(),'saved shell');
+});
+
+test('Expired delayed push reminders are discarded before iOS can display stale countdowns',async()=>{
+ const app=worker(),now=Date.now();let work;
+ app.listeners.push({data:{json:()=>({title:'NCIS',body:'New episode airs in 6 hours · 01:00 (09/12)',expiresAt:now-1,data:{kind:'reminder'}})},waitUntil:promise=>work=promise});
+ await work;assert.equal(app.shown.length,0,'a push received after its expiry must not be shown');
+ app.listeners.push({data:{json:()=>({title:'NCIS: New York',body:'New episode airs in 6 hours · 02:00 (09/12)',expiresAt:now+60000,data:{kind:'reminder'}})},waitUntil:promise=>work=promise});
+ await work;assert.equal(app.shown.length,1,'a reminder still inside its delivery window remains visible');
+ assert.equal(app.shown[0].title,'NCIS: New York');
+});
+
+test('Navigations other than the app entry cannot replace the offline shell',async()=>{
+ const app=worker(),store=await app.caches.open('watchlog-navigation-v4');
+ await store.put(scope+'index.html',new Response('app shell'));
+ for(const url of [scope+'README.md',scope+'assets/img/app-icon.png','https://app.test/another-app/']){
+  let called=false;
+  app.listeners.fetch({request:{url,method:'GET',mode:'navigate'},respondWith(){called=true;}});
+  assert.equal(called,false);
+ }
+ assert.equal(await (await store.match(scope+'index.html')).text(),'app shell');
 });

@@ -12,13 +12,51 @@ function harness(){
     querySelectorAll:()=>[],replaceChildren(){this.innerHTML='';},focus(){this.focused=true;},blur(){this.focused=false;},showModal(){this.open=true;},close(){this.open=false;}});
   const $=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
   const filters=['All','Film','Series'].map(type=>Object.assign(element(),{dataset:{discoveryFilter:type}}));
-  const c=vm.createContext({URL,AbortController,setTimeout,clearTimeout,console,$,currentUser:{id:'a'},currentTab:'search',mediaItems:[],
+  const c=vm.createContext({URL,AbortController,setTimeout,clearTimeout,console,$,currentUser:{id:'a'},currentTab:'search',mediaItems:[],searchInput:element(),searchQuery:'',
     document:{querySelectorAll:()=>filters},esc:value=>String(value).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])),
     findTrackedDuplicate:()=>null,searchAllTitles:async()=>[],openAdd:()=>calls.push('new'),selectSuggestion:item=>calls.push(item.title),openEdit:id=>calls.push('edit:'+id),openMediaRow:id=>calls.push('details:'+id),
     switchTab:tab=>calls.push(tab),titleInput:element()});
   vm.runInContext(source,c);c.activateTitleSearch();
   return {c,$,calls,filters};
 }
+test('Search starts without format selection and Add opens the same clean search home',()=>{
+ const {c,$}=harness(),input=$('discovery-query');
+ assert.equal($('discovery-format-filters').classList.hidden,true);
+ input.value='A saved title';c.mediaItems=[{id:'saved',title:input.value,type:'Series'}];input.listeners.input();
+ assert.equal($('discovery-format-filters').classList.hidden,false);
+ let tab;c.switchTab=value=>{tab=value;c.renderTitleSearch();};
+ c.openTitleSearch();assert.equal(tab,'search');assert.equal(input.value,'');assert.equal(input.placeholder,'Search movies and series');
+ assert.equal(input.focused,true);assert.equal($('discovery-format-filters').classList.hidden,true);
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.doesNotMatch(html,/data-browse-format|id="discovery-browse"/);
+});
+test('Search viewport follows keyboard height and discards stale offsets after dismissal',()=>{
+ const {c}=harness();
+ for(const [viewport,layout,height,top] of [[{height:380,offsetTop:60},844,380,60],[{height:844,offsetTop:60},844,844,0],[{height:380,offsetTop:-5},844,380,0],[null,844,844,0]]){
+  const bounds=c.titleSearchViewportBounds(viewport,layout);assert.equal(bounds.height,height);assert.equal(bounds.top,top);
+ }
+});
+test('Search pins the background once, resizes independently, and restores its original scroll and styles',()=>{
+ const {c,$}=harness(),properties=new Map(),scrolls=[],classes=new Set();
+ const styles={position:'relative',top:'2px',left:'',width:'',overflow:''};
+ c.document.body={style:{...styles}};c.document.documentElement={clientHeight:844,classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name),remove:name=>classes.delete(name)}};
+ $('discovery-view').style={setProperty:(key,value)=>properties.set(key,value),removeProperty:key=>properties.delete(key)};
+ c.window={innerHeight:844,scrollX:0,scrollY:280,visualViewport:{height:844,offsetTop:0},scrollTo:options=>scrolls.push(options)};
+ c.setTitleSearchSheetOpen(true);assert.equal(c.document.body.style.position,'fixed');assert.equal(c.document.body.style.top,'-280px');
+ c.window.scrollY=0;c.setTitleSearchSheetOpen(true);
+ c.window.visualViewport={height:380,offsetTop:60};c.updateTitleSearchViewport();
+ assert.equal(classes.has('search-keyboard-open'),true);
+ assert.equal(properties.get('--search-viewport-height'),'380px');assert.equal(properties.get('--search-viewport-top'),'60px');
+ c.setTitleSearchSheetOpen(false);assert.equal(classes.has('search-keyboard-open'),false);assert.deepEqual(c.document.body.style,styles);
+ assert.equal(scrolls[0].top,280);assert.equal(properties.size,0);
+ c.updateTitleSearchViewport();assert.equal(properties.size,0,'closed search cannot move the Library on a late keyboard resize');
+});
+test('Closing search ends keyboard input before returning focus without scrolling',()=>{
+ const {c,$,calls}=harness(),input=$('discovery-query');let focused;
+ c.document.activeElement=input;input.blur=()=>{c.document.activeElement=null;};
+ c.searchReturnTab='library';c.addBtn={focus:options=>focused=options};c.closeTitleSearch();
+ assert.equal(c.document.activeElement,null);assert.deepEqual(calls,['library']);assert.equal(focused.preventScroll,true);
+});
 test('Newer queries win even when the cancelled provider replies late',async()=>{
   const {c,$}=harness(),requests=[];
   c.searchAllTitles=(query,options)=>new Promise(resolve=>requests.push({query,options,resolve}));
@@ -54,11 +92,48 @@ test('Provider text is escaped and only allowed HTTPS artwork is rendered',()=>{
   assert.equal(c.discoveryImage('https://static.tvmaze.com.evil.test/poster.jpg'),'');
   assert.equal(c.discoveryImage('https://is1-ssl.mzstatic.com/poster.jpg'),'https://is1-ssl.mzstatic.com/poster.jpg');
 });
-test('Adding opens the editor; saved titles close the search preview and open their title page instead',()=>{
-  const {c,calls,$}=harness();c.addDiscoveryTitle({title:'Reacher',format:'Series'});assert.deepEqual(calls,['new','Reacher']);
-  calls.length=0;$('discovery-detail').open=true;c.findTrackedDuplicate=()=>({id:'existing'});c.addDiscoveryTitle({title:'Reacher',format:'Series'});assert.deepEqual(calls,['details:existing']);
-  assert.equal($('discovery-detail').open,false);
-  assert.match(c.discoveryCard({title:'Reacher',format:'Series'},0),/Already added/);
+function quickHarness(){
+ const h=harness(),c=h.c;c.persistenceGeneration=1;c.uuid=()=>String(c.mediaItems.length+1);
+ c.nowISO=()=>new Date().toISOString();c.localISODate=()=>new Date().toISOString().slice(0,10);
+ c.render=()=>{};c.persistLibrary=async()=>true;c.scheduleMetadataRefresh=async()=>true;c.showAppToast=()=>{};
+ return h;
+}
+test('Adding verified UK Paramount titles saves their streaming platform; broadcast shows keep their network',async()=>{
+ const {c}=quickHarness();c.releaseViewingCountry=()=> 'GB';
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ for(const item of [
+  {title:'Marshals',format:'Series',tvmazeId:'84526',platform:'CBS'},
+  {title:'Sheriff Country',format:'Series',tvmazeId:'76568',platform:'CBS'},
+  {title:'FBI',format:'Series',tvmazeId:'33628',platform:'CBS'}
+ ])assert.equal(await c.addDiscoveryTitle(item),true);
+ assert.deepEqual(Array.from(c.mediaItems,row=>row.platform),['CBS','Paramount+','Paramount+']);
+ assert.equal(c.mediaItems.find(row=>row.title==='Marshals').broadcastPlatform,'CBS');
+ assert.equal(c.mediaItems.find(row=>row.title==='Sheriff Country').broadcastPlatform,'CBS');
+});
+test('Add saves a Planned show immediately without opening the editor; duplicates open the saved title',async()=>{
+ const {c,calls,$}=quickHarness();let writes=0;c.persistLibrary=async()=>{writes++;return true;};
+ const item={title:'Reacher',format:'Series',tvmazeId:'12',imdbId:'tt1234568',year:'2022'};
+ assert.equal(await c.addDiscoveryTitle(item),true);assert.deepEqual(calls,[]);assert.equal(writes,1);
+ const saved=c.mediaItems[0];assert.equal(saved.status,'Planned');assert.equal(saved.curEp,0);assert.equal(saved.tvmazeShowId,'12');assert.ok(saved.createdAt);
+ assert.equal(Object.keys(saved.watchedEpisodes).length,0);
+ $('discovery-detail').open=true;c.findTrackedDuplicate=()=>saved;
+ assert.equal(await c.addDiscoveryTitle(item),false);assert.deepEqual(calls,['details:'+saved.id]);assert.equal(writes,1);
+ assert.equal($('discovery-detail').open,false);
+});
+test('Fast double taps cannot add duplicate records while the first local save is pending',async()=>{
+ const {c}=quickHarness();let finish,writes=0;
+ c.findTrackedDuplicate=item=>c.mediaItems.find(row=>row.title===item.title);
+ c.persistLibrary=()=>{writes++;return new Promise(resolve=>finish=resolve);};
+ const item={title:'A show',format:'Series'};
+ const pending=c.addDiscoveryTitle(item);assert.equal(c.mediaItems.length,1);
+ assert.equal(await c.addDiscoveryTitle(item),false);assert.equal(writes,1);finish(true);assert.equal(await pending,true);
+});
+test('A pending quick add never refreshes metadata or shows success in a different account',async()=>{
+ const {c}=quickHarness();let finish,updates=0,notices=0;
+ c.persistLibrary=()=>new Promise(resolve=>finish=resolve);c.scheduleMetadataRefresh=()=>updates++;c.showAppToast=()=>notices++;
+ const pending=c.addDiscoveryTitle({title:'A film',format:'Film',imdbId:'tt1234567'});
+ c.persistenceGeneration++;c.currentUser={id:'other'};c.mediaItems=[];finish(true);await pending;
+ assert.equal(updates,0);assert.equal(notices,0);assert.equal(c.mediaItems.length,0);
 });
 test('Leaving search cancels pending results and changing account clears the previous query',async()=>{
   const {c,$}=harness();let resolve;
@@ -74,7 +149,7 @@ test('Search errors expose a retry and clearing input removes results',async()=>
 });
 test('Search is immediately after Library and artwork/update connections are allowed by CSP',()=>{
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.deepEqual([...html.matchAll(/class="tab-btn[^"]*" data-tab="([^"]+)"/g)].map(m=>m[1]),['library','search','settings']);
+  assert.deepEqual([...html.matchAll(/class="tab-btn[^"]*" data-tab="([^"]+)"/g)].map(m=>m[1]),['library','collection','calendar','settings']);
   assert.match(html,/connect-src[^;]*wss:\/\/okkwteywtgfsnlrjdyhv\.supabase\.co/);
   assert.match(html,/img-src[^;]*https:\/\/\*\.mzstatic\.com/);
   assert.doesNotMatch(html.match(/connect-src[^;]*/)[0],/(?:wikipedia|wikidata|wikimedia)/i);
@@ -102,8 +177,8 @@ test('Catalogue gateway includes TVMaze show summaries alongside film descriptio
 test('Retired History and Watchlist tabs are removed and cannot be activated',()=>{
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const library=fs.readFileSync(new URL('../assets/js/library.js',import.meta.url),'utf8');
-  assert.deepEqual([...html.matchAll(/class="tab-btn[^"]*" data-tab="([^"]+)"/g)].map(m=>m[1]),['library','search','settings']);
-  assert.match(library,/const ALLOWED_BOTTOM_TABS=new Set\(\["library","search","settings"\]\)/);
+  assert.deepEqual([...html.matchAll(/class="tab-btn[^"]*" data-tab="([^"]+)"/g)].map(m=>m[1]),['library','collection','calendar','settings']);
+  assert.match(library,/const ALLOWED_BOTTOM_TABS=new Set\(\["library","collection","calendar","recurring","search","settings"\]\)/);
   assert.match(library,/if\(!ALLOWED_BOTTOM_TABS\.has\(tab\)\)tab="library"/);
   assert.match(library,/label==="history"\|\|label==="watchlist"/);
 });
@@ -199,4 +274,12 @@ test('Leaving search and opening saved results dismiss the keyboard without clea
  c.document.activeElement=input;c.mediaItems=[{id:'ncis',title:'NCIS',type:'Series'}];
  $('discovery-library-results').listeners.click({target:{closest:()=>({dataset:{libraryOpen:'ncis'}})}});
  assert.equal(blurred,2);assert.deepEqual(calls,['details:ncis']);
+});
+
+test('Quick Add cannot create an unverified film shadow of an existing series',async()=>{
+ const {c}=quickHarness();c.mediaItems=[{id:'show',title:'A show',type:'Series'}];
+ c.normalizeTitle=value=>String(value||'').toLowerCase();c.isWeakFilmRecord=item=>item.type==='Film'&&!item.imdbId&&!item.releaseYear&&!item.filmReleaseDate;
+ let saves=0;c.persistLibrary=()=>{saves++;};
+ assert.equal(await c.addDiscoveryTitle({title:'A show',format:'Film'}),false);
+ assert.equal(saves,0);assert.equal(c.mediaItems.length,1);
 });

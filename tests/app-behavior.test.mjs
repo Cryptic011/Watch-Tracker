@@ -6,19 +6,23 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
-process.env.TZ = "Europe/London";
+process.env.TZ = "UTC";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = readAppSource();
 
-test("PWA and iOS home screen use the supplied Watch Logger icon", () => {
+test("PWA and iPhone Home Screen use the website icons and Watch Tracker name", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
   const appIcon = fs.readFileSync(path.join(root, "assets/img/app-icon.png"));
   const touchIcon = fs.readFileSync(path.join(root, "assets/img/apple-touch-icon.png"));
-  assert.match(html, /apple-touch-icon[^>]+apple-touch-icon\.png\?v=1/);
-  assert.match(html, /rel="icon"[^>]+app-icon\.png\?v=3/);
+  assert.match(html, /apple-touch-icon[^>]+apple-touch-icon\.png\?v=2/);
+  assert.match(html, /rel="icon"[^>]+app-icon\.png\?v=4/);
   assert.equal(new URL(manifest.icons[0].src,"https://example.test/Watched-Tracker/manifest.webmanifest").pathname,"/Watched-Tracker/assets/img/app-icon.png");
   assert.equal(new URL(manifest.start_url,"https://example.test/manifest.webmanifest").pathname,"/");
   assert.equal(manifest.icons[0].purpose, "any");
+  assert.equal(manifest.name,"Watch Tracker");
+  assert.equal(manifest.short_name,"Watch Tracker");
+  assert.match(html,/<title>Watch Tracker<\/title>/);
+  assert.match(html,/apple-mobile-web-app-title" content="Watch Tracker"/);
   assert.deepEqual([appIcon.readUInt32BE(16), appIcon.readUInt32BE(20)], [512, 512]);
   assert.deepEqual([touchIcon.readUInt32BE(16), touchIcon.readUInt32BE(20)], [180, 180]);
 });
@@ -64,7 +68,7 @@ test("Current ordering is chronological and keeps TBA below genuinely current ti
   const api = loadFunctions([
     "toMillis", "addedSortTime", "releaseSortInfo", "compareReleaseRecency",
     "isEpisodeTrackable", "positiveEpisodeMap", "releasedEpisodeCounts",
-    "currentSortInfo", "upcomingSortInfo", "compareCurrentOrder",
+    "isDateOnlyReleaseValue", "currentSortInfo", "upcomingSortInfo", "compareCurrentOrder",
   ], "const titleCollator=new Intl.Collator('en-GB',{sensitivity:'base',numeric:true});");
   const now = new Date("2026-08-31T16:50:00Z").getTime();
   const rows = [
@@ -89,6 +93,25 @@ test("Current ordering is chronological and keeps TBA below genuinely current ti
   assert.deepEqual(timeline.map(item => item.title), ["Today", "Yesterday", "Upcoming", "Older", "Renewed"]);
 });
 
+test("Search opens without a page entrance animation", () => {
+  const switchTab=extractFunction(html,"switchTab");
+  assert.doesNotMatch(html,/function animatePrimaryPage|animatePrimaryPage\(/);
+  assert.match(switchTab,/if\(search\)\{\s*activateTitleSearch\(\);if\(typeof recordAppNavigation==="function"\)recordAppNavigation\(\);return;/);
+});
+
+test("Bottom-tab navigation shows and renders the destination in the same turn", () => {
+  const switchTab=extractFunction(html,"switchTab");
+  const selection=switchTab.indexOf("updateTabSelection(primaryTab);");
+  const visibility=switchTab.indexOf('libraryView.classList.toggle("hidden",settings);');
+  const render=switchTab.indexOf("scheduleNavigationRender();");
+  assert.ok(selection>=0&&visibility>selection&&render>visibility,
+    "selection and destination visibility are updated before rendering is queued");
+  assert.ok(switchTab.includes("if(!settings){")&&render>switchTab.indexOf("if(!settings){"));
+  assert.doesNotMatch(switchTab,/render\(true\);|animatePrimaryPage|\.animate\(/);
+  assert.match(extractFunction(html,"scheduleNavigationRender"),/requestAnimationFrame/);
+  assert.doesNotMatch(extractFunction(html,"goToTabHome"),/requestAnimationFrame|setTimeout/);
+});
+ 
 test("Current airing shows use next release, independent of status and watched date", () => {
   const api=loadFunctions(["isEpisodeTrackable","currentSortInfo","compareCurrentOrder"], "const titleCollator=new Intl.Collator('en-GB');");
   const now=new Date("2026-09-05T17:22:00+01:00").getTime();
@@ -103,16 +126,23 @@ test("Current airing shows use next release, independent of status and watched d
 });
 
 test("Upcoming TV releases remain visible for 24 hours after their release time", () => {
-  const api = loadFunctions(["upcomingSortInfo", "dateOnlyInput"]);
+  const api = loadFunctions(["upcomingSortInfo", "dateOnlyInput", "isDateOnlyReleaseValue"]);
   const dateOnlyItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: api.dateOnlyInput("2026-09-02") };
   const evening = new Date("2026-09-02T20:00:00+01:00").getTime();
-  const nextDay = new Date("2026-09-03T00:01:00+01:00").getTime();
-  const nextDayAfter24Hours = new Date("2026-09-03T12:01:00+01:00").getTime();
+  const nextDay = new Date("2026-09-03T00:01:00Z").getTime();
+  const nextDayAfter24Hours = new Date("2026-09-03T12:01:00Z").getTime();
   assert.equal(dateOnlyItem.nextSeasonDate, "2026-09-02T12:00");
   assert.equal(api.upcomingSortInfo(dateOnlyItem, evening).rank, 2);
   assert.equal(api.upcomingSortInfo(dateOnlyItem, evening).dateOnly, true);
   assert.equal(api.upcomingSortInfo(dateOnlyItem, nextDay).rank, 2);
   assert.equal(api.upcomingSortInfo(dateOnlyItem, nextDayAfter24Hours).rank, 0);
+
+  const isoDateOnlyItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: "2026-09-02T12:00:00.000Z" };
+  assert.equal(api.isDateOnlyReleaseValue(isoDateOnlyItem.nextSeasonDate), true);
+  assert.equal(api.upcomingSortInfo(isoDateOnlyItem, evening).dateOnly, true);
+  const confirmedNoonItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: "2026-09-02T12:00:00.000Z", nextSeasonTimeConfirmed: true };
+  assert.equal(api.isDateOnlyReleaseValue(confirmedNoonItem.nextSeasonDate, true), false);
+  assert.equal(api.upcomingSortInfo(confirmedNoonItem, evening).dateOnly, false);
 
   const timedItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: "2026-09-02T20:00:00+01:00" };
   const before24Hours = new Date("2026-09-03T19:59:00+01:00").getTime();
@@ -383,7 +413,7 @@ test("Backend requires revisions and provides an owned catalogue gateway", () =>
   assert.match(source, /code:\s*"revision_conflict"/);
   assert.match(source, /p_revision:body\.expectedRevision/);
   assert.match(source, /watchlog_record_pin_failure/);
-  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20260904000200_harden_watchlog_sync.sql"), "utf8");
+  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20260905090358_harden_watchlog_sync.sql"), "utf8");
   assert.match(migration, /add column if not exists revision bigint/);
   assert.match(migration, /create or replace function public\.watchlog_record_pin_failure/);
 });
@@ -439,6 +469,7 @@ test("Recently refreshed historical shows with empty episode lists are retried",
     totalSeasons:23,seriesReleaseDate:"2003-09-23",latestEpisodeDate:"2026-10-21",
     episodeScheduleVerified:true,releasedEpisodes:{},metadataUpdatedAt:"2026-10-24T11:59:00Z"};
   assert.ok(api.seriesMetadataRefreshCandidate(ncis,now),"empty historical schedules need repair");
+  assert.ok(api.seriesMetadataRefreshCandidate({id:"legacy",title:"Chicago Fire",type:"Series",nextSeasonDate:"2026-10-08T02:00"},now),"legacy titles without provider IDs must be resolved instead of skipped");
   assert.equal(api.seriesMetadataRefreshCandidate({...ncis,releasedEpisodes:{1:[1]}},now),null);
 });
 
@@ -492,6 +523,7 @@ test("Duplicate cleanup merges released episodes and watched progress without dr
     function upcomingSortInfo(){return {rank:0,time:Infinity};}
     function watchedEpisodeMap(item){return item.watchedEpisodes||{};}
     function normalizeWatchedEpisodeMap(map,releases){
+      if(!releases)return map||{};
       const output={};
       for(const [season,episodes] of Object.entries(map||{})){
         const available=new Set(Array.isArray(releases?.[season])?releases[season]:Array.from({length:Number(releases?.[season]||0)},(_,i)=>i+1));
@@ -525,4 +557,36 @@ test("Duplicate cleanup merges released episodes and watched progress without dr
   assert.deepEqual(JSON.parse(JSON.stringify(item.watchedEpisodes)),{1:[1,2,3]});
   assert.equal(item.episodeHistory.length,2);
   assert.deepEqual(a.watchedEpisodes,{1:[1,2]});
+});
+
+test('Tracker details recover a conflicting IMDb link only with the saved show ID, exact title and year',async()=>{
+ const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","fetchOfficialTrackerArtwork"],`
+   const trackerArtworkCache=new Map();
+   function cachedMetadataRequest(cache,key,task){return task();}
+   function normalizeTitle(value){return String(value||'').toLowerCase();}
+   async function fetchJSONWithTimeout(url){
+     if(url.endsWith('/seasons'))return [{number:1}];
+     if(url.endsWith('/episodes'))return [];
+     return {id:91405,name:'NCIS: New York',premiered:'2026-10-06',status:'Running',summary:'A team investigates crimes affecting a major city and port.',externals:{imdb:'tt41814911'}};
+   }
+ `);
+ const selected={title:'NCIS: New York',type:'Series',tvmazeShowId:'91405',imdbId:'tt41814550',releaseYear:'2026'};
+ assert.equal((await api.fetchOfficialTrackerArtwork(selected)).details.status,'Running');
+ for(const change of [{title:'NCIS: Origins'},{releaseYear:'2025'},{releaseYear:''},{tvmazeShowId:'13'}]){
+  assert.deepEqual(JSON.parse(JSON.stringify(await api.fetchOfficialTrackerArtwork({...selected,...change}))),{});
+ }
+});
+
+test('Empty artwork identity responses are retryable with the same request key',async()=>{
+ const api=loadFunctions(['cachedMetadataRequest','officialEpisodeImageMap','officialSeasonImageMap','fetchOfficialTrackerArtwork'],`
+ const trackerArtworkCache=new Map(),METADATA_CACHE_TTL_MS=21600000;
+ let attempts=0;
+ async function fetchJSONWithTimeout(url){
+  if(url.endsWith('/episodes')||url.endsWith('/seasons'))return [];
+  attempts++;return attempts===1?{}:{id:12,externals:{imdb:'tt1234568'},summary:'A verified show summary.',status:'Running'};
+ }
+ `);
+ const item={title:'Example',tvmazeShowId:'12',imdbId:'tt1234568'};
+ assert.deepEqual(JSON.parse(JSON.stringify(await api.fetchOfficialTrackerArtwork(item))),{});
+ assert.equal((await api.fetchOfficialTrackerArtwork(item)).details.status,'Running');
 });

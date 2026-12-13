@@ -1,7 +1,7 @@
+import "./regional-releases.js";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.112.4";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.2.13";
-import { authenticateDeploymentRequest } from "./deployment-identity.mjs";
+import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.3";
 import {
   generateVAPIDKeys,
   sendNotification,
@@ -21,13 +21,13 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
-const githubActionsKeys = createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"), { timeoutDuration: 5000 });
-// Deployment status requires a signed identity for this exact workflow and run.
+// Deployment requests require a signed GitHub job identity plus run verification.
 // Deploy this function with platform JWT verification disabled; other actions enforce their own session/cron checks.
 const enc = new TextEncoder();
 const VAPID_SUBJECT = "mailto:push@watched-logger.app";
 const MAX_PUSH_ATTEMPTS = 5;
 const EPISODE_SCHEDULE_REFRESH_MS = 6 * 60 * 60 * 1000;
+const EPISODE_SCHEDULE_RETRY_MS = 15 * 60 * 1000;
 const ALLOWED_PUSH_HOSTS = new Set([
   "web.push.apple.com",
   "fcm.googleapis.com",
@@ -44,6 +44,7 @@ type PushRow = {
   time_zone: string;
   locale: string;
   enabled: boolean;
+  created_at?: string;
 };
 
 type PushConfig = {
@@ -83,15 +84,24 @@ function safeEqual(a: string, b: string) {
   return difference === 0;
 }
 
-function validTimeZone(value: unknown) {
-  const candidate = String(value || "UTC").slice(0, 80);
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: candidate }).format(new Date());
-    return candidate;
-  } catch {
-    return "UTC";
-  }
+let githubSigningKeys:ReturnType<typeof createRemoteJWKSet>|null=null;
+async function verifyDeploymentToken(req:Request,body:Record<string,unknown>){
+  const token=req.headers.get('x-watchlog-deployment')||'';
+  if(!token||token.length>20000)return false;
+  try{
+    githubSigningKeys||=createRemoteJWKSet(new URL('https://token.actions.githubusercontent.com/.well-known/jwks'),{timeoutDuration:5000});
+    const {payload}=await jwtVerify(token,githubSigningKeys,{
+      issuer:'https://token.actions.githubusercontent.com',audience:'watchlog-deployments',algorithms:['RS256'],clockTolerance:5,
+      requiredClaims:['exp','iat','nbf','repository_id','repository_owner_id','run_id','run_number','run_attempt','sha','workflow_ref','ref','environment','event_name'],
+    });
+    return payload.repository_id==='1346271034'&&payload.repository_owner_id==='321054300'&&
+      payload.ref==='refs/heads/main'&&payload.environment==='github-pages'&&['push','workflow_dispatch'].includes(String(payload.event_name))&&
+      payload.workflow_ref===`${payload.repository}/.github/workflows/pages.yml@refs/heads/main`&&
+      payload.run_id===String(body.runId)&&payload.run_number===String(body.runNumber)&&payload.run_attempt===String(body.runAttempt||'1')&&payload.sha===body.sha;
+  }catch(_){return false;}
 }
+
+function validTimeZone(_value: unknown) { return "UTC"; }
 
 function validPushEndpoint(value: unknown) {
   const endpoint = String(value || "").trim();
@@ -217,14 +227,14 @@ function scheduledEventTime(rawValue: unknown, timeZone: string) {
   if (!match) return new Date(raw).getTime();
 
   const [, year, month, day, hour, minute] = match;
-  // A date without a time is treated as noon locally, avoiding midnight alerts.
+  // A date without a time is treated as noon GMT, avoiding midnight alerts.
   return zonedLocalToUtc(
     Number(year),
     Number(month),
     Number(day),
     hour === undefined ? 12 : Number(hour),
     minute === undefined ? 0 : Number(minute),
-    timeZone,
+    "UTC",
   );
 }
 
@@ -260,6 +270,16 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
     }
   }
   for (const season of Object.keys(releasedEpisodes)) releasedEpisodes[season] = [...new Set(releasedEpisodes[season])].sort((a, b) => a - b);
+  const previousReleases=item?.releasedEpisodes||{};
+  const dropsKnownEpisode=Object.entries(previousReleases).some(([season,numbers])=>
+    Array.isArray(numbers)&&numbers.some(number=>!(releasedEpisodes[season]||[]).includes(Number(number))));
+  const highestKnownSeason=Math.max(0,...Object.keys(previousReleases).map(Number));
+  const addsReleasedEpisode=Object.entries(releasedEpisodes).some(([season,numbers])=>
+    Number(season)>=highestKnownSeason&&numbers.some(number=>previousReleases[season]?.includes(number))&&
+    numbers.some(number=>number>Math.max(0,...previousReleases[season])));
+  const knownTime=Math.max(Date.parse(String(item.latestEpisodeDate||""))||0,Date.parse(String(item.nextEpisodeDate||""))||0);
+  const addsFutureEpisode=episodes.some(episode=>episodeReleaseTime(episode)>Math.max(now,knownTime));
+  if(dropsKnownEpisode&&!addsReleasedEpisode&&!addsFutureEpisode)return {...item,serverScheduleUpdatedAt:new Date(now).toISOString()};
   const released = episodes.filter((episode) => episodeReleaseTime(episode) > 0 && episodeReleaseTime(episode) <= now).sort((a, b) => episodeReleaseTime(a) - episodeReleaseTime(b));
   const future = episodes.filter((episode) => episodeReleaseTime(episode) > now).sort((a, b) => episodeReleaseTime(a) - episodeReleaseTime(b) || a.season - b.season || a.number - b.number);
   const latest = released.at(-1) || null, next = future[0] || null;
@@ -274,27 +294,40 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
     // pointer, so the release just passed is still eligible for its alert.
     scheduledEpisodeReleases: episodes.filter(episode => {
       const time = episodeReleaseTime(episode);
-      return time > 0 && time >= now - 2 * 86400000 && time <= now + 8 * 86400000;
-    }).map(episode => ({ season: episode.season, number: episode.number, raw: episodeUtcValue(episode) })),
+      return time > 0 && time >= now - 2 * 86400000 && time <= now + 14 * 86400000;
+    }).map(episode => ({ season: episode.season, number: episode.number, raw: episodeUtcValue(episode), ...(episode.name ? { title: String(episode.name) } : {}), ...(episode.airstamp ? { releaseTimeConfirmed: true } : {}) })),
     serverScheduleUpdatedAt: new Date(now).toISOString(),
     episodeScheduleVerified: true,
     airingSeason: latestSeason || null,
     latestEpisodeNum: latest?.number ?? null,
     latestEpisodeTitle: String(latest?.name || ""),
     latestEpisodeDate: episodeUtcValue(latest),
+    latestEpisodeTimeConfirmed: Boolean(latest?.airstamp),
     nextEpisodeNum: next?.number ?? null,
     nextEpisodeTitle: String(next?.name || ""),
     nextEpisodeDate: episodeUtcValue(next),
+    nextEpisodeTimeConfirmed: Boolean(next?.airstamp),
     nextSeasonNum: nextSeason > latestSeason ? nextSeason : "",
     nextSeasonDate: nextSeason > latestSeason ? episodeUtcValue(next) : "",
+      nextSeasonTimeConfirmed: nextSeason > latestSeason ? Boolean(next?.airstamp) : false,
     metadataUpdatedAt: new Date(now).toISOString(),
   };
 }
 
+function rotateServerScheduleRefreshQueue(items, now = Date.now(), batchSize = 12) {
+  if (!items.length) return [];
+  const batch = Math.max(1, Math.floor(batchSize));
+  const offset = (Math.floor(now / 60000) * batch) % items.length;
+  return [...items.slice(offset), ...items.slice(0, offset)].slice(0, batch);
+}
+
 function serverScheduleRefreshDue(item: Record<string, unknown>, now = Date.now()) {
-  if (!["Series", "Anime"].includes(String(item?.type || "")) || !item?.tvmazeShowId) return false;
+  if (!["Series", "Anime"].includes(String(item?.type || "")) || !String(item?.title||"").trim()) return false;
   const next = scheduledEventTime(item.nextEpisodeDate, "UTC"), refreshed = new Date(String(item.serverScheduleUpdatedAt || "")).getTime();
-  return !Array.isArray(item.scheduledEpisodeReleases) || !Number.isFinite(refreshed) || now - refreshed >= EPISODE_SCHEDULE_REFRESH_MS || (Number.isFinite(next) && next <= now);
+  const retryAfter = new Date(String(item.serverScheduleRetryAfter || "")).getTime();
+  if (Number.isFinite(retryAfter) && now < retryAfter) return false;
+  const missingTitles = Array.isArray(item.scheduledEpisodeReleases) && item.scheduledEpisodeReleases.some(episode => !String(episode?.title || episode?.name || "").trim());
+  return missingTitles || !Array.isArray(item.scheduledEpisodeReleases) || !Number.isFinite(refreshed) || now - refreshed >= EPISODE_SCHEDULE_REFRESH_MS || (Number.isFinite(next) && next <= now);
 }
 
 async function readLibraries(accountIds: string[]) {
@@ -307,24 +340,48 @@ async function privateLibrary(accountId: string) {
 }
 
 async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date.now()) {
-  const requests = new Map<string, Promise<unknown[] | null>>();
-  const load = (showId: unknown) => {
-    const key = String(showId);
-    if (!/^[1-9]\d*$/.test(key)) return Promise.resolve(null);
-    if (!requests.has(key)) requests.set(key, fetch(`https://api.tvmaze.com/shows/${key}/episodes`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6000) }).then(async (response) => { if (!response.ok) return null; const data = await response.json(); return Array.isArray(data) ? data : null; }).catch(() => null));
+  const identity=(item: Record<string, unknown>)=>{
+    const tvmaze=String(item.tvmazeShowId||"");
+    if (/^[1-9]\d*$/.test(tvmaze)) return "tvmaze:"+tvmaze;
+    return JSON.stringify(["lookup",String(item.imdbId||""),String(item.title||"").trim().toLowerCase(),String(item.releaseYear||"")]);
+  };
+  const requests = new Map<string, Promise<{showId:string;episodes:unknown[];broadcastPlatform:string} | null>>();
+  const load = (item: Record<string, unknown>) => {
+    const key=identity(item);
+    if (!requests.has(key)) requests.set(key,(async()=>{
+      try{
+        let showId=String(item.tvmazeShowId||"");
+        const read=async(url:string)=>{const response=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(6000)});return response.ok?await response.json():null;};
+        if(!/^[1-9]\d*$/.test(showId)){
+          const normal=(value:unknown)=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+          const imdb=String(item.imdbId||""),year=String(item.releaseYear||"");
+          const selected=/^tt\d+$/.test(imdb)?await read(`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(imdb)}`):null;
+          let matches=selected?[selected]:[];
+          if(!matches.length){const rows=await read(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(String(item.title))}`);matches=(Array.isArray(rows)?rows:[]).map(row=>row.show).filter(Boolean);}
+          matches=matches.filter(show=>normal(show.name)===normal(item.title)&&(!year||!show.premiered||show.premiered.slice(0,4)===year)&&(!imdb||!show.externals?.imdb||show.externals.imdb===imdb));
+          if(matches.length!==1||!matches[0].id)return null;
+          showId=String(matches[0].id);
+        }
+        const [episodes,show]=await Promise.all([
+          read(`https://api.tvmaze.com/shows/${showId}/episodes`),
+          item.broadcastPlatform||!item.platform?null:read(`https://api.tvmaze.com/shows/${showId}`).catch(()=>null),
+        ]);
+        const broadcastPlatform=String(show?.webChannel?.name||show?.network?.name||"");
+        return Array.isArray(episodes)?{showId,episodes,broadcastPlatform}:null;
+      }catch(_){return null;}
+    })());
     return requests.get(key)!;
   };
   // Bound work on cold scans and rotate through larger catalogues fairly.
-  const due = [...new Set(libraries.flatMap(library => (Array.isArray(library.items) ? library.items : []).filter(item => serverScheduleRefreshDue(item, now)).map(item => String(item.tvmazeShowId))))].sort();
-  const offset = due.length ? (Math.floor(now / 60000) * 60) % due.length : 0;
-  const queue = [...due.slice(offset), ...due.slice(0, offset)].slice(0, 60);
-  const results = new Map<string, unknown[]>();
+  const due=[...new Map(libraries.flatMap(library=>(Array.isArray(library.items)?library.items:[]).filter(item=>serverScheduleRefreshDue(item,now))).map(item=>[identity(item),item])).values()].sort((a,b)=>identity(a).localeCompare(identity(b)));
+  const queue = rotateServerScheduleRefreshQueue(due, now, 12);
+  const results = new Map<string, {showId:string;episodes:unknown[];broadcastPlatform:string} | null>();
   let cursor = 0;
   const deadline = Date.now() + 25000;
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
     while (cursor < queue.length && Date.now() < deadline) {
-      const key = queue[cursor++], episodes = await load(key);
-      if (episodes !== null) results.set(key, episodes);
+      const item=queue[cursor++],result=await load(item);
+      results.set(identity(item),result);
     }
   }));
   const refreshed = [];
@@ -333,14 +390,30 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
     let changed = false;
     for (let index = 0; index < items.length; index++) {
       if (!serverScheduleRefreshDue(items[index], now)) continue;
-      const episodes = results.get(String(items[index].tvmazeShowId));
-      if (!episodes) continue;
-      const updated = buildServerEpisodeSchedule(items[index], episodes, now);
-      if (JSON.stringify(updated) !== JSON.stringify(items[index])) { items[index] = updated; changed = true; }
+      const key = identity(items[index]);
+      if (!results.has(key)) continue; // A title outside the batch has not failed.
+      const result = results.get(key);
+      if (!result) {
+        const retryAfter = new Date(now + EPISODE_SCHEDULE_RETRY_MS).toISOString();
+        if (items[index].serverScheduleRetryAfter !== retryAfter) { items[index] = {...items[index],serverScheduleRetryAfter:retryAfter}; changed = true; }
+        continue;
+      }
+      const updated = buildServerEpisodeSchedule({...items[index],tvmazeShowId:result.showId,...(result.broadcastPlatform?{broadcastPlatform:result.broadcastPlatform}:{})}, result.episodes, now);
+      const missingTitles = Array.isArray(updated.scheduledEpisodeReleases) && updated.scheduledEpisodeReleases.some(episode => !String(episode?.title || episode?.name || "").trim());
+      const nextTime = scheduledEventTime(updated.nextEpisodeDate, "UTC");
+      const retryAfter = missingTitles ? new Date(now + EPISODE_SCHEDULE_REFRESH_MS).toISOString() : Number.isFinite(nextTime) && nextTime <= now ? new Date(now + EPISODE_SCHEDULE_RETRY_MS).toISOString() : null;
+      const saved = {...updated};
+      if (retryAfter) saved.serverScheduleRetryAfter = retryAfter;
+      else delete saved.serverScheduleRetryAfter;
+      if (JSON.stringify(saved) !== JSON.stringify(items[index])) { items[index] = saved; changed = true; }
     }
     if (changed) {
       const revision = Math.max(0, Number(library.revision || 0));
-      const changes=items.flatMap((item,index)=>item===source[index]?[]:[{id:String(item.id),set:Object.fromEntries(Object.entries(item).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(source[index][key])))}]);
+      const changes=items.flatMap((item,index)=>item===source[index]?[]:[{
+        id:String(item.id),
+        set:Object.fromEntries(Object.entries(item).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(source[index][key]))),
+        unset:Object.keys(source[index]).filter(key=>!Object.hasOwn(item,key)),
+      }]);
       const { data: result, error } = await db.rpc("watchlog_patch_library",{p_account:library.account_id,p_revision:revision,p_changes:changes});
       const saved=result?.ok===true;
       if (error) console.error("Server episode schedule save failed", error.code || error.message);
@@ -368,6 +441,7 @@ function plannedEvent(item: Record<string, unknown>) {
       kind: "episode",
       raw: nextEpisodeDate,
       number: item.nextEpisodeNum,
+      releaseTimeConfirmed: item.nextEpisodeTimeConfirmed === true,
     };
   }
   if (nextSeasonDate) {
@@ -375,10 +449,11 @@ function plannedEvent(item: Record<string, unknown>) {
       kind: "season",
       raw: nextSeasonDate,
       number: item.nextSeasonNum,
+      releaseTimeConfirmed: item.nextSeasonTimeConfirmed === true,
     };
   }
   if (filmReleaseDate) {
-    return { kind: "film", raw: filmReleaseDate, number: null };
+    return { kind: "film", raw: filmReleaseDate, number: null, releaseTimeConfirmed: item.filmReleaseTimeConfirmed === true };
   }
   return null;
 }
@@ -389,30 +464,67 @@ function reminderEvents(item: Record<string, unknown>) {
   // cancels pending eligibility without deleting the show or its episode
   // schedule. Clearing the preference makes its events eligible again.
   if (item.hideFromWeeklyReleases === true) return [];
-  if (!["Series", "Anime"].includes(String(item.type)) || !Array.isArray(item.scheduledEpisodeReleases)) {
+  if (!["Series", "Anime"].includes(String(item.type))) {
     const fallback = plannedEvent(item);
     return fallback ? [fallback] : [];
   }
-  const events = item.scheduledEpisodeReleases.map(episode => ({ kind: "episode", raw: String(episode.raw || ""), number: Number(episode.number), season: Number(episode.season) }));
+  // The mutable next pointer can advance before a scheduled scan, and a
+  // provider refresh can fail or leave an empty schedule. Keep all confirmed
+  // sources, preferring the current provider schedule for each episode.
+  const activeSeason = Number(item.airingSeason || item.curSeason || 0);
+  const confirmed = [...(Array.isArray(item.scheduledEpisodeReleases) ? item.scheduledEpisodeReleases : []), ...(Array.isArray(item.recurringWeeklySchedule?.episodes) ? item.recurringWeeklySchedule.episodes : [])];
+  const match = confirmed.find(episode => Number(episode?.number) === Number(item.nextEpisodeNum) && episode?.raw === item.nextEpisodeDate);
+  const nextSeason = Number(match?.season || (Number(item.nextEpisodeNum) === 1 ? item.nextSeasonNum || activeSeason : activeSeason));
+  const rows = [
+    ...(Array.isArray(item.recurringWeeklySchedule?.episodes) ? item.recurringWeeklySchedule.episodes : []),
+    { season: activeSeason, number: item.latestEpisodeNum, raw: item.latestEpisodeDate, releaseTimeConfirmed: item.latestEpisodeTimeConfirmed === true },
+    { season: nextSeason, number: item.nextEpisodeNum, raw: item.nextEpisodeDate, releaseTimeConfirmed: item.nextEpisodeTimeConfirmed === true },
+    ...(Array.isArray(item.scheduledEpisodeReleases) ? item.scheduledEpisodeReleases : []),
+  ];
+  const byEpisode = new Map();
+  for (const episode of rows) {
+    const raw = String(episode?.raw || "").trim(), number = Number(episode?.number), season = Number(episode?.season || 0);
+    if (!raw || !Number.isInteger(number) || number < 1 || !Number.isInteger(season) || season < 0) continue;
+    const key = `${season}:${number}`;
+    const previous = byEpisode.get(key);
+    byEpisode.set(key, { kind: "episode", raw, number, season, releaseTimeConfirmed: episode.releaseTimeConfirmed === true || (previous?.raw === raw && previous.releaseTimeConfirmed === true) });
+  }
+  const events = [...byEpisode.values()];
   if (item.nextSeasonDate && !events.some(event => event.season === Number(item.nextSeasonNum) && event.number === 1)) {
-    events.push({ kind: "season", raw: String(item.nextSeasonDate), number: Number(item.nextSeasonNum), season: Number(item.nextSeasonNum) });
+    events.push({ kind: "season", raw: String(item.nextSeasonDate), number: Number(item.nextSeasonNum), season: Number(item.nextSeasonNum), releaseTimeConfirmed: item.nextSeasonTimeConfirmed === true });
   }
   return events;
 }
 
 function reminderCopy(
   item: Record<string, unknown>,
-  event: { kind: string; number: unknown },
+  event: { kind: string; number: unknown; season?: unknown },
   leadHours: number,
+  eventTime?: number,
+  now = Date.now(),
 ) {
-  const name = String(item.title || "Tracked title");
-  const timing = leadHours === 24 ? "in 1 day" : `in ${leadHours} hours`;
-  const title = "Watch Logger Reminder";
-  const season = Number((event as { season?: unknown }).season || item.nextSeasonNum || item.airingSeason || 0);
-  const label = event.kind === "episode" && event.number
-    ? `${name} — ${season ? `S${season} ` : ""}E${event.number}`
-    : event.kind === "season" && event.number ? `${name} — Season ${event.number}` : name;
-  const body = leadHours === 0 ? `${label} is out now.` : `${label} releases ${timing}.`;
+  const title = String(item.title || "").replace(/\s+/g, " ").trim() || "Untitled";
+  const timing = leadHours === 1 ? "in 1 hour" : `in ${leadHours} hours`;
+  const season = Number(event.kind === "season" ? event.number : event.season || item.airingSeason || item.curSeason || item.nextSeasonNum);
+  const episode = Number(event.kind === "season" ? 1 : event.number);
+  const premiere = event.kind === "film" || (season === 1 && episode === 1);
+  const label = premiere ? "New show" : "New episode";
+  const numbers = !premiere && Number.isInteger(season) && season > 0 && Number.isInteger(episode) && episode > 0 ? ` · S${season} E${episode}` : "";
+  let message = `${label} airs ${timing}`;
+  if (Number.isFinite(eventTime)) {
+    const release = new Date(eventTime!);
+    const date = `${String(release.getUTCDate()).padStart(2, "0")}/${String(release.getUTCMonth() + 1).padStart(2, "0")}`;
+    const minutes = Math.max(1, Math.ceil((eventTime! - now) / 60000));
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+    const duration = [];
+    if (hours) duration.push(`${hours} hour${hours === 1 ? "" : "s"}`);
+    if (remainingMinutes) duration.push(`${remainingMinutes} minute${remainingMinutes === 1 ? "" : "s"}`);
+    message = eventTime! <= now ? `${label} is available` : `${label} airs in ${duration.join(" ")} · ${release.toISOString().slice(11, 16)} (${date})`;
+  } else if (leadHours === 0) {
+    message = `${label} is available`;
+  }
+  const body = `${message}${numbers}`;
   return { title, body };
 }
 
@@ -449,7 +561,7 @@ async function sendPush(
     JSON.stringify(payload),
     {
       vapidDetails,
-      TTL: 86400,
+      TTL: typeof payload.expiresAt === "number" ? Math.max(0, Math.min(86400, Math.floor((payload.expiresAt - Date.now()) / 1000))) : 86400,
       urgency: "high",
       signal: AbortSignal.timeout(12000),
     },
@@ -464,31 +576,34 @@ async function claimDelivery(
   scheduledFor: string,
   legacyKeys: string[] = [],
 ) {
-  const { data, error } = await db.rpc("watchlog_claim_push_delivery", {
-    p_subscription: row.id, p_account: accountId, p_item: itemId,
-    p_event_key: eventKey, p_scheduled_for: scheduledFor, p_legacy_keys: legacyKeys,
+  if (legacyKeys.length) {
+    const { data: sent, error } = await db.from("watchlog_push_deliveries").select("id").eq("subscription_id", row.id).in("event_key", legacyKeys).eq("status", "sent").limit(1);
+    if (error) throw error;
+    if (sent?.length) return null;
+  }
+  const {data,error}=await db.rpc("watchlog_claim_delivery",{
+    p_subscription:row.id,p_account:accountId,p_item:itemId,p_event:eventKey,p_scheduled:scheduledFor,
   });
-  if (error) throw error;
-  return data?.id ? data : null;
+  if(error)throw error;
+  return data;
 }
 
 async function finishDelivery(
-  delivery: { id: string; attempts: number; lease_token: string },
+  delivery: {id:string;attempts:number;leaseToken:string},
   _row: PushRow,
   error?: unknown,
 ) {
-  const code = statusCodeFor(error), exhausted = Number(delivery.attempts || 0) >= MAX_PUSH_ATTEMPTS;
-  const expired = Boolean(error) && (code === 404 || code === 410);
-  const retryMinutes = Math.min(60, Math.max(5, Number(delivery.attempts || 1) * 5));
-  const { data, error: finishError } = await db.rpc("watchlog_finish_push_delivery", {
-    p_delivery: delivery.id, p_lease: delivery.lease_token,
-    p_status: !error ? "sent" : expired || exhausted ? "expired" : "retry",
-    p_error: !error ? null : expired ? `Push subscription expired (${code})` : String((error as Error)?.message || error || "Push failed").slice(0,500),
-    p_next_attempt: error && !expired && !exhausted ? new Date(Date.now() + retryMinutes * 60000).toISOString() : null,
-    p_disable_subscription: expired,
+  const code=statusCodeFor(error),expired=code===404||code===410;
+  const exhausted=Number(delivery.attempts||0)>=MAX_PUSH_ATTEMPTS;
+  const status=!error?"sent":expired||exhausted?"expired":"retry";
+  const retryMinutes=Math.min(60,Math.max(5,Number(delivery.attempts||1)*5));
+  const {data,error:writeError}=await db.rpc("watchlog_finish_delivery",{
+    p_delivery:delivery.id,p_token:delivery.leaseToken,p_status:status,
+    p_error:error?String((error as Error)?.message||error||"Push failed").slice(0,500):null,
+    p_retry:status==="retry"?new Date(Date.now()+retryMinutes*60000).toISOString():null,p_disable:expired,
   });
-  if (finishError) throw finishError;
-  return data === true;
+  if(writeError)throw writeError;
+  if(data!==true)throw new Error("Notification acknowledgement lost its delivery lease.");
 }
 
 async function processPlannedReminders(
@@ -507,27 +622,36 @@ async function processPlannedReminders(
       Array.isArray(row.items) ? row.items : [],
     ]),
   );
+  if(globalThis.WatchLogRegionalReleases)await globalThis.WatchLogRegionalReleases.refresh([...byAccount.values()].flat(),{country:"GB",timeZone:"UTC",locale:"en-GB"});
   const now = Date.now();
   let sent = 0;
   let failed = 0;
 
   for (const subscription of subscriptions) {
     const items = byAccount.get(subscription.account_id) || [];
-    for (const item of items as Record<string, unknown>[]) {
+    for (const original of items as Record<string, unknown>[]) {
+      const item = globalThis.WatchLogRegionalReleases?.resolve(original, {country:"GB",timeZone:"UTC",locale:"en-GB"}) || original;
       const status = String(item?.status || "");
-      for (const event of reminderEvents(item)) {
+      for (const originalEvent of reminderEvents(item)) {
+      const event=globalThis.WatchLogRegionalReleases?.resolveEvent(item,originalEvent,{country:"GB",timeZone:"UTC",locale:"en-GB"})||originalEvent;
+      if(event.streamingUnconfirmed || (globalThis.WatchLogRegionalReleases && !item.releaseSchedule && !event.releaseSchedule))continue; // Never substitute a broadcast for streaming availability.
       const isPlanned = status === "Planned" || status === "Saved";
       // Every dated episode gets advance and release-time alerts regardless of
       // whether the tracked title is Planned, Watching, or Watched.
       if (!isPlanned && event.kind !== "episode") continue;
-      const eventTime = scheduledEventTime(event.raw, subscription.time_zone);
+      const eventTime = scheduledEventTime(event.raw, "UTC");
       if (!Number.isFinite(eventTime)) continue;
 
-      const leadTimes = event.kind === "episode" ? [24, 6, 0] : [24, 6];
+      const leadTimes = [24, 6, 0];
       for (const leadHours of leadTimes) {
+        if(/^\d{4}-\d{2}-\d{2}$/.test(event.raw))continue; // A date alone does not confirm an availability time.
         const reminderTime = eventTime - leadHours * 60 * 60 * 1000;
-        // Deliver within 24 hours after a missed scheduled scan, but never early.
-        if (reminderTime > now || reminderTime < now - 24 * 60 * 60 * 1000) {
+        // A new phone connection starts with upcoming alerts, never a replay
+        // of reminders that became due before this subscription existed.
+        const registeredAt = Date.parse(subscription.created_at || "");
+        if (Number.isFinite(registeredAt) && reminderTime < registeredAt) continue;
+        // Allow a brief scheduler/network retry, not hours of release catch-up.
+        if (!reminderStageIsDue(eventTime, leadHours, now)) {
           continue;
         }
 
@@ -546,29 +670,39 @@ async function processPlannedReminders(
         );
         if (!delivery) continue;
 
-        const copy = reminderCopy(item, event, leadHours);
+        const copy = reminderCopy(item, event, leadHours, eventTime, now);
         const payload = {
           title: copy.title,
           body: copy.body,
+          expiresAt: reminderTime + 15 * 60000,
           tag: `watchlog-${await sha256(eventKey).then((v) => v.slice(0, 24))}`,
-          data: { url: "./", itemId, eventKey, kind: "reminder" },
+          data: { url: "./", itemId, accountId:subscription.account_id, eventKey, kind: "reminder" },
         };
 
         try {
           await sendPush(subscription, config, payload);
-          await finishDelivery(delivery, subscription);
-          sent++;
         } catch (pushError) {
           console.error("Planned reminder push failed", statusCodeFor(pushError));
           await finishDelivery(delivery, subscription, pushError);
-          failed++;
+          failed++;continue;
         }
+        // A failed database acknowledgement must not be mistaken for a push
+        // failure or clear the lease. Report it and retain the uncertain send.
+        await finishDelivery(delivery, subscription);
+        sent++;
       }
       }
     }
   }
 
   return { sent, failed };
+}
+
+function reminderStageIsDue(eventTime: number, leadHours: number, now: number) {
+  const hour = 3600000;
+  const due = eventTime - leadHours * hour;
+  const expires = due + 15 * 60000;
+  return Number.isFinite(eventTime) && now >= due && now < expires;
 }
 
 async function processCron(req: Request) {
@@ -603,7 +737,7 @@ async function processCron(req: Request) {
   const { data, error } = await db
     .from("watchlog_push_subscriptions")
     .select(
-      "id,account_id,endpoint,p256dh,auth,expiration_time,time_zone,locale,enabled",
+      "id,account_id,endpoint,p256dh,auth,expiration_time,time_zone,locale,enabled,created_at",
     )
     .eq("enabled", true);
   if (error) throw error;
@@ -642,6 +776,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "deployment_status") {
+      if(!await verifyDeploymentToken(req,body))return json({error:"A signed deployment workflow identity is required."},401);
       const runId = String(body.runId || "").slice(0, 24);
       const runNumber = String(body.runNumber || "").slice(0, 24);
       const runAttempt = String(body.runAttempt || "1").slice(0, 12);
@@ -652,18 +787,11 @@ Deno.serve(async (req: Request) => {
       const commitUrl = String(body.commitUrl || "");
       const allowedStatuses = new Set(["success", "failure", "cancelled", "skipped"]);
       if (!/^\d+$/.test(runId) || !/^\d+$/.test(runNumber) || !/^\d+$/.test(runAttempt) || !/^[a-f0-9]{40}$/.test(sha) || !allowedStatuses.has(status)) return json({ error: "Invalid workflow status payload" }, 400);
-      try {
-        await authenticateDeploymentRequest(req, { runId, runNumber, runAttempt, sha },
-          (token: string, options: Parameters<typeof jwtVerify>[2]) => jwtVerify(token, githubActionsKeys, options));
-      } catch (_) {
-        return json({ error: "A verified deployment workflow identity is required." }, 401);
-      }
       // Keep the GitHub credential server-side; never forward the workflow token.
       const githubToken = Deno.env.get("WATCHLOG_GITHUB_TOKEN") || "";
-      if (!githubToken) return json({ error: "Run verification is not configured" }, 503);
       const githubHeaders = {
         "Accept": "application/vnd.github+json",
-        "Authorization": `Bearer ${githubToken}`,
+        ...(githubToken?{"Authorization": `Bearer ${githubToken}`}:{ }),
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "WatchLogger-Run-Status",
       };
@@ -683,7 +811,7 @@ Deno.serve(async (req: Request) => {
         sha: String(verifiedRun.head_sha || "").toLowerCase() !== sha.toLowerCase(),
         active: verifiedRun.status !== "in_progress",
         // The workflow is still executing this always() step, so GitHub has
-        // not published its conclusion yet. Signed claims already bind the caller.
+        // not published its conclusion yet. The scoped token proves run access.
         conclusion: verifiedRun.conclusion !== null && verifiedRun.conclusion !== undefined,
         workflow: Number(verifiedRun.workflow_id) !== 344533582,
       };
@@ -711,13 +839,13 @@ Deno.serve(async (req: Request) => {
         if (!delivery) continue;
         try {
           await sendPush(row, config, { title, body: bodyText, tag: `watchlog-change-${runId}-${runAttempt}`, data: { url: "./", workflowRunNumber: runNumber, runAttempt, failureSummary, sha, status, commitUrl } });
-          await finishDelivery(delivery, row);
-          delivered++;
         } catch (pushError) {
           await finishDelivery(delivery, row, pushError);
           failed++;
           console.error("Owner push-status delivery failed", statusCodeFor(pushError) || String((pushError as Error)?.message || pushError).slice(0, 200));
+          continue;
         }
+        await finishDelivery(delivery, row);delivered++;
       }
       const duplicate = (subscriptions || []).length > 0 && delivered === 0 && failed === 0;
       return json({ ok: true, delivered, failed, status, duplicate });
@@ -763,7 +891,7 @@ Deno.serve(async (req: Request) => {
                 ? null
                 : Number(input.expirationTime),
             time_zone: validTimeZone(body.timeZone),
-            locale: String(body.locale || "en").slice(0, 40),
+            locale: "en-GB",
             enabled: true,
             last_seen_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
@@ -781,7 +909,9 @@ Deno.serve(async (req: Request) => {
       if (endpoint) {
         const { error } = await db
           .from("watchlog_push_subscriptions")
-          .delete()
+          // Retain identity and delivery receipts when this device pauses.
+          // Signing back in must not create a new registration or lose deduplication.
+          .update({ enabled: false, updated_at: new Date().toISOString() })
           .eq("account_id", session.accountId)
           .eq("endpoint", endpoint);
         if (error) throw error;
@@ -791,14 +921,15 @@ Deno.serve(async (req: Request) => {
 
     if (action === "status") {
       const endpoint = String(body.endpoint || "");
-      const { data } = endpoint
+      const { data, error } = endpoint
         ? await db
             .from("watchlog_push_subscriptions")
             .select("enabled")
             .eq("account_id", session.accountId)
             .eq("endpoint", endpoint)
             .maybeSingle()
-        : { data: null };
+        : { data: null, error: null };
+      if (error) throw error;
       return json({ ok: true, enabled: Boolean(data?.enabled) });
     }
 
@@ -808,7 +939,7 @@ Deno.serve(async (req: Request) => {
       const [deliveries, library, subscriptions] = await Promise.all([
         db.from("watchlog_push_deliveries").select("item_id,event_key,scheduled_for,status,attempts,next_attempt_at,sent_at,last_error,updated_at").eq("account_id", session.accountId).order("updated_at", { ascending: false }).limit(50),
         privateLibrary(session.accountId),
-        db.from("watchlog_push_subscriptions").select("time_zone").eq("account_id", session.accountId).eq("enabled", true),
+        db.from("watchlog_push_subscriptions").select("time_zone,locale").eq("account_id", session.accountId).eq("enabled", true),
       ]);
       for (const result of [deliveries, library, subscriptions]) if (result.error) throw result.error;
       const items = (Array.isArray(library.data?.items) ? library.data.items : []) as Record<string, unknown>[];
@@ -817,16 +948,23 @@ Deno.serve(async (req: Request) => {
         ...(deliveries.data || []).filter(row => !String(row.event_key).startsWith("workflow-status:")).map(row => ({ ...row, title: titles.get(String(row.item_id)) || "Removed title", label: String(row.event_key).match(/episode:s\d+e\d+/)?.[0].replace("episode:", "") || "Release reminder", event_key: undefined })),
       ].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 50);
       const now = Date.now(), upcoming = [], seen = new Set<string>();
-      for (const subscription of subscriptions.data || []) for (const item of items) for (const event of reminderEvents(item)) {
+      for (const subscription of subscriptions.data || []) for (const original of items) {
+        const viewer={country:"GB",timeZone:"UTC",locale:"en-GB"};
+        const item=globalThis.WatchLogRegionalReleases?.resolve(original,viewer)||original;
+        for (const originalEvent of reminderEvents(item)) {
+        const event=globalThis.WatchLogRegionalReleases?.resolveEvent(item,originalEvent,viewer)||originalEvent;
+        if(event.streamingUnconfirmed||(globalThis.WatchLogRegionalReleases&&!item.releaseSchedule&&!event.releaseSchedule))continue;
         if (event.kind !== "episode" && !["Planned", "Saved"].includes(String(item.status))) continue;
-        const release = scheduledEventTime(event.raw, subscription.time_zone);
-        for (const lead of event.kind === "episode" ? [24, 6, 0] : [24, 6]) {
+        const release = scheduledEventTime(event.raw, "UTC");
+        for (const lead of [24, 6, 0]) {
           const due = release - lead * 3600000;
+          if(/^\d{4}-\d{2}-\d{2}$/.test(event.raw))continue;
           if (!Number.isFinite(due) || due <= now || due >= now + 7 * 86400000) continue;
           const key = `${item.id}:${event.kind}:${event.raw}:${event.number}:${due}`;
           if (seen.has(key)) continue; seen.add(key);
           upcoming.push({title: String(item.title || "Tracked title"), scheduled_for: new Date(due).toISOString(), label: `${event.kind === "episode" ? "Episode " + event.number : event.kind === "season" ? "Season " + event.number : "Film"} · ${lead ? lead + " hours before" : "At release"}`});
         }
+      }
       }
       upcoming.sort((a,b) => Date.parse(a.scheduled_for) - Date.parse(b.scheduled_for));
       const suppressed = items.filter(item => item.hideFromWeeklyReleases === true).map(item => ({title:String(item.title||"Tracked title"),status:"suppressed",label:"Weekly Releases exclusion"}));
@@ -845,13 +983,16 @@ Deno.serve(async (req: Request) => {
       const delivery = await claimDelivery(row as PushRow, session.accountId, "test-reminder", eventKey, new Date().toISOString());
       if (!delivery) return json({ ok: true, duplicate: true, status: "already_sent" });
       try {
-        await sendPush(row as PushRow, config, { title: "Watched Logger test", body: "Background reminders are connected on this device.", tag: `watchlog-test-${requestId}`, data: { url: "./", test: true } });
-        await finishDelivery(delivery, row as PushRow);
-        return json({ ok: true, status: "sent" });
+        await sendPush(row as PushRow, config, { title: "Test reminder", body: "Notifications are connected.", tag: `watchlog-test-${requestId}`, data: { url: "./", test: true } });
       } catch (error) {
         await finishDelivery(delivery, row as PushRow, error);
-        throw error;
+        const code = statusCodeFor(error);
+        return code === 404 || code === 410
+          ? json({ error: "This device's notification connection expired. Reconnect reminders.", code: "push_subscription_expired" }, 410)
+          : json({ error: "The push service could not accept the test. Try again shortly.", code: "push_delivery_failed" }, 502);
       }
+      await finishDelivery(delivery, row as PushRow);
+      return json({ ok: true, status: "sent" });
     }
 
     return json({ error: "Unknown action." }, 400);
@@ -860,3 +1001,4 @@ Deno.serve(async (req: Request) => {
     return json({ error: "WatchLog reminder service error." }, 500);
   }
 });
+

@@ -4,3 +4,4 @@ build-info.js
 supabase/.temp/
 
 asset-manifest.json
+.DS_Store

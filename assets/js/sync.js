@@ -28,8 +28,7 @@
   }
 
   function setSync(text,state="ok"){
-    const visibleText=/^(Syncing|Saving)/i.test(text)?`Syncing · ${text}`:state==="warn"?`Needs attention · ${text}`:`Synced · ${text}`;
-    syncStatus.textContent=visibleText;syncDot.className=`sync-dot ${state==="ok"?"ok":state==="warn"?"warn":""}`;
+    syncStatus.textContent=text;syncDot.className=`sync-dot ${state==="ok"?"ok":state==="warn"?"warn":""}`;
     const quick=document.getElementById("quick-sync-status");
     const quickLabel=quick?.querySelector?.("span");
     if(quick&&quickLabel){const pending=/^(Syncing|Saving)/i.test(text),attention=state==="warn"&&!pending;quick.dataset.state=pending?"syncing":attention?"attention":"ok";quickLabel.textContent=pending?"Syncing":attention?"Needs attention":"Synced";}
@@ -99,10 +98,11 @@
     const snap=await readLegacyLocalSnapshotById(id);if(!snap?.profile)return;
     if(!authEmail.value&&snap.profile.email)authEmail.value=snap.profile.email;
     if(!authName.value&&snap.profile.display_name)authName.value=snap.profile.display_name;
-    if(Array.isArray(snap.items)&&snap.items.length)showMessage(`Found ${snap.items.length} title(s) from the previous on-device Watched Logger account. Creating a PIN account with this email will carry them into cloud sync.`,"info");
+    if(Array.isArray(snap.items)&&snap.items.length)showMessage(`Found ${snap.items.length} title(s) from the previous on-device Watch Tracker account. Creating a PIN account with this email will carry them into cloud sync.`,"info");
   }
 
   const LOCAL_WRITER_ID=uuid();
+  const confirmedLibraryDeletes=new Set();
   function cloneLibrarySnapshot(items){
     try{if(typeof structuredClone==="function")return structuredClone(Array.isArray(items)?items:[]);}catch(_){}
     return JSON.parse(JSON.stringify(Array.isArray(items)?items:[]));
@@ -122,13 +122,31 @@
       cacheRevision:Number(overrides.cacheRevision)||0,
       localBaseItems:cloneLibrarySnapshot(Array.isArray(overrides.localBaseItems)?overrides.localBaseItems:
         activePersistenceContext(latestLocalSnapshot)?latestLocalSnapshot.items:(overrides.baseItems||cloudBaseItems)),
-      legacyMigrationEmail:overrides.legacyMigrationEmail||"",
       baseItems:Array.isArray(overrides.baseItems)?overrides.baseItems:cloudBaseItems,
-      expectedRevision:Math.max(0,Number(overrides.expectedRevision??cloudRevision)||0)
+      expectedRevision:Math.max(0,Number(overrides.expectedRevision??cloudRevision)||0),
+      confirmedDeletes:overrides.confirmedDeletes||(typeof confirmedLibraryDeletes==='undefined'?[]:[...confirmedLibraryDeletes])
     };
   }
 
-  function sameSyncValue(a,b){return canonicalRecordJSON(a)===canonicalRecordJSON(b);}
+  function sameSyncValue(a,b){
+    // Compare decoded library values in place. Canonicalizing both sides
+    // allocates and sorts two complete JSON trees on every save or rebase.
+    if(a===b)return true;
+    if(typeof a==="number"&&!Number.isFinite(a))a=null;
+    if(typeof b==="number"&&!Number.isFinite(b))b=null;
+    if(a===b)return true;
+    if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;
+    if(Array.isArray(a)||Array.isArray(b)){
+      if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+      for(let i=0;i<a.length;i++)if(!sameSyncValue(a[i]??null,b[i]??null))return false;
+      return true;
+    }
+    for(const key of Object.keys(a)){
+      if(a[key]!==undefined&&(!Object.hasOwn(b,key)||!sameSyncValue(a[key],b[key])))return false;
+    }
+    for(const key of Object.keys(b))if(b[key]!==undefined&&(!Object.hasOwn(a,key)||a[key]===undefined))return false;
+    return true;
+  }
   function mergeEpisodeSetChanges(baseValue,localValue,remoteValue){
     const toSets=value=>{
       const result={};
@@ -157,20 +175,35 @@
       if(key==="id")continue;
       const before=baseItem?.[key],local=localItem?.[key],remote=remoteItem?.[key];
       if(sameSyncValue(local,before))continue;
-      if(key==="watchedEpisodes"&&!sameSyncValue(remote,before))merged[key]=mergeEpisodeSetChanges(before,local,remote);
+      if(key==="lists"&&!sameSyncValue(remote,before)){
+        const previous=new Set(Array.isArray(before)?before:[]),next=new Set(Array.isArray(local)?local:[]),values=new Set(Array.isArray(remote)?remote:[]);
+        for(const name of previous)if(!next.has(name))values.delete(name);
+        for(const name of next)if(!previous.has(name))values.add(name);
+        merged[key]=[...values];
+      }
+      else if(key==="watchedEpisodes"&&!sameSyncValue(remote,before))merged[key]=mergeEpisodeSetChanges(before,local,remote);
       else if(key==="episodeHistory"&&!sameSyncValue(remote,before))merged[key]=mergeEpisodeHistory(before,local,remote);
       else if(local===undefined)delete merged[key];
       else merged[key]=local;
     }
     merged.updatedAt=[localItem?.updatedAt,remoteItem?.updatedAt].filter(Boolean).sort((a,b)=>toMillis(b)-toMillis(a))[0]||merged.updatedAt;
     if(merged.watchedEpisodes&&(!sameSyncValue(baseItem?.watchedEpisodes,localItem?.watchedEpisodes)||!sameSyncValue(baseItem?.watchedEpisodes,remoteItem?.watchedEpisodes))){
-      const highest=Object.entries(merged.watchedEpisodes).flatMap(([season,episodes])=>episodes.map(episode=>[Number(season),Number(episode)])).sort((a,b)=>b[0]-a[0]||b[1]-a[1])[0];
-      merged.curSeason=highest?.[0]||null;merged.curEp=highest?.[1]||null;
+      let highestSeason=0,highestEpisode=0,completed=0;
+      const verifiedSeasons=Number(merged.verifiedCompletedSeasons||0);
+      for(const [key,episodes] of Object.entries(merged.watchedEpisodes)){
+        const season=Number(key),count=Math.floor(Number(merged.episodeCounts?.[key]||0));
+        for(const raw of episodes){
+          const episode=Number(raw);
+          if(season>highestSeason||(season===highestSeason&&episode>highestEpisode)){highestSeason=season;highestEpisode=episode;}
+        }
+        if(season>verifiedSeasons||!Number.isFinite(count)||count<1||count>episodes.length)continue;
+        const watched=new Set(episodes);
+        let episode=1;while(episode<=count&&watched.has(episode))episode++;
+        if(episode>count)completed++;
+      }
+      merged.curSeason=highestSeason||null;merged.curEp=highestEpisode||null;
       merged.lastWatchedSeason=merged.curSeason;merged.lastWatchedEpisode=merged.curEp;
-      merged.watchedSeasons=Object.entries(merged.watchedEpisodes).filter(([season,episodes])=>{
-        const count=Number(merged.episodeCounts?.[season]||0);
-        return Number(season)<=Number(merged.verifiedCompletedSeasons||0)&&count>0&&Array.from({length:count},(_,i)=>i+1).every(episode=>episodes.includes(episode));
-      }).length;
+      merged.watchedSeasons=completed;
     }
     return merged;
   }
@@ -181,82 +214,127 @@
     return conflicts;
   }
 
-  function replayLocalChanges(baseItems,localItems,remoteItems){
+  function replayLocalChanges(baseItems,localItems,remoteItems,onRemovedEdit){
     const base=new Map((Array.isArray(baseItems)?baseItems:[]).filter(item=>item?.id).map(item=>[String(item.id),item]));
     const local=new Map((Array.isArray(localItems)?localItems:[]).filter(item=>item?.id).map(item=>[String(item.id),item]));
     const remote=new Map((Array.isArray(remoteItems)?remoteItems:[]).filter(item=>item?.id).map(item=>[String(item.id),item]));
     for(const [id,baseItem] of base){
       if(!local.has(id)){remote.delete(id);continue;}
       const localItem=local.get(id);
-      if(!remote.has(id)){if(!sameSyncValue(localItem,baseItem))remote.set(id,localItem);continue;}
-      if(remote.has(id)&&!sameSyncValue(localItem,baseItem))remote.set(id,mergeRecordChanges(baseItem,localItem,remote.get(id)));
+      if(sameSyncValue(localItem,baseItem))continue;
+      if(!remote.has(id)){onRemovedEdit?.(localItem);continue;}
+      remote.set(id,mergeRecordChanges(baseItem,localItem,remote.get(id)));
     }
     for(const [id,localItem] of local)if(!base.has(id))remote.set(id,localItem);
     return Array.from(remote.values());
   }
 
+  function storeRemovedEdits(store,accountId,drafts){
+    if(!drafts.length)return;
+    const request=store.get("removed-title-edits");
+    request.onsuccess=()=>{
+      const previous=request.result?.userId===accountId?request.result.items:[];
+      const items=new Map((previous||[]).map(item=>[String(item.id),item]));
+      for(const draft of drafts){
+        const id=String(draft.id),saved=items.get(id);
+        if(!saved||toMillis(draft.updatedAt)>=toMillis(saved.updatedAt))items.set(id,draft);
+      }
+      store.put({key:"removed-title-edits",userId:accountId,items:[...items.values()]});
+    };
+  }
+
+  async function rebaseAndSaveRemovedEdits(base,local,remote,context){
+    const drafts=[];
+    const items=replayLocalChanges(base,local,remote,item=>drafts.push(item));
+    if(!drafts.length)return items;
+    const {db,accountId}=context;
+    if(!db)throw new Error("On-device storage is needed to preserve edits to removed titles.");
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction("data","readwrite");
+      storeRemovedEdits(tx.objectStore("data"),accountId,drafts);
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error("Could not save edits to removed titles."));
+    });
+    if(activePersistenceContext(context)&&typeof document!=="undefined")notifyRemovedEdits();
+    return items;
+  }
+
   async function acknowledgeCloudSnapshot(originalSnapshot,savedSnapshot,result){
+    const drafts=[];
+    const keepDraft=item=>drafts.push(item);
     let revision=Math.max(0,Number(result?.revision)||0);
     if(activePersistenceContext(originalSnapshot)&&cloudRevision>revision){
       revision=cloudRevision;
       savedSnapshot=createLibrarySnapshot(cloudBaseItems,{...savedSnapshot,expectedRevision:revision});
     }
     if(activePersistenceContext(originalSnapshot)){
+      const libraryChanged=!sameSyncValue(originalSnapshot.items,savedSnapshot.items);
       /* A reply may include another device's changes. Rebase only edits made
          after this request, so the next request cannot repeat an old edit or
          resurrect a title removed remotely. Do this before yielding to IDB. */
       for(const pending of new Set([latestLocalSnapshot,queuedLocalSnapshot,queuedCloudSnapshot])){
         if(!pending||!activePersistenceContext(pending)||pending.sequence<=originalSnapshot.sequence)continue;
-        pending.items=replayLocalChanges(originalSnapshot.items,pending.items,savedSnapshot.items);
-        pending.localBaseItems=replayLocalChanges(originalSnapshot.items,pending.localBaseItems||pending.baseItems,savedSnapshot.items);
+        pending.items=replayLocalChanges(originalSnapshot.items,pending.items,savedSnapshot.items,keepDraft);
         pending.json=JSON.stringify(pending.items);
         pending.baseItems=savedSnapshot.items;pending.expectedRevision=revision;
       }
       mediaItems=localSaveSequence>originalSnapshot.sequence
-        ? replayLocalChanges(originalSnapshot.items,mediaItems,savedSnapshot.items)
+        ? replayLocalChanges(originalSnapshot.items,mediaItems,savedSnapshot.items,keepDraft)
         : cloneLibrarySnapshot(savedSnapshot.items);
       setCloudBaseline(savedSnapshot.items,revision,originalSnapshot.accountId);
-      render();
-      if(!sameSyncValue(originalSnapshot.items,savedSnapshot.items))window.WatchLogGallery?.refreshCurrent?.();
+      if(typeof confirmedLibraryDeletes!=='undefined')for(const id of originalSnapshot.confirmedDeletes||[])if(!savedSnapshot.items.some(item=>String(item.id)===id)&&!(latestLocalSnapshot?.sequence>originalSnapshot.sequence&&latestLocalSnapshot.confirmedDeletes?.includes(id)))confirmedLibraryDeletes.delete(id);
+      if(libraryChanged){render();window.WatchLogGallery?.refreshCurrent?.();}
     }
-    const cached=await acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision);
+    const cached=await acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts);
     if(cached&&activePersistenceContext(originalSnapshot)){
-      // A different tab may have saved while this cloud request was in flight.
-      // Bring that durable edit into this tab and keep it queued for upload.
-      mediaItems=replayLocalChanges(savedSnapshot.items,mediaItems,cached.items);
+      // Reconcile this tab with edits committed by another tab while the
+      // cloud request was in flight. IndexedDB is the shared durable source.
+      const previousMedia=mediaItems;
+      mediaItems=replayLocalChanges(savedSnapshot.items,mediaItems,cached.items,keepDraft);
       for(const pending of new Set([latestLocalSnapshot,queuedLocalSnapshot,queuedCloudSnapshot])){
         if(!pending||!activePersistenceContext(pending)||pending.sequence<=originalSnapshot.sequence)continue;
-        pending.items=replayLocalChanges(savedSnapshot.items,pending.items,cached.items);
-        pending.localBaseItems=replayLocalChanges(savedSnapshot.items,pending.localBaseItems||pending.baseItems,cached.items);
+        pending.items=replayLocalChanges(savedSnapshot.items,pending.items,cached.items,keepDraft);
+        pending.localBaseItems=cloneLibrarySnapshot(cached.items);
         pending.json=JSON.stringify(pending.items);pending.baseItems=cached.cloudItems;pending.expectedRevision=cached.cloudRevision;
+        pending.confirmedDeletes=[...new Set([...(cached.confirmedDeletes||[]),...(pending.confirmedDeletes||[])])];
       }
       if(cached.dirty){
         const pending=latestLocalSnapshot&&latestLocalSnapshot.sequence>originalSnapshot.sequence?latestLocalSnapshot:
-          createLibrarySnapshot(mediaItems,{baseItems:cached.cloudItems,expectedRevision:cached.cloudRevision,localBaseItems:cached.items,cacheRevision:cached.localRevision});
+          createLibrarySnapshot(mediaItems,{baseItems:cached.cloudItems,expectedRevision:cached.cloudRevision,localBaseItems:cached.items,cacheRevision:cached.localRevision,confirmedDeletes:cached.confirmedDeletes});
         latestLocalSnapshot=pending;queuedCloudSnapshot=pending;markPending(true,originalSnapshot.accountId);
       }
-      render();
+      if(!sameSyncValue(previousMedia,mediaItems)){render();window.WatchLogGallery?.refreshCurrent?.();}
     }
+    if(drafts.length&&activePersistenceContext(originalSnapshot)&&typeof document!=="undefined")notifyRemovedEdits();
     /* A delayed callback can enqueue this same snapshot again. Its accepted
        baseline must now describe the accepted revision, including remote edits. */
     originalSnapshot.items=cloneLibrarySnapshot(savedSnapshot.items);
     originalSnapshot.json=JSON.stringify(originalSnapshot.items);
     originalSnapshot.baseItems=originalSnapshot.items;originalSnapshot.expectedRevision=revision;
+    originalSnapshot.localBaseItems=cloneLibrarySnapshot(cached?.items||savedSnapshot.items);
+    if(cached)originalSnapshot.cacheRevision=cached.localRevision;
   }
 
-  function acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision){
-    const db=originalSnapshot.db;if(!db)return Promise.resolve(false);
+  function acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts=[]){
+    const db=originalSnapshot.db;
+    if(!db)return drafts.length?Promise.reject(new Error("Could not save edits to removed titles on this device.")):Promise.resolve(false);
     return new Promise((resolve,reject)=>{
-      /* Read and update in one transaction: a newer device save cannot land
-         between the sequence check and the acknowledgement. */
       const tx=db.transaction("data","readwrite"),store=tx.objectStore("data"),request=store.get("library");
       let acknowledged=null;
       request.onsuccess=()=>{
         const record=request.result;
-        if(record?.userId!==originalSnapshot.accountId||Number(record.cloudRevision||0)>revision)return;
-        const items=replayLocalChanges(originalSnapshot.items,record.items,savedSnapshot.items);
+        if(record?.userId!==originalSnapshot.accountId||Number(record.cloudRevision||0)>revision){
+          storeRemovedEdits(store,originalSnapshot.accountId,drafts);
+          return;
+        }
+        const sequence=Math.max(Number(record.localSequence)||0,originalSnapshot.sequence);
+        const items=replayLocalChanges(originalSnapshot.items,record.items,savedSnapshot.items,item=>drafts.push(item));
         const json=JSON.stringify(items);
-        acknowledged={...record,items,json,dirty:json!==savedSnapshot.json,cloudItems:savedSnapshot.items,cloudRevision:revision,localRevision:(Number(record.localRevision)||0)+1,updatedAt:nowISO()};
+        const acceptedDeletes=new Set(Number(record.localSequence||0)>originalSnapshot.sequence?[]:originalSnapshot.confirmedDeletes||[]);
+        acknowledged={...record,items,json,dirty:!sameSyncValue(items,savedSnapshot.items),cloudItems:savedSnapshot.items,cloudRevision:revision,localSequence:sequence,
+          localRevision:(Number(record.localRevision)||0)+1,confirmedDeletes:(record.confirmedDeletes||[]).filter(id=>!acceptedDeletes.has(id)),updatedAt:nowISO()};
+        storeRemovedEdits(store,originalSnapshot.accountId,drafts);
         store.put(acknowledged);
       };
       tx.oncomplete=()=>{
@@ -296,15 +374,27 @@
   async function uploadCloudLibrary(snapshot){
     let outgoing=snapshot;
     for(let attempt=0;attempt<3;attempt++){
-      const requestBody=JSON.stringify({action:"save",expectedRevision:outgoing.expectedRevision,changes:libraryChangeSet(outgoing.baseItems,outgoing.items)});
+      const changes=libraryChangeSet(outgoing.baseItems,outgoing.items),removed=new Set(changes.filter(change=>change.delete).map(change=>change.id));
+      const confirmedDeletes=(outgoing.confirmedDeletes||[]).filter(id=>removed.has(id));
+      const requestBody=JSON.stringify({action:"save",expectedRevision:outgoing.expectedRevision,changes,...(confirmedDeletes.length?{confirmedDeletes}:{})});
       try{
         const result=await pinApi("save",{},outgoing.token,requestBody);
         await acknowledgeCloudSnapshot(snapshot,outgoing,result);
         return result;
       }catch(error){
+        if(error?.code==="library_safety_block"&&Array.isArray(error.items)&&Number.isSafeInteger(Number(error.revision))&&attempt<2){
+          // Discard only the unexpected deletions. Preserve title edits/adds
+          // and merge against the server library protected by its revision lock.
+          const retained=new Map(outgoing.items.map(item=>[String(item.id),item]));
+          for(const item of error.items)if(!retained.has(String(item.id)))retained.set(String(item.id),item);
+          const merged=await rebaseAndSaveRemovedEdits(outgoing.baseItems,[...retained.values()],error.items,outgoing);
+          outgoing=createLibrarySnapshot(merged,{...outgoing,sequence:snapshot.sequence,baseItems:error.items,expectedRevision:Number(error.revision)});
+          showAppToast("Protected your library: unexpected removals were blocked and your saved titles restored.","warn",8000);
+          continue;
+        }
         if(!["revision_conflict","duplicate_title"].includes(error?.code)||!Array.isArray(error.items)||!Number.isSafeInteger(Number(error.revision))||attempt===2)throw error;
         detectedSyncConflictCount+=detectSyncConflicts(outgoing.baseItems,outgoing.items,error.items).length;
-        const merged=deduplicateLibrary(replayLocalChanges(outgoing.baseItems,outgoing.items,error.items)).items;
+        const merged=deduplicateLibrary(await rebaseAndSaveRemovedEdits(outgoing.baseItems,outgoing.items,error.items,outgoing)).items;
         outgoing=createLibrarySnapshot(merged,{...outgoing,sequence:snapshot.sequence,baseItems:error.items,expectedRevision:Number(error.revision)});
       }
     }
@@ -318,10 +408,7 @@
        edits happen quickly, only the newest waiting snapshot is written. */
     if(!queuedLocalSnapshot||queuedLocalSnapshot.accountId!==snapshot.accountId||snapshot.sequence>=queuedLocalSnapshot.sequence){
       if(queuedLocalSnapshot?.accountId===snapshot.accountId){
-        // A coalesced-away edit was never written. Carry its original view
-        // forward so the replacement includes every queued local change.
         snapshot.localBaseItems=cloneLibrarySnapshot(queuedLocalSnapshot.localBaseItems||queuedLocalSnapshot.baseItems);
-        snapshot.legacyMigrationEmail ||= queuedLocalSnapshot.legacyMigrationEmail;
       }
       queuedLocalSnapshot=snapshot;
     }
@@ -333,12 +420,13 @@
         if(snapshot.accountId===lastLocalAccountId&&snapshot.json===lastLocalLibraryJSON)continue;
         const before=snapshot.items;
         const saved=await saveCache(snapshot.items,snapshot.json,{dirty:true,baseItems:snapshot.baseItems,baseRevision:snapshot.expectedRevision,localBaseItems:snapshot.localBaseItems,
-          sequence:snapshot.sequence,writerId:snapshot.writerId,legacyMigrationEmail:snapshot.legacyMigrationEmail,accountId:snapshot.accountId,db:snapshot.db});
+          sequence:snapshot.sequence,writerId:snapshot.writerId,accountId:snapshot.accountId,db:snapshot.db,confirmedDeletes:snapshot.confirmedDeletes});
         if(saved){
           snapshot.items=cloneLibrarySnapshot(saved.items);snapshot.json=saved.json;snapshot.baseItems=saved.cloudItems;snapshot.expectedRevision=saved.cloudRevision;snapshot.cacheRevision=saved.localRevision;
-          if(activePersistenceContext(snapshot)){
+          snapshot.confirmedDeletes=saved.confirmedDeletes||snapshot.confirmedDeletes;
+          if(activePersistenceContext(snapshot)&&!sameSyncValue(before,saved.items)){
             mediaItems=localSaveSequence>snapshot.sequence?replayLocalChanges(before,mediaItems,saved.items):cloneLibrarySnapshot(saved.items);
-            render();
+            render();window.WatchLogGallery?.refreshCurrent?.();
           }
         }
       }
@@ -400,6 +488,9 @@
 
   function persistLibrary(items,{background=false,precleaned=false,localBaseItems}={}){
     const source=Array.isArray(items)?items:[];
+    // Undo/re-adding a title cancels its old deletion intent. A later cleanup
+    // must never inherit permission from an earlier, reversed user action.
+    if(typeof confirmedLibraryDeletes!=='undefined')for(const item of source)confirmedLibraryDeletes.delete(String(item.id));
     const migration=migratePlannedStatuses(source);
     // Fast-path writes must still enforce unique title identity. Otherwise a
     // search add, backup restore or second device can reintroduce duplicates.
@@ -441,16 +532,28 @@
       if(latestLocalSnapshot&&activePersistenceContext(latestLocalSnapshot))await queueLocalLibrarySave(latestLocalSnapshot);
       const cached=await loadCacheRecord();
       if(!activePersistenceContext(context))return;
+      if(typeof confirmedLibraryDeletes!=='undefined')for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
       if(cached?.items){
-        // Reading shared durable state creates a fresh operation in this tab;
-        // another writer's sequence must never compete with our own counter.
-        const snapshot=createLibrarySnapshot(cached.items,{baseItems:Array.isArray(cached.cloudItems)?cached.cloudItems:cloudBaseItems,expectedRevision:Number(cached.cloudRevision??cloudRevision),localBaseItems:cached.items,cacheRevision:cached.localRevision});
+        // A fresh per-tab sequence is required; another tab's counter is not
+        // comparable with this tab's sequence.
+        const snapshot=createLibrarySnapshot(cached.items,{baseItems:Array.isArray(cached.cloudItems)?cached.cloudItems:cloudBaseItems,
+          expectedRevision:Number(cached.cloudRevision??cloudRevision),localBaseItems:cached.items,cacheRevision:cached.localRevision});
         latestLocalSnapshot=snapshot;await queueCloudLibrarySave(snapshot);
       }
     }catch(error){console.warn("Automatic cloud retry postponed",error);}
   }
   function localSyncPending(){return Boolean(latestLocalSnapshot&&activePersistenceContext(latestLocalSnapshot)&&latestLocalSnapshot.json!==lastCloudLibraryJSON);}
   function cloudSyncRetryDelay(){return Math.min(60000,1000*2**Math.min(6,Math.max(0,cloudSyncFailures-1)))+Math.floor(Math.random()*500);}
+  function cloudSyncPollDelay(){
+    const tracker=document.querySelector?.('.gallery-detail[open], #episode-tracker-modal:not(.hidden)');
+    const active=tracker||Date.now()-cloudSyncLastActivity<30000||hasPending()||localSyncPending();
+    return active?CLOUD_SYNC_INTERVAL_MS:Math.min(60000,CLOUD_SYNC_INTERVAL_MS*2**Math.min(3,cloudSyncIdleRounds));
+  }
+  function noteCloudActivity(){
+    const wasIdle=Date.now()-cloudSyncLastActivity>=30000;
+    cloudSyncLastActivity=Date.now();cloudSyncIdleRounds=0;
+    if(wasIdle&&currentUser)scheduleCloudSync(CLOUD_SYNC_INTERVAL_MS);
+  }
   function scheduleCloudSync(delay=CLOUD_SYNC_INTERVAL_MS){
     clearTimeout(cloudSyncTimer);cloudSyncTimer=null;
     if(!currentUser||!cloudSessionToken||cloudSyncAuthBlocked||navigator.onLine===false||document.visibilityState==="hidden")return;
@@ -470,7 +573,7 @@
   function pauseDialogsForAuth(){
     for(const dialog of document.querySelectorAll('dialog[open]')){
       if(dialog.id==='recovery-code-dialog'&&!document.getElementById('recovery-code-saved')?.checked)continue;
-      if(dialog.classList.contains('gallery-detail')||dialog.id==='title-lists-dialog'){
+      if(dialog===modal||dialog.classList.contains('gallery-detail')||dialog.id==='title-lists-dialog'){
         dialog._authPaused=true;authPausedDialogs.push({dialog,accountId:String(currentUser.id),scroll:dialog.scrollTop});
       }
       dialog.close();
@@ -480,7 +583,10 @@
     const paused=authPausedDialogs;authPausedDialogs=[];
     for(const saved of paused){
       saved.dialog._authPaused=false;
-      if(saved.accountId!==String(currentUser?.id||'')||!saved.dialog.isConnected)continue;
+      if(saved.accountId!==String(currentUser?.id||'')||!saved.dialog.isConnected){
+        if(saved.dialog===modal)closeEditor();
+        continue;
+      }
       saved.dialog.showModal();saved.dialog.scrollTop=saved.scroll;
     }
     window.WatchLogGallery?.refreshCurrent?.();
@@ -495,27 +601,38 @@
         if(localSaveInFlight)await localSaveInFlight;
         if(cloudSaveInFlight)await cloudSaveInFlight;
         if(!activePersistenceContext(context))return false;
-        // The durable queue is authoritative even if a tab closed between its
-        // IDB commit and updating the advisory localStorage pending flag.
+        // IndexedDB is authoritative even if the advisory localStorage marker
+        // was not written before another tab closed.
         if(cacheDB){const cached=await loadCacheRecord();if(!activePersistenceContext(context))return false;if(cached?.dirty)markPending(true,context.accountId);}
         if(hasPending()||queuedCloudSnapshot||localSyncPending())await retryPendingCloudSave();
         if(!activePersistenceContext(context))return false;
         if(hasPending()||queuedCloudSnapshot||localSyncPending()){cloudSyncFailures++;return false;}
+        if(typeof syncAccountPreferences==="function")void syncAccountPreferences();
         const knownRevision=cloudRevision;
         const result=await pinApi("load",{knownRevision},context.token);
         if(!activePersistenceContext(context))return false;
         if(result.account?.id!==context.accountId)throw new Error("Cloud account did not match this session.");
         if(result.unchanged===true||(Number(result.revision)===cloudRevision&&sameSyncValue(result.items,cloudBaseItems)&&sameSyncValue(mediaItems,cloudBaseItems))){
           if(hasPending()||localSaveInFlight||cloudSaveInFlight||queuedCloudSnapshot||localSyncPending())return false;
+          if(result.account)applyAccount(result.account);
           const recovered=cloudSyncFailures>0;
           cloudSyncFailures=0;
+          cloudSyncIdleRounds=recovered?0:cloudSyncIdleRounds+1;
           if(manual||recovered)setSync("Synced. This library is available on your other devices.","ok");
           return true;
         }
         // Saves can advance the revision while a read is in flight.
         if(Number(result.revision)<cloudRevision)return true;
         const conflicts=detectSyncConflicts(cloudBaseItems,mediaItems,result.items);
-        const merged=replayLocalChanges(cloudBaseItems,mediaItems,result.items);
+        cloudSyncIdleRounds=0;
+        let merged;
+        // A save started while preserving drafts must also be included in the rebase.
+        let latest;
+        do{
+          latest=localSaveSequence;
+          merged=await rebaseAndSaveRemovedEdits(cloudBaseItems,mediaItems,result.items,{...context,db:cacheDB});
+          if(!activePersistenceContext(context)||Number(result.revision)<cloudRevision)return false;
+        }while(latest!==localSaveSequence);
         const migration=migratePlannedStatuses(merged),cleanup=cleanLibraryRecords(migration.rows);
         applyAccount(result.account);setCloudBaseline(result.items,result.revision,context.accountId);
         mediaItems=cleanup.items;render();window.WatchLogGallery?.refreshCurrent?.();
@@ -530,11 +647,15 @@
         if(activePersistenceContext(context)&&!cloudSyncAuthBlocked)setSync("Could not check cloud changes. Your library is retained; retrying automatically.","warn");
         return false;
       }
-    })().finally(()=>{cloudSyncInFlight=null;scheduleCloudSync(cloudSyncFailures?cloudSyncRetryDelay():CLOUD_SYNC_INTERVAL_MS);});
+    })().finally(()=>{cloudSyncInFlight=null;scheduleCloudSync(cloudSyncFailures?cloudSyncRetryDelay():cloudSyncPollDelay());});
     return cloudSyncInFlight;
   }
   window.addEventListener("online",()=>{scheduleCloudSync(0);void refreshLibraryEpisodeMetadata({force:true});});
-  window.addEventListener("focus",()=>scheduleCloudSync(0));
+  window.addEventListener("focus",()=>{cloudSyncIdleRounds=0;scheduleCloudSync(0);});
+  document.addEventListener('pointerdown',noteCloudActivity,{passive:true});
+  document.addEventListener('keydown',noteCloudActivity,{passive:true});
+  window.addEventListener('pagehide',()=>{clearTimeout(cloudSyncTimer);cloudSyncTimer=null;});
+  window.addEventListener('pageshow',()=>scheduleCloudSync(0));
   window.addEventListener("offline",()=>{clearTimeout(cloudSyncTimer);cloudSyncTimer=null;});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){void refreshPublicMaintenance();scheduleCloudSync(0);void refreshLibraryEpisodeMetadata();}else{clearTimeout(cloudSyncTimer);cloudSyncTimer=null;}});
 
@@ -542,7 +663,7 @@
     const cleanup=cleanLibraryRecords(mediaItems);mediaItems=cleanup.items;
     render();
     const cleanupMessage=duplicateCleanupMessage(cleanup);if(cleanupMessage)showAppToast(cleanupMessage,"success",6000);
-    void persistLibrary(mediaItems,{background:true,precleaned:true});
+    void persistLibrary(mediaItems,{background:true,precleaned:true}).catch(error=>console.warn("Background metadata save failed",error));
   }
 
   function mediaVerificationIdentity(item){
@@ -563,7 +684,7 @@
       if(seed.type==="Film"){
         if(seed.filmReleaseSource==="Manual")return false;
         if(verificationPromise){try{result=await verificationPromise;}catch(_){}}
-        if(!result)result=await verifiedFilmReleaseData(seed.title,{imdbId:seed.imdbId||"",year:seed.releaseYear||"",seedDate:seed.filmReleaseDate||"",seedSource:seed.filmReleaseSource||""});
+        if(!result)result=await verifiedFilmReleaseData(seed.title,{imdbId:seed.imdbId||"",seedDate:seed.filmReleaseDate||"",seedSource:seed.filmReleaseSource||""});
       }else{
         if(verificationPromise){
           try{result=await verificationPromise;}catch(_){}
@@ -573,6 +694,7 @@
 
       const index=mediaItems.findIndex(item=>String(item.id)===id),current=mediaItems[index];
       if(index<0||!current||mediaVerificationIdentity(current)!==seedIdentity)return false;
+      if(seed.type==='Film'&&(current.filmReleaseDate!==seed.filmReleaseDate||current.filmReleaseSource!==seed.filmReleaseSource))return false;
       let refreshed;
       if(seed.type==="Film"){
         refreshed={
@@ -581,17 +703,28 @@
           releaseYear:result?.year||current.releaseYear||"",
           filmReleaseDate:result?.date||current.filmReleaseDate||"",
           filmReleaseSource:result?.date?(result.source||"Verified sources"):(current.filmReleaseSource||""),
+          filmReleaseTimeConfirmed:result?.date?result.releaseTimeConfirmed===true:current.filmReleaseTimeConfirmed===true,
           metadataUpdatedAt:nowISO()
         };
       }else{
-        const scheduleVerified=result?.episodeScheduleAvailable===true;
+        const incomingReleases=normalizeReleasedEpisodeMap(result?.releasedEpisodes||{});
+        const previousReleases=normalizeReleasedEpisodeMap(current.releasedEpisodes||{});
+        const scheduleContracted=Object.entries(previousReleases).some(([season,episodes])=>episodes.some(episode=>!incomingReleases[season]?.includes(episode)));
+        const highestKnownSeason=Math.max(0,...Object.keys(previousReleases).map(Number));
+        const hasNewReleases=Object.entries(incomingReleases).some(([season,episodes])=>
+          Number(season)>=highestKnownSeason&&episodes.some(episode=>previousReleases[season]?.includes(episode))&&
+          episodes.some(episode=>episode>Math.max(0,...previousReleases[season])));
+        const nextTime=Date.parse(episodeReleaseTimestamp(result?.nextEpisode||result?.airing?.nextEpisode));
+        const knownTime=Math.max(Date.parse(current.latestEpisodeDate)||0,Date.parse(current.nextEpisodeDate)||0);
+        const newerSchedule=nextTime>Date.now()&&nextTime>knownTime;
+        const scheduleVerified=result?.episodeScheduleAvailable===true&&(!scheduleContracted||hasNewReleases||newerSchedule);
         const episodeCounts=positiveEpisodeMap(scheduleVerified?result.episodeCounts:(current.episodeCounts||{}));
         const airedEpisodeCounts=positiveEpisodeMap(scheduleVerified?result.airedEpisodeCounts:(current.airedEpisodeCounts||{}));
         const releasedEpisodes=scheduleVerified?normalizeReleasedEpisodeMap(result.releasedEpisodes||{}):normalizeReleasedEpisodeMap(current.releasedEpisodes||{});
         let watchedSeasons=Math.max(0,Number(current.watchedSeasons||0));
         let curSeason=Math.max(0,Number(current.curSeason||0));
         let curEp=Math.max(0,Number(current.curEp||0));
-        if(scheduleVerified){
+        if(scheduleVerified&&!Object.keys(current.watchedEpisodes||{}).length){
           const completedMax=Math.max(0,Number(result.completedSeasons||0)),latestMax=Math.max(0,Number(result.latestAired||0));
           watchedSeasons=Math.min(watchedSeasons,completedMax);
           if(curSeason>latestMax){curSeason=Math.min(latestMax,watchedSeasons);curEp=curSeason?Math.max(0,...(releasedEpisodes[curSeason]||[])):0;}
@@ -612,16 +745,19 @@
           recurringWeeklySchedule:scheduleVerified?(result.recurringWeeklySchedule||null):(current.recurringWeeklySchedule||null),
           airingSeason:scheduleVerified?(airing?.season??null):current.airingSeason,
           latestEpisodeNum:scheduleVerified?(airing?.latestEpisode??null):current.latestEpisodeNum,
+          broadcastPlatform:scheduleVerified?(result?.broadcastPlatform||current.broadcastPlatform||""):current.broadcastPlatform,
           latestEpisodeTitle:scheduleVerified?(airing?.latestEpisodeTitle||""):(current.latestEpisodeTitle||""),
           latestEpisodeDate:scheduleVerified?(result?.latestEpisodeDate||""):(current.latestEpisodeDate||""),
+          latestEpisodeTimeConfirmed:scheduleVerified?(result?.latestEpisodeTimeConfirmed===true):(current.latestEpisodeTimeConfirmed===true),
           seriesReleaseDate:result?.seriesReleaseDate||current.seriesReleaseDate||"",
           nextEpisodeNum:scheduleVerified?(next?.number??null):current.nextEpisodeNum,
           nextEpisodeTitle:scheduleVerified?(next?.name||""):(current.nextEpisodeTitle||""),
           nextEpisodeDate:scheduleVerified?episodeReleaseTimestamp(next):(current.nextEpisodeDate||""),
+          nextEpisodeTimeConfirmed:scheduleVerified?(result?.nextEpisodeTimeConfirmed===true):(current.nextEpisodeTimeConfirmed===true),
           nextSeasonNum:upcoming?.number??(scheduleVerified?"":current.nextSeasonNum),
           nextSeasonDate:upcoming?(result?.nextEpisode&&Number(result.nextEpisode.season)===Number(upcoming.number)?episodeReleaseTimestamp(result.nextEpisode):(upcoming.premiereDate||"")):(scheduleVerified?"":(current.nextSeasonDate||"")),
+          nextSeasonTimeConfirmed:scheduleVerified?(result?.nextSeasonTimeConfirmed===true):(current.nextSeasonTimeConfirmed===true),
           verifiedCompletedSeasons:scheduleVerified&&Number.isFinite(Number(result?.completedSeasons))?Number(result.completedSeasons):current.verifiedCompletedSeasons,
-          ...(Object.prototype.hasOwnProperty.call(current,"watchedEpisodes")?{watchedEpisodes:scheduleVerified?normalizeWatchedEpisodeMap(current.watchedEpisodes,releasedEpisodes):current.watchedEpisodes}:{}),
           metadataUpdatedAt:scheduleVerified?nowISO():(current.metadataUpdatedAt||"")
         };
       }
@@ -637,7 +773,7 @@
   }
 
   function seriesMetadataRefreshCandidate(item,now=Date.now(),{ignoreRetry=false}={}){
-    if(!isEpisodeTrackable(item)||!item?.title||(!item.tvmazeShowId&&!item.imdbId))return null;
+    if(!isEpisodeTrackable(item)||!item?.title)return null;
     const id=String(item.id||""),lastAttempt=metadataRefreshAttemptAt.get(id)||0;
     if(!ignoreRetry&&lastAttempt&&now-lastAttempt<SERIES_REFRESH_RETRY_MS)return null;
     const nextEpisodeTime=toMillis(item.nextEpisodeDate),nextSeasonTime=toMillis(item.nextSeasonDate);
@@ -648,7 +784,7 @@
     const announcedStart=Number(String(item.seriesReleaseDate||"").slice(0,4)||item.releaseYear||0);
     const historicallyAired=Object.keys(positiveEpisodeMap(item.airedEpisodeCounts)).length>0||
       Number(item.curSeason||0)>0||Number(item.curEp||0)>0||
-      (Number(item.totalSeasons||0)>0&&announcedStart>0&&announcedStart<new Date(now).getFullYear());
+      (Number(item.totalSeasons||0)>0&&announcedStart>0&&announcedStart<new Date(now).getUTCFullYear());
     // A verified flag with an empty episode list for an established programme
     // is incomplete metadata, not proof that the programme has no releases.
     const missingHistoricalEpisodes=historicallyAired&&!hasReleases;
@@ -671,12 +807,13 @@
     const candidates=mediaItems.map(item=>seriesMetadataRefreshCandidate(item,now,{ignoreRetry:force})).filter(Boolean);
     const due=candidates.filter(row=>row.due).sort((a,b)=>a.dueTime-b.dueTime||b.score-a.score);
     const stale=candidates.filter(row=>!row.due).sort((a,b)=>b.score-a.score).slice(0,MAX_STALE_SERIES_PER_SWEEP);
-    const queue=[...due,...stale].map(row=>row.item);
+    const queue=[...due,...stale].map(row=>row.item),account=String(currentUser.id);
     if(!queue.length)return Promise.resolve(false);
     const task=(async()=>{
       let cursor=0,updated=0;
       const worker=async()=>{
         while(cursor<queue.length){
+          if(document.visibilityState==='hidden'||String(currentUser?.id)!==account||navigator.onLine===false)return;
           const item=queue[cursor++];
           if(await scheduleMetadataRefresh(item,{deferCommit:true}))updated++;
         }
@@ -689,12 +826,25 @@
     return task;
   }
 
-  setInterval(()=>{if(document.visibilityState==="visible"){void refreshPublicMaintenance();void refreshLibraryEpisodeMetadata();}},SERIES_RELEASE_CHECK_MS);
+  let metadataMaintenanceTimer=null;
+  function scheduleMetadataMaintenance(){
+    clearTimeout(metadataMaintenanceTimer);metadataMaintenanceTimer=null;
+    if((!currentUser&&!publicMaintenance.enabled)||navigator.onLine===false||document.visibilityState==='hidden')return;
+    metadataMaintenanceTimer=setTimeout(()=>{
+      metadataMaintenanceTimer=null;void refreshPublicMaintenance();void refreshLibraryEpisodeMetadata();scheduleMetadataMaintenance();
+    },SERIES_RELEASE_CHECK_MS);
+  }
+  document.addEventListener('visibilitychange',scheduleMetadataMaintenance);
+  window.addEventListener('online',scheduleMetadataMaintenance);
+  window.addEventListener('offline',scheduleMetadataMaintenance);
+  window.addEventListener('pagehide',()=>{clearTimeout(metadataMaintenanceTimer);metadataMaintenanceTimer=null;});
+  window.addEventListener('pageshow',scheduleMetadataMaintenance);
 
   function storePinSession(account,token,expiresAt,revision=cloudRevision){safeWriteJSON(PIN_SESSION_KEY,{token,expiresAt,account,revision});}
   function applyAccount(account){
     if(String(currentUser?.id||"")!==String(account.id)){
       persistenceGeneration++;localSaveSequence=0;
+      confirmedLibraryDeletes.clear();
       lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;
     }
     currentUser={id:account.id,email:normalizeEmail(account.email)};
@@ -702,50 +852,49 @@
     profileName.textContent=currentProfile.display_name;profileEmail.textContent=currentProfile.email;navName.textContent=currentProfile.display_name||currentProfile.email;avatar.textContent=String(currentProfile.display_name||currentProfile.email||"U").charAt(0).toUpperCase();
   }
   async function enterAccount(items,{syncText="Synced. This library is available on your other devices.",syncState="ok"}={}){
-    hideMessage();authScreen.classList.add("hidden");
+    hideMessage();setAuthScreenVisible(false);void refreshRemovedEditExport();
+    if(typeof preferenceKeys==='function'){
+      const keys=preferenceKeys();
+      if(keys)applyAccountPreferences({...safeReadJSON(keys.saved,{}),...safeReadJSON(keys.pending,{})});
+      void syncAccountPreferences();
+    }
     const original=Array.isArray(items)?items:[],migration=migratePlannedStatuses(original),cleanup=cleanLibraryRecords(migration.rows),cleaned=cleanup.items;
     mediaItems=cleaned;render();setSync(syncText,syncState);
     if(typeof initAppNavigation==="function")initAppNavigation();
     const cleanupMessage=duplicateCleanupMessage(cleanup);if(cleanupMessage)showAppToast(cleanupMessage,"success",6000);
     if(migration.changed||cleanup.removedCount||cleanup.repairedCount||cleaned.length!==original.length)await persistLibrary(cleaned,{background:true,precleaned:true});
-    setTimeout(()=>{void refreshLibraryEpisodeMetadata({force:true});},0);
+    scheduleMetadataMaintenance();
+    setTimeout(()=>{void refreshLibraryEpisodeMetadata();},0);
     try{await syncExistingBackgroundPush();}catch(error){console.warn("Background reminder sync skipped",error);}
-    await refreshMaintenanceAdmin();
+    if(navigator.onLine!==false)await refreshMaintenanceAdmin();
     cloudSyncAuthBlocked=false;cloudSyncFailures=0;resumeDialogsAfterAuth();scheduleCloudSync(0);
   }
 
-  function mergePendingCache(cached,remoteItems,accountId=String(currentUser?.id||"")){
+  async function mergePendingCache(cached,remoteItems,accountId=String(currentUser?.id||"")){
     if(cached?.userId!==accountId||!Array.isArray(cached.items)||!(cached.dirty===true||hasPending(accountId)))return remoteItems;
     return Array.isArray(cached.cloudItems)
-      ? replayLocalChanges(cached.cloudItems,cached.items,remoteItems)
+      ? rebaseAndSaveRemovedEdits(cached.cloudItems,cached.items,remoteItems,{accountId,db:cacheDB,token:cloudSessionToken,generation:persistenceGeneration})
       : mergeLibraries(remoteItems,cached.items);
   }
 
-  async function establishCloudSession(result,items,cloudItems=items,{legacyEmail=""}={}){
+  async function establishCloudSession(result,items,cloudItems=items){
     cloudSessionToken=result.sessionToken||cloudSessionToken;
     applyAccount(result.account);
     setCloudBaseline(Array.isArray(cloudItems)?cloudItems:[],result.revision,currentUser.id);
     await openCache(currentUser.id);
     const cached=await loadCacheRecord();
-    const legacyMarker=legacyEmail?await cacheGet("legacy-migration-v1"):null;
-    // Previous PIN versions already imported legacy sources before creating
-    // this account's durable library. Honour that completed work on upgrade,
-    // including an empty library whose titles were deliberately deleted.
-    const previousImport=legacyMarker?.userId===String(currentUser.id)||(cached?.userId===String(currentUser.id)&&Array.isArray(cached.items));
-    const legacy=legacyEmail&&!previousImport?await collectPreviousLocalItems(legacyEmail):[];
-    if(legacy.length)items=mergeLibraries(Array.isArray(items)?items:[],legacy);
-    const legacyMigrationEmail=legacyEmail&&(legacy.length||previousImport)?normalizeEmail(legacyEmail):"";
     localSaveSequence=Math.max(localSaveSequence,Number(cached?.localSequence)||0);
-    mediaItems=mergePendingCache(cached,Array.isArray(items)?items:[]);
+    for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
+    mediaItems=await mergePendingCache(cached,Array.isArray(items)?items:[]);
     await saveProfile(currentProfile);
     let pending=JSON.stringify(mediaItems)!==lastCloudLibraryJSON;
     if(pending){
-      const snapshot=createLibrarySnapshot(mediaItems,{legacyMigrationEmail});
+      const snapshot=createLibrarySnapshot(mediaItems,{localBaseItems:cached?.items||cloudItems});
       markPending(true,snapshot.accountId);
       await queueLocalLibrarySave(snapshot);
       void queueCloudLibrarySave(snapshot).catch(error=>console.warn("Cloud sync postponed",error));
     }else{
-      const saved=await saveCache(mediaItems,"",{dirty:false,baseItems:cloudBaseItems,baseRevision:cloudRevision,legacyMigrationEmail});
+      const saved=await saveCache(mediaItems,"",{dirty:false,baseItems:cloudBaseItems,baseRevision:cloudRevision,localBaseItems:cached?.items||cloudItems});
       if(saved)mediaItems=saved.items;
       if(saved?.cloudRevision>cloudRevision)setCloudBaseline(saved.cloudItems,saved.cloudRevision,currentUser.id);
       pending=Boolean(saved?.dirty);markPending(pending);
@@ -761,12 +910,14 @@
   async function registerPinAccount(name,email,pin){
     const localItems=await collectPreviousLocalItems(email);
     const result=await pinApi("register",{displayName:name||"User",email,pin,items:localItems},"");
-    await establishCloudSession(result,localItems,localItems,{legacyEmail:email});
+    await establishCloudSession(result,localItems);
   }
 
   async function loginPinAccount(email,pin){
     const result=await pinApi("login",{email,pin},"");
-    await establishCloudSession(result,result.items||[],result.items||[],{legacyEmail:email});
+    // Legacy storage is imported when creating an account, never on every
+    // sign-in: an old copy must not resurrect a deliberately deleted title.
+    await establishCloudSession(result,result.items||[],result.items||[]);
   }
 
   async function restorePinSession(){
@@ -774,25 +925,38 @@
     cloudSessionToken=saved.token;applyAccount(saved.account);await openCache(currentUser.id);currentProfile=await loadProfile()||currentProfile;
     const cached=await loadCacheRecord();
     if(cached?.dirty===true)markPending(true);
+    for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
+    // Paint the last on-device library before waiting for the cloud round-trip.
+    // The cloud snapshot is reconciled below without blocking the first screen.
+    if(Array.isArray(cached?.items)){
+      mediaItems=cached.items;
+      setAuthScreenVisible(false);
+      render();
+      if(typeof initAppNavigation==="function")initAppNavigation();
+    }
     localSaveSequence=Math.max(localSaveSequence,Number(cached?.localSequence)||0);
     if(cached?.items)setCloudBaseline(Array.isArray(cached.cloudItems)?cached.cloudItems:cached.items,Number(cached.cloudRevision??saved.revision??0),currentUser.id);
+    if(navigator.onLine===false&&Array.isArray(cached?.items)){
+      mediaItems=cached.items;
+      await enterAccount(mediaItems,{syncText:"Offline: changes save on this device and sync automatically when connected.",syncState:"warn"});return true;
+    }
     try{
       const result=await pinApi("load"),remoteItems=Array.isArray(result.items)?result.items:[];
       applyAccount(result.account);await saveProfile(currentProfile);setCloudBaseline(remoteItems,result.revision,currentUser.id);
       /* Rebase any on-device edits against the latest cloud snapshot.  This
          keeps deletions and edits made while offline instead of letting a
          later session silently replace them with the remote library. */
-      mediaItems=mergePendingCache(cached,remoteItems,currentUser.id);
+      mediaItems=await mergePendingCache(cached,remoteItems,currentUser.id);
       const pending=JSON.stringify(mediaItems)!==JSON.stringify(remoteItems);
       if(pending){
         const snapshot=createLibrarySnapshot(mediaItems,{baseItems:remoteItems,expectedRevision:cloudRevision});
         await queueLocalLibrarySave(snapshot);await queueCloudLibrarySave(snapshot);
       }else{
-        const saved=await saveCache(mediaItems,"",{dirty:false,baseItems:remoteItems,baseRevision:cloudRevision});
-        if(saved)mediaItems=saved.items;
-        if(saved?.cloudRevision>cloudRevision)setCloudBaseline(saved.cloudItems,saved.cloudRevision,currentUser.id);
-        if(saved?.dirty){
-          const snapshot=createLibrarySnapshot(mediaItems,{baseItems:saved.cloudItems,expectedRevision:saved.cloudRevision,localBaseItems:saved.items,cacheRevision:saved.localRevision});
+        const cachedSaved=await saveCache(mediaItems,"",{dirty:false,baseItems:remoteItems,baseRevision:cloudRevision,localBaseItems:cached?.items||remoteItems});
+        if(cachedSaved)mediaItems=cachedSaved.items;
+        if(cachedSaved?.cloudRevision>cloudRevision)setCloudBaseline(cachedSaved.cloudItems,cachedSaved.cloudRevision,currentUser.id);
+        if(cachedSaved?.dirty){
+          const snapshot=createLibrarySnapshot(mediaItems,{baseItems:cachedSaved.cloudItems,expectedRevision:cachedSaved.cloudRevision,localBaseItems:cachedSaved.items,cacheRevision:cachedSaved.localRevision});
           latestLocalSnapshot=snapshot;markPending(true);await queueCloudLibrarySave(snapshot);
         }
       }
@@ -806,14 +970,18 @@
     }
   }
 
-  async function clearUserState(){clearTimeout(cloudSyncTimer);cloudSyncTimer=null;cloudSyncAuthBlocked=false;persistenceGeneration++;mediaItems=[];currentProfile=null;currentUser=null;cloudSessionToken="";queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;localSaveSequence=0;notificationTestSettings?.classList.add("hidden");document.getElementById("private-reminder-history")?.classList.add("hidden");document.getElementById("reminder-history-body")?.replaceChildren();document.getElementById("library-save-status")?.classList.add("hidden");setBackgroundReminderStatus("Sign in to manage background reminders.");if(cacheDB){try{cacheDB.close();}catch(_){}}cacheDB=null;render();}
-  function showAuth(){authScreen.classList.remove("hidden");}
+  async function clearUserState(){confirmedLibraryDeletes.clear();clearTimeout(cloudSyncTimer);cloudSyncTimer=null;cloudSyncAuthBlocked=false;persistenceGeneration++;mediaItems=[];currentProfile=null;currentUser=null;scheduleMetadataMaintenance();cloudSyncIdleRounds=0;cloudSyncLastActivity=0;cloudSessionToken="";queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;localSaveSequence=0;notificationTestSettings?.classList.add("hidden");document.getElementById("private-reminder-history")?.classList.add("hidden");document.getElementById("reminder-history-body")?.replaceChildren();document.getElementById("library-save-status")?.classList.add("hidden");setBackgroundReminderStatus("Sign in to manage background reminders.");if(cacheDB){try{cacheDB.close();}catch(_){}}cacheDB=null;render();}
+  function setAuthScreenVisible(visible){
+    authScreen.classList.toggle("hidden",!visible);
+    document.querySelectorAll("body > .top-nav, body > main, body > .bottom-tabs, #add-btn").forEach(area=>{area.inert=visible;});
+  }
+  function showAuth(){setAuthScreenVisible(true);}
   function updateAuthMode(){
     hideMessage();authNameGroup.classList.toggle("hidden",!isSignUp);
-    authTitle.textContent=isSignUp?"Create PIN Account":"Welcome Back";
-    authSub.textContent=isSignUp?"Create one email + 4-digit PIN account. Your existing on-device titles can be carried into cloud sync.":"Use the same email and 4-digit PIN to load your library on any device.";
-    authSubmit.textContent=isSignUp?"Create PIN Account":"Log In";
-    authToggle.textContent=isSignUp?"Already have a PIN account? Log In":"Don't have an account? Create PIN Account";
+    authTitle.textContent=isSignUp?"Create an account":"Sign in";
+    authSub.textContent=isSignUp?"Create an account with your email and a 4-digit PIN. You can keep titles already saved on this device.":"Use the same email and 4-digit PIN to load your library on any device.";
+    authSubmit.textContent=isSignUp?"Create account":"Sign in";
+    authToggle.textContent=isSignUp?"Already have an account? Sign in":"Create an account";
     renderAuthMaintenance();
   }
   authToggle.onclick=()=>{isSignUp=!isSignUp;authPin.value="";updateAuthMode();if(isSignUp)prefillLegacyAccount().catch(console.warn);};
@@ -824,45 +992,120 @@
     const email=normalizeEmail(authEmail.value),pin=authPin.value;
     if(!isEmail(email)){showMessage("Enter a valid email address.");return;}
     if(!validPin(pin)){showMessage("PIN must be exactly 4 digits.");return;}
-    authSubmit.disabled=true;authSubmit.textContent=isSignUp?"Creating…":"Logging In…";
+    authSubmit.disabled=true;authSubmit.textContent=isSignUp?"Creating account…":"Signing in…";
     try{if(isSignUp)await registerPinAccount(authName.value.trim()||"User",email,pin);else await loginPinAccount(email,pin);}
     catch(err){console.error(err);if(err.code==="maintenance"||err.maintenance){maintenanceOwnerAccess=false;publicMaintenance={enabled:true,message:err.message||publicMaintenance.message};updateAuthMode();}else showMessage(err.message||"PIN account operation failed.","error");}
-    finally{authSubmit.disabled=false;authSubmit.textContent=isSignUp?"Create PIN Account":"Log In";}
+    finally{authSubmit.disabled=false;authSubmit.textContent=isSignUp?"Create account":"Sign in";}
   };
 
   logoutBtn.onclick=async()=>{
     logoutBtn.disabled=true;
+    // Stop focus/online repair from reconnecting while sign-out pauses delivery.
+    backgroundReminderBusy=true;++backgroundReminderGeneration;
+    try{
     try{if(localSaveInFlight)await localSaveInFlight;if(cloudSaveInFlight)await cloudSaveInFlight;}catch(_){}
-    try{await removeBackgroundPush();}catch(_){}
+    try{await removeBackgroundPush({preserveActivation:true});}catch(_){}
     try{if(cloudSessionToken)await pinApi("logout");}catch(_){}
     localStorage.removeItem(PIN_SESSION_KEY);await clearUserState();authPin.value="";isSignUp=false;updateAuthMode();showAuth();
-    logoutBtn.disabled=false;
+    }finally{backgroundReminderBusy=false;logoutBtn.disabled=false;}
   };
 
   syncNowBtn.onclick=async()=>{
+    const shortcut=$("settings-sync-shortcut"),hint=$("settings-sync-hint");
+    if(navigator.onLine===false){
+      const message="Connect to the internet to sync.";
+      setSync(message,"warn");
+      if(hint)hint.textContent=message;
+      return;
+    }
     syncNowBtn.disabled=true;
-    try{await synchronizeCloudLibrary({manual:true});}
-    finally{syncNowBtn.disabled=false;}
+    if(shortcut)shortcut.disabled=true;
+    if(hint)hint.textContent="Syncing…";
+    try{
+      const synced=await synchronizeCloudLibrary({manual:true});
+      if(hint)hint.textContent=synced?"Library synced.":"Sync unavailable. Open Account & Sync for details.";
+    }finally{
+      syncNowBtn.disabled=false;
+      if(shortcut)shortcut.disabled=false;
+    }
   };
 
   document.getElementById("export-library-backup")?.addEventListener("click",()=>{
     const backup={format:"watchlog-library-backup",version:1,exportedAt:new Date().toISOString(),items:cloneLibrarySnapshot(mediaItems)};
     const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));
-    const link=document.createElement("a");link.href=url;link.download=`watched-logger-backup-${new Date().toISOString().slice(0,10)}.json`;link.click();URL.revokeObjectURL(url);
-    const status=document.getElementById("library-backup-status");if(status)status.textContent=`Backup exported with ${backup.items.length} library item(s).`;
+    const link=document.createElement("a");link.href=url;link.download=`watch-tracker-backup-${new Date().toISOString().slice(0,10)}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const status=document.getElementById("library-backup-status");if(status)status.textContent=`Exported library with ${backup.items.length} library item(s).`;
   });
-  document.getElementById("import-library-backup")?.addEventListener("change",async event=>{
-    const input=event.currentTarget,status=document.getElementById("library-backup-status"),file=input.files?.[0];input.value="";if(!file)return;
+  async function refreshRemovedEditExport(){
+    const button=$("export-removed-edits");
+    if(!button)return;
+    button.classList.add("hidden");
+    const context={accountId:String(currentUser?.id||""),token:cloudSessionToken,generation:persistenceGeneration};
+    if(!context.accountId)return;
     try{
-      if(file.size>10*1024*1024)throw new Error("Backup file is larger than 10 MB.");
-      const backup=JSON.parse(await file.text());
-      if(backup?.format!=="watchlog-library-backup"||backup.version!==1||!Array.isArray(backup.items)||backup.items.some(item=>!item||typeof item.title!=="string"||!item.title.trim()))throw new Error("This is not a supported Watched Logger backup.");
+      const record=await cacheGet("removed-title-edits");
+      if(activePersistenceContext(context)&&record?.userId===context.accountId&&record.items?.length)button.classList.remove("hidden");
+    }catch(error){console.warn("Could not check saved edits to removed titles",error);}
+  }
+  function notifyRemovedEdits(){
+    void refreshRemovedEditExport();
+    showAppToast("A title was removed on another device. Export your unsynced edits from Account & Sync.","warn",8000);
+  }
+  $("export-removed-edits").onclick=async()=>{
+    const context={accountId:String(currentUser?.id||""),token:cloudSessionToken,generation:persistenceGeneration};
+    try{
+      const record=await cacheGet("removed-title-edits");
+      if(!activePersistenceContext(context)||record?.userId!==context.accountId||!record.items?.length)return;
+      const backup={format:"watchlog-library-backup",version:1,exportedAt:nowISO(),items:record.items};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download="watch-tracker-removed-title-edits.json";link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(error){if(activePersistenceContext(context))showAppToast("Could not export edits to removed titles.","warn");}
+  };
+  function mergeImportedLibrary(savedItems, importedItems){
+    const merged=[...savedItems];
+    for(const item of importedItems){
+      const index=merged.findIndex(saved=>(item.id&&String(saved.id)===String(item.id))||itemsAreDuplicate(saved,item));
+      if(index<0){
+        merged.push({...item,id:item.id||uuid(),updatedAt:item.updatedAt||nowISO()});
+        continue;
+      }
+      const saved=merged[index];
+      const explicit=Object.hasOwn(saved,"watchedEpisodes")||Object.hasOwn(item,"watchedEpisodes");
+      const watchedEpisodes=explicit?mergeEpisodeSetChanges({},
+        item.watchedEpisodes??legacyWatchedEpisodeMap(item),saved.watchedEpisodes??legacyWatchedEpisodeMap(saved)):null;
+      const status=saved.status==="Watched"||item.status==="Watched"?"Watched":Object.keys(watchedEpisodes||{}).length?"Watching":saved.status||item.status;
+      const notes=typeof saved.notes==="string"&&saved.notes.trim()?saved.notes:item.notes??saved.notes;
+      merged[index]={...item,...saved,notes,...(explicit?{watchedEpisodes}:{}),status,
+        episodeHistory:mergeEpisodeHistory([],item.episodeHistory,saved.episodeHistory)};
+    }
+    return merged;
+  }
+
+  document.getElementById("import-library-backup")?.addEventListener("change",async event=>{
+    const input=event.currentTarget,status=document.getElementById("library-backup-status"),files=[...input.files||[]],file=files[0];input.value="";if(!file)return;
+    const owner=String(currentUser?.id||""),generation=persistenceGeneration;
+    const active=()=>Boolean(owner)&&String(currentUser?.id||"")===owner&&persistenceGeneration===generation;
+    if(!active())return;
+    try{
+      if(files.reduce((size,row)=>size+row.size,0)>20*1024*1024)throw new Error("Choose import files totalling under 20 MB.");
+      let backup=null;
+      if(files.length===1&&!/\.(?:csv|zip)$/i.test(file.name)){
+        try{backup=JSON.parse(await file.text());}catch(_){}
+      }
+      if(!active())return;
+      if(backup?.format!=="watchlog-library-backup"){
+        if(window.WatchLogTrakt?.previewFiles){await window.WatchLogTrakt.previewFiles(files);return;}
+        throw new Error("The import reader is unavailable. Refresh the app and try again.");
+      }
+      if(backup?.format!=="watchlog-library-backup"||backup.version!==1||!Array.isArray(backup.items)||backup.items.some(item=>!item||typeof item.title!=="string"||!item.title.trim()))throw new Error("This is not a supported Watch Tracker backup.");
       const before=mediaItems.length;
-      mediaItems=cleanLibraryRecords(mergeLibraries(mediaItems,backup.items)).items;
+      mediaItems=cleanLibraryRecords(mergeImportedLibrary(mediaItems,backup.items)).items;
       render();
       await persistLibrary(mediaItems,{background:true,precleaned:true});
-      if(status)status.textContent=`Restored backup and checked duplicates from ${backup.items.length} imported item(s); ${mediaItems.length} unique titles are saved on this device and queued to sync (previously ${before}).`;
-    }catch(error){if(status)status.textContent=error.message||"Could not restore this backup.";}
+      if(!active())return;
+      if(status)status.textContent=`Imported and checked duplicates from ${backup.items.length} imported item(s); ${mediaItems.length} unique titles are saved on this device and queued to sync (previously ${before}).`;
+    }catch(error){if(active()&&status)status.textContent=error.message||"Could not import this file.";}
   });
 
   changePinBtn.onclick=async()=>{
@@ -873,12 +1116,12 @@
     finally{changePinBtn.disabled=false;}
   };
 
-  userPill.onclick=()=>switchTab("settings");
+  userPill.onclick=()=>{goToTabHome("settings");showSettingsCategory("account",{focus:true});};
   $("appearance-mode").onchange=e=>{const mode=e.target.value;safeWriteJSON(APPEARANCE_KEY,mode);applyAppearance(mode);};
 
   const SORT_KEY="watched_logger_sort_v1";
   const titleCollator=new Intl.Collator(undefined,{sensitivity:"base",numeric:true});
-  function savedSortMode(){const value=safeReadJSON(SORT_KEY,"current");return value==="release"?"current":(["current","recent","title","platform","watched"].includes(value)?value:"current");}
+  function savedSortMode(){const value=safeReadJSON(SORT_KEY,"current");return ["current","recent","release","title","platform","watched","shows"].includes(value)?value:"current";}
   function originalTitlePrefix(title,wordCount){
     return String(title||"").replace(/\s*[:–—]\s.*$/,"").trim().split(/\s+/).slice(0,wordCount).join(" ");
   }
@@ -917,20 +1160,21 @@
     return{key:normalized,label:title};
   }
   function watchedSortTime(item){
-    const value=item?.date?new Date(`${item.date}T12:00:00`).getTime():0;
+    const value=item?.date?new Date(`${item.date}T12:00:00Z`).getTime():0;
     return Number.isFinite(value)?value:0;
   }
   function addedSortTime(item){
-    const value=new Date(item?.createdAt||item?.updatedAt||(item?.date?`${item.date}T12:00:00`:0)).getTime();
+    const value=new Date(item?.createdAt||item?.updatedAt||(item?.date?`${item.date}T12:00:00Z`:0)).getTime();
     return Number.isFinite(value)?value:0;
   }
   function releaseSortInfo(item,now=Date.now()){
+    if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);
     let value="";
     if(item?.type==="Film")value=item.filmReleaseDate||"";
     else value=item?.latestEpisodeDate||item?.seriesReleaseDate||item?.nextEpisodeDate||"";
     if(!value&&item?.releaseYear&&/^\d{4}$/.test(String(item.releaseYear)))value=`${item.releaseYear}-01-01`;
     const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(String(value));
-    const time=value?new Date(dateOnly?`${value}T12:00:00`:value).getTime():0;
+    const time=value?new Date(dateOnly?`${value}T12:00:00Z`:value).getTime():0;
     if(!Number.isFinite(time)||time<=0)return{bucket:0,time:0};
     return{bucket:time>now?1:2,time};
   }
@@ -941,16 +1185,24 @@
     if(ar.bucket===1&&ar.time!==br.time)return ar.time-br.time;
     return addedSortTime(b)-addedSortTime(a)||titleCollator.compare(a.title||"",b.title||"");
   }
+  function isDateOnlyReleaseValue(value,releaseTimeConfirmed=false){
+    if(releaseTimeConfirmed===true)return false;
+    const raw=String(value||"").trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw)||
+      /^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw);
+  }
   function currentSortInfo(item,now=Date.now()){
+    if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);
+    if(typeof regionalScheduleEvent==='function'&&regionalScheduleEvent(item,{raw:item.latestEpisodeDate||item.nextEpisodeDate}).releaseSourceMismatch)return{current:false,phase:0,time:0,kind:"tba"};
     const day=24*60*60*1000;
-    const eventInfo=value=>{
+    const eventInfo=(value,releaseTimeConfirmed=false)=>{
       const raw=String(value||"").trim();
       if(!raw)return{time:0,dateOnly:false,dayStart:0,validThrough:0};
-      const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00)?$/.test(raw);
+      const dateOnly=releaseTimeConfirmed!==true&&(/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
       const datePart=raw.slice(0,10);
-      const time=new Date(dateOnly?`${datePart}T12:00:00`:raw).getTime();
-      const dayStart=dateOnly?new Date(`${datePart}T00:00:00`).getTime():time;
-      const validThrough=dateOnly?new Date(`${datePart}T23:59:59.999`).getTime():time;
+      const time=new Date(dateOnly?`${datePart}T12:00:00Z`:raw).getTime();
+      const dayStart=dateOnly?new Date(`${datePart}T00:00:00Z`).getTime():time;
+      const validThrough=dateOnly?new Date(`${datePart}T23:59:59.999Z`).getTime():time;
       return{
         time:Number.isFinite(time)?time:0,
         dateOnly,
@@ -960,14 +1212,14 @@
     };
 
     if(isEpisodeTrackable(item)){
-      const latestEpisode=eventInfo(item.latestEpisodeDate);
+      const latestEpisode=eventInfo(item.latestEpisodeDate,item.latestEpisodeTimeConfirmed===true);
       let latestTimelineEpisode=latestEpisode;
       for(const episode of (Array.isArray(item?.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[])){
-        const time=eventInfo(episode?.raw);
+        const time=eventInfo(episode?.raw,episode?.releaseTimeConfirmed===true);
         if(time.time>latestTimelineEpisode.time&&time.time<=now&&now-time.time<=day)latestTimelineEpisode=time;
       }
-      const nextEpisode=eventInfo(item.nextEpisodeDate);
-      const nextSeason=eventInfo(item.nextSeasonDate);
+      const nextEpisode=eventInfo(item.nextEpisodeDate,item.nextEpisodeTimeConfirmed===true);
+      const nextSeason=eventInfo(item.nextSeasonDate,item.nextSeasonTimeConfirmed===true);
       const latestEpisodeAired=latestTimelineEpisode.time>0&&(latestTimelineEpisode.dateOnly?latestTimelineEpisode.dayStart<=now:latestTimelineEpisode.time<=now);
 
       // An active episode run is ordered by the NEXT release, not the last
@@ -986,7 +1238,7 @@
       // After recent releases, show the next dated episode/season in true
       // chronological order. Date-only events remain current for their whole
       // local calendar day instead of falling below TBA titles after noon.
-      const future=[nextEpisode,nextSeason]
+      const future=[latestEpisode,nextEpisode,nextSeason]
         .filter(event=>event.time>0&&(event.dateOnly?event.validThrough>=now:event.time>now))
         .map(event=>event.time)
         .sort((a,b)=>a-b);
@@ -999,7 +1251,7 @@
     }
 
     if(item?.type==="Film"){
-      const release=eventInfo(item.filmReleaseDate);
+      const release=eventInfo(item.filmReleaseDate,item.filmReleaseTimeConfirmed===true);
       const released=release.time>0&&(release.dateOnly?release.dayStart<=now:release.time<=now);
       if(released&&now-release.dayStart<=120*day)return{current:true,phase:3,time:release.time,kind:"aired"};
       if(release.time>now)return{current:true,phase:2,time:release.time,kind:"upcoming"};
@@ -1035,26 +1287,35 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(raw)?`${raw}T12:00`:"";
   }
   function upcomingSortInfo(item,now=Date.now()){
+    if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);
+    if(typeof regionalScheduleItem==='function')item=regionalScheduleItem(item);
     const events=[],announcements=[],releaseRetentionMs=24*60*60*1000,graceStart=now-releaseRetentionMs;
-    const eventTime=value=>{
-      const raw=String(value||""),dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00)?$/.test(raw);
-      const day=raw.slice(0,10),time=raw?new Date(dateOnly?`${day}T12:00:00`:raw).getTime():0;
+    const eventTime=(value,releaseTimeConfirmed=false)=>{
+      const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{raw:value,releaseTimeConfirmed}):{raw:value,releaseTimeConfirmed};
+      const raw=String(resolved.raw||""),dateOnly=!(resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true)&&(/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
+      const day=raw.slice(0,10),time=raw?new Date(dateOnly?`${day}T12:00:00Z`:raw).getTime():0;
       const validThrough=time+releaseRetentionMs;
-      return{time:Number.isFinite(time)?time:0,dateOnly,validThrough:Number.isFinite(validThrough)?validThrough:0};
+      return{time:Number.isFinite(time)?time:0,dateOnly,validThrough:Number.isFinite(validThrough)?validThrough:0,streamingUnconfirmed:resolved.streamingUnconfirmed===true,releaseSourceMismatch:resolved.releaseSourceMismatch===true};
     };
     if(item?.type==="Film"){
       if(item.filmReleaseDate){
-        const value=eventTime(item.filmReleaseDate),today=new Date(now);today.setHours(0,0,0,0);
+        const value=eventTime(item.filmReleaseDate,item.filmReleaseTimeConfirmed===true),today=new Date(now);today.setUTCHours(0,0,0,0);
         if(value.time>=today.getTime())events.push({kind:"film",...value});
       }
     }else{
       const episodeDate=String(item?.nextEpisodeDate||"").trim(),seasonDate=String(item?.nextSeasonDate||"").trim();
-      const episodeTime=eventTime(episodeDate),seasonTime=eventTime(seasonDate);
-      const scheduledRecent=(Array.isArray(item?.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[])
-        .map(ep=>({ep,time:eventTime(ep?.raw)}))
-        .filter(entry=>entry.time.time>0&&entry.time.time<=now&&entry.time.time>=graceStart)
+      const episodeTime=eventTime(episodeDate,item.nextEpisodeTimeConfirmed===true),seasonTime=eventTime(seasonDate,item.nextSeasonTimeConfirmed===true);
+      const scheduledEvents=(Array.isArray(item?.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[])
+        .map(ep=>({ep,time:eventTime(ep?.raw,ep?.releaseTimeConfirmed===true)}))
+        .filter(entry=>entry.time.time>0&&entry.time.time>=graceStart)
         .map(entry=>({kind:"episode",...entry.time,number:entry.ep?.number||null,season:Number(entry.ep?.season)||null}));
-      events.push(...scheduledRecent);
+      events.push(...scheduledEvents);
+      // Broadcast providers may already have advanced to next week's episode
+      // while the latest episode is still pending on the selected platform.
+      const latestTime=eventTime(item?.latestEpisodeDate,item.latestEpisodeTimeConfirmed===true);
+      if(latestTime.time>now&&Number(item?.latestEpisodeNum)>0){
+        events.push({kind:"episode",...latestTime,number:item.latestEpisodeNum,season:Number(item?.airingSeason||item?.curSeason||item?.nextSeasonNum)||null});
+      }
       if(episodeTime.time>0&&(episodeTime.dateOnly?episodeTime.validThrough>=now:episodeTime.time>=graceStart)){
         const scheduled=(Array.isArray(item?.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[]).find(ep=>Number(ep.number)===Number(item.nextEpisodeNum)&&String(ep.raw||"")===episodeDate);
         const season=Number(scheduled?.season||item?.nextSeasonNum||item?.airingSeason||item?.curSeason||0)||null;

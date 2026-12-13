@@ -1,3 +1,4 @@
+process.env.TZ = "UTC";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,8 +11,39 @@ const helper=suite.slice(suite.indexOf('function extractFunction'),suite.indexOf
 const {extractFunction}=new Function('html','assert','vm',helper+'\nreturn {extractFunction};')(html,assert,vm);
 function app(){
  const c=vm.createContext({Date,console});
- vm.runInContext(['toMillis','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
+ vm.runInContext(['toMillis','isDateOnlyReleaseValue','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','calendarWindowEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
 }
+test('The real release resolver excludes a broadcast from an unmatched selected streaming platform',()=>{
+ const c=app();vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleItem=item=>c.WatchLogRegionalReleases.resolve(item,{country:'GB'});
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const item={id:'show',title:'Marshals',type:'Series',tvmazeShowId:'84526',platform:'Prime Video',broadcastPlatform:'CBS',scheduledEpisodeReleases:[{season:2,number:6,raw:'2026-11-16T01:00:00Z'}]};
+ const now=new Date('2026-11-16T02:00:00Z'),result=c.calendarEvents([item],now,14);
+ assert.equal(result.events.length,0);assert.equal(result.unknown[0].platform,'Prime Video');assert.equal(result.unknown[0].streamingPending,true);
+ const broadcast=c.calendarEvents([{...item,platform:'CBS'}],now,14);
+ assert.equal(broadcast.events[0].date.toISOString(),'2026-11-16T01:00:00.000Z');
+ const streaming=c.calendarEvents([{...item,platform:'Paramount+'}],now,14);
+ assert.equal(streaming.events[0].date.toISOString(),'2026-11-16T08:00:00.000Z');
+});
+test('Calendar uses the same confirmed date as the show page for its next episode',()=>{
+ const c=app();vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleItem=item=>c.WatchLogRegionalReleases.resolve(item,{country:'GB'});
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const item={id:'sheriff-country',title:'Sheriff Country',type:'Series',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+',broadcastPlatform:'CBS',airingSeason:2,nextEpisodeNum:7,nextEpisodeDate:'2026-12-12T08:00:00Z',scheduledEpisodeReleases:[{season:2,number:7,raw:'2026-12-05T08:00:00Z',title:'Stand Your Ground'}]};
+ const result=c.calendarEvents([item],new Date('2026-12-01T12:00:00Z'),14);
+ assert.equal(result.events.length,1);
+ assert.equal(result.events[0].label,'S2 E7');
+ assert.equal(result.events[0].date.toISOString(),'2026-12-12T08:00:00.000Z');
+});
+test('Unconfirmed streaming shows remain visible separately from genuinely unknown dates',()=>{
+ const c=app();c.regionalScheduleEvent=(_item,event)=>({...event,streamingUnconfirmed:true});
+ const result=c.calendarEvents([{id:'fire',title:'Chicago Fire',type:'Series',scheduledEpisodeReleases:[{season:15,number:3,raw:'2026-10-28T22:00:00Z'}]}],new Date('2026-10-26T12:00:00Z'),14);
+ assert.equal(result.events.length,0,'broadcast times never masquerade as confirmed streaming');
+ assert.equal(result.unknown.length,1);assert.equal(result.unknown[0].streamingPending,true);
+ vm.runInContext(extractFunction(html,'pendingStreamingMarkup'),c);c.esc=String;
+ const markup=c.pendingStreamingMarkup(result.unknown,'data-recurring-open');
+ assert.match(markup,/Chicago Fire/);assert.match(markup,/Date and time unconfirmed/);assert.doesNotMatch(markup,/22:00|Date TBA/);
+});
 test('Schedule dots use amber for one or two released episodes behind and red for more than two',()=>{
  const c=app(),released={1:[1,2,3],2:[1,3]},all=Object.entries(released).flatMap(([season,episodes])=>episodes.map(episode=>[season,episode]));
  for(let behind=0;behind<=all.length;behind++){
@@ -70,7 +102,7 @@ test('Grace never hides an older backlog and expires for all episodes in a batch
  assert.equal(c.scheduleBehindLevel({...item,releasedEpisodes:{1:[1,2,3],2:[1,2,3]},watchedEpisodes:{}},new Date(air+3600000)),'red');
 });
 
-test('Date-only releases use local noon and daylight-saving changes do not shorten the 24-hour grace',()=>{
+test('Date-only releases use GMT noon and daylight-saving changes do not shorten the 24-hour grace',()=>{
  const c=app(),item={type:'Series',episodeScheduleVerified:true,releasedEpisodes:{1:[1]},watchedEpisodes:{},scheduledEpisodeReleases:[{season:1,number:1,raw:'2026-10-23'}]};
  const noon=new Date(2026,9,23,12).getTime();
  assert.equal(c.scheduleBehindLevel(item,new Date(noon+86400000-1)),'green');
@@ -108,6 +140,44 @@ test('Unannounced returns never occupy recurring weekdays, even with historical 
  assert.equal(c.recurringWeeklyShows([{...item,nextEpisodeDate:'invalid'}],past).length,0);
  assert.equal(c.recurringWeeklyShows([{...item,recurringWeeklySchedule:{days:[2],episodes}}],past).length,0,'a historical Tuesday cannot be treated as next Tuesday');
  assert.equal(JSON.stringify(item),original,'rendering never edits saved metadata');
+});
+
+test('Distant returning shows enter the weekly schedule only at the two-week boundary',()=>{
+ const c=app(),air=new Date(2027,0,5,20).getTime(),entry=air-14*86400000;
+ const episodes=[-91,-84,0,7].map((days,index)=>({season:9,number:index+1,raw:new Date(air+days*86400000).toISOString()}));
+ // Historical patterns and either source of confirmed dates obey the same limit.
+ const shows=[
+  {id:'rookie',title:'The Rookie',type:'Series',status:'Watched',recurringWeeklySchedule:{days:[new Date(air).getDay()],episodes:episodes.slice(0,2)},scheduledEpisodeReleases:episodes.slice(2)},
+  {id:'rookie-north',title:'The Rookie North',type:'Series',status:'Planned',airingSeason:9,nextEpisodeNum:3,nextEpisodeDate:episodes[2].raw,recurringWeeklySchedule:{days:[new Date(air).getDay()],episodes:episodes.slice(0,2)}}
+ ];
+ const original=JSON.stringify(shows);
+ assert.equal(c.recurringWeeklyShows(shows,new Date(2026,9,25)).length,0,'a distant date cannot occupy a weekly slot');
+ assert.equal(c.recurringWeeklyShows(shows,new Date(entry-1)).length,0,'just over two weeks away stays hidden');
+ assert.equal(c.recurringWeeklyShows(shows,new Date(entry)).length,2,'exactly two weeks away becomes visible');
+ assert.equal(c.recurringWeeklyShows(shows,new Date(entry+1)).length,2);
+ assert.equal(JSON.stringify(shows),original,'date filtering never changes saved library or reminder metadata');
+});
+
+test('A show on a long break disappears after the 24-hour grace until its return is within two weeks',()=>{
+ const c=app(),air=new Date(2026,9,22,20).getTime();
+ const episodes=[-7,0,70,77].map((days,index)=>({season:1,number:index+1,raw:new Date(air+days*86400000).toISOString()}));
+ const item={id:'break',title:'Returning show',type:'Anime',recurringWeeklySchedule:c.weeklyReleasePattern(episodes)};
+ assert.equal(c.recurringWeeklyShows([item],new Date(air+86400000-1))[0].state,'released');
+ assert.equal(c.recurringWeeklyShows([item],new Date(air+86400000)).length,0);
+ const entry=Date.parse(episodes[2].raw)-14*86400000;
+ assert.equal(c.recurringWeeklyShows([item],new Date(entry-1)).length,0);
+ assert.equal(c.recurringWeeklyShows([item],new Date(entry))[0].episodes[0].number,3);
+});
+
+test('The schedule wakes when a hidden release enters the two-week window, including date-only next episodes',()=>{
+ const c=app(),now=new Date(2026,11,22,11),entry=now.getTime()+3600000,air=entry+14*86400000;
+ const episode={season:1,number:1,raw:new Date(air).toISOString()};
+ for(const metadata of [
+  {scheduledEpisodeReleases:[episode]},
+  {recurringWeeklySchedule:{episodes:[episode]}},
+  {nextEpisodeDate:episode.raw},
+  {nextEpisodeDate:c.localISODate(new Date(air))}
+ ])assert.equal(c.recurringScheduleDelay([],now,[{type:'Series',...metadata}]),3600000);
 });
 
 test('Recurring releases sort by displayed local clock time, even across different future weeks',()=>{
@@ -161,27 +231,27 @@ test('Official weekly patterns and stored schedules persist through refreshes an
  assert.match(fs.readFileSync(new URL('../assets/js/sync.js',import.meta.url),'utf8'),/recurringWeeklySchedule:scheduleVerified\?\(result.recurringWeeklySchedule\|\|null\)/);
 });
 
-test('Calendar shows the selected week remainder and Upcoming from today through the 29th',()=>{
+test('Calendar always covers fourteen dates, including legacy range requests',()=>{
  const c=app(),now=new Date(2026,9,22,18),week=c.calendarRange('week',now),upcoming=c.calendarRange('upcoming',now),today=c.calendarRange('today',now);
  assert.equal(c.localISODate(week.start),'2026-10-22');
- assert.equal(week.days,4);
+ assert.equal(week.days,14);
  assert.equal(c.localISODate(week.priorStart),'2026-10-19');
  assert.equal(week.priorDays,3);
  assert.equal(c.localISODate(upcoming.start),'2026-10-22');
- assert.equal(upcoming.days,8);
- assert.equal(upcoming.label,'22–29 Oct');
+ assert.equal(upcoming.days,14);
+ assert.equal(upcoming.label,'Next 14 days');
  assert.equal(c.localISODate(today.start),'2026-10-22');
- assert.equal(today.days,1);
+ assert.equal(today.days,14);
  const items=['2026-10-18','2026-10-19','2026-10-21','2026-10-22','2026-10-25','2026-10-26','2026-10-29','2026-10-30'].map((date,index)=>({id:String(index),title:date,type:'Film',filmReleaseDate:date}));
- assert.equal(JSON.stringify(c.calendarEvents(items,week.start,week.days).events.map(event=>event.item.title)),JSON.stringify(['2026-10-22','2026-10-25']));
+ assert.equal(JSON.stringify(c.calendarEvents(items,week.start,week.days).events.map(event=>event.item.title)),JSON.stringify(['2026-10-22','2026-10-25','2026-10-26','2026-10-29','2026-10-30']));
  assert.equal(JSON.stringify(c.calendarEvents(items,week.priorStart,week.priorDays).events.map(event=>event.item.title)),JSON.stringify(['2026-10-19','2026-10-21']));
- assert.equal(JSON.stringify(c.calendarEvents(items,upcoming.start,upcoming.days).events.map(event=>event.item.title)),JSON.stringify(['2026-10-22','2026-10-25','2026-10-26','2026-10-29']));
+ assert.equal(JSON.stringify(c.calendarEvents(items,upcoming.start,upcoming.days).events.map(event=>event.item.title)),JSON.stringify(['2026-10-22','2026-10-25','2026-10-26','2026-10-29','2026-10-30']));
 });
-test('Calendar shows only the selected window while retaining TBA and excluded sections',()=>{
+test('Calendar is one clean list with Prior Releases and no range controls or extra panels',()=>{
  const dashboard=fs.readFileSync(new URL('../assets/js/dashboard.js',import.meta.url),'utf8');
  assert.doesNotMatch(dashboard,/upcomingBeyondWeek|upcomingMarkup|next 30 days/i);
- assert.match(dashboard,/data-dashboard-section="unknown"/);
- assert.match(dashboard,/data-dashboard-section="excluded"/);
+ assert.doesNotMatch(dashboard,/data-dashboard-section="unknown"/);
+ assert.doesNotMatch(dashboard,/data-dashboard-section="excluded"/);
  assert.match(dashboard,/data-dashboard-section="prior"/);
  assert.match(dashboard,/Prior Releases/);
 });
@@ -209,7 +279,7 @@ const backend=stripTypeScriptTypes(fs.readFileSync(new URL('../supabase/function
 async function requestHistory({session=true,owner=false}={}){
  const reads=[],filters=[];let handler;
  const db={from(table){reads.push(table);const q={select(){return q},eq(k,v){filters.push([table,k,v]);return q},order(){return q},limit(){return q},single(){return Promise.resolve({data:{email:'owner@example.test'}})},maybeSingle(){return Promise.resolve({data:{items:[]}})},then(resolve){resolve({data:[]})}};return q},rpc(name,args){reads.push(name);filters.push([name,'p_accounts',args.p_accounts]);return Promise.resolve({data:[{items:[]}],error:null});}};
- const c=vm.createContext({TextEncoder,Response,Request,URL,console,Date,createRemoteJWKSet:()=>()=>{throw Error('Private history must not request workflow identity');},createClient:()=>db,Deno:{env:{get:()=>''},serve:fn=>handler=fn}});vm.runInContext(backend,c);
+ const c=vm.createContext({TextEncoder,Response,Request,console,Date,createClient:()=>db,Deno:{env:{get:()=>''},serve:fn=>handler=fn}});vm.runInContext(backend,c);
  vm.runInContext(`getSession=async()=>${session?"({accountId:'session-owner'})":"null"};sha256=async()=>${owner?'PRIVATE_TEST_ACCOUNT_HASH':"'other-account'"};`,c);
  const response=await handler(new Request('https://example.test',{method:'POST',body:JSON.stringify({action:'private_history',accountId:'victim'})}));return {response,reads,filters};
 }
@@ -304,7 +374,7 @@ test('Changelog shows the actual workflow run number and explains the Weekly Rel
   assert.ok(app.includes('workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null'));
   assert.ok(app.includes('workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null'));
   assert.ok(app.includes('summary.textContent=(Number.isInteger(entry.workflowRunNumber)?"Run "+entry.workflowRunNumber+" ("+String(entry.commit||"").slice(0,7)+")":"Run unavailable ("+String(entry.commit||"").slice(0,7)+")")'));
-  assert.ok(app.includes('actions/runs?per_page=100&page="+page'));
+  assert.ok(app.includes('actions/workflows/pages.yml/runs?branch=main&per_page=100&page="+page'));
   
   const previousRelease=notes['5fea71a85451ab9d63f9411b55faf456333db173'];
   assert.ok(previousRelease.changes.some(change=>/actual run number and attempt/i.test(change)));
@@ -315,8 +385,8 @@ test('Changelog shows the actual workflow run number and explains the Weekly Rel
   const dashboard=fs.readFileSync(new URL('../assets/js/dashboard.js',import.meta.url),'utf8');
   assert.match(index,/Exclude this show from Weekly Releases/);
   assert.match(css,/\.weekly-release-preference-copy\{display:flex/);
-  assert.match(dashboard,/data-calendar-range/);
-  assert.match(dashboard,/data-calendar-include/);
+  assert.doesNotMatch(dashboard,/data-calendar-range/);
+  assert.match(dashboard,/hideFromWeeklyReleases===true/);
 });
 
 
@@ -352,4 +422,175 @@ test("Identical series episode entries render once across distinct sync record I
   assert.equal(recurring[0].item.id,"duplicate-b");
   const calendar=c.calendarEvents([first,second],now,7);
   assert.equal(calendar.events.length,1);
+});
+
+
+test('A single announced episode or season premiere appears without a historical weekly pattern',()=>{
+ const c=app(),now=new Date('2026-10-27T12:00:00Z');
+ const one={id:'single',title:'Chicago Fire',type:'Series',scheduledEpisodeReleases:[{season:15,number:4,raw:'2026-10-29T01:00:00Z'}]};
+ const premiere={id:'premiere',title:'Black Doves',type:'Series',nextSeasonNum:2,nextSeasonDate:'2026-11-05T12:00:00Z'};
+ const rows=c.recurringWeeklyShows([one,premiere],now);
+ assert.equal(rows.length,2);assert.ok(rows.some(row=>row.item.id==='single'&&row.episodes[0].number===4));
+ assert.ok(rows.some(row=>row.item.id==='premiere'&&row.episodes[0].number===1));
+ assert.equal(c.recurringWeeklyShows([{...one,hideFromWeeklyReleases:true}],now).length,0);
+});
+
+test('Fourteen-day agenda keeps elapsed releases today and restricts prior releases to earlier days this week',()=>{
+ const c=app(),now=new Date('2026-11-05T12:00:00Z');
+ const dates=['2026-11-01T20:00:00Z','2026-11-02','2026-11-05T09:00:00Z','2026-11-05','2026-11-05T18:00:00Z','2026-11-18T23:59:00Z','2026-11-19T00:00:00Z','2026-11-04T18:00:00Z'];
+ const rows=dates.map((date,index)=>({id:String(index),title:date,type:'Film',filmReleaseDate:date}));
+ const result=c.calendarWindowEvents(rows,'upcoming',now);
+ assert.equal(result.days,14);
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['2','4','5']);
+ assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['7']);
+ assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['1','3']);
+ assert.ok(result.events.every(event=>!event.dateOnly),'date-only entries never become confirmed calendar cards');
+ for(const range of ['today','week','upcoming'])assert.deepEqual(Array.from(c.calendarWindowEvents(rows,range,now).priorEvents,event=>event.item.id),['7']);
+});
+test('Prior releases clear at Monday midnight, including month and year boundaries',()=>{
+ const c=app(),now=new Date('2027-01-04T00:00:00Z');
+ const rows=[{id:'old',title:'Last week',type:'Film',filmReleaseDate:'2027-01-03T23:59:59Z'},{id:'new',title:'This week',type:'Film',filmReleaseDate:'2027-01-04T00:00:00Z'}];
+ const result=c.calendarWindowEvents(rows,'upcoming',now);
+ assert.equal(result.priorEvents.length,0);assert.deepEqual(Array.from(result.events,event=>event.item.id),['new']);
+});
+test('Prior calendar entries include verified latest episodes and exclude hidden shows',()=>{
+ const c=app(),show={id:'show',title:'Series',type:'Series',airingSeason:2,latestEpisodeNum:3,latestEpisodeDate:'2026-11-03T20:00:00Z'};
+ assert.equal(c.calendarWindowEvents([show],'upcoming',new Date('2026-11-05T12:00:00Z')).priorEvents[0].label,'S2 E3');
+ assert.equal(c.calendarWindowEvents([{...show,hideFromWeeklyReleases:true}],'upcoming',new Date('2026-11-05T12:00:00Z')).priorEvents.length,0);
+});
+
+test('The whole calendar renders both weeks using the same dated poster-card component',()=>{
+ const c=app();c.USER_LOCALE='en-GB';c.DASHBOARD_TIME_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'});c.DASHBOARD_DATE_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});c.DASHBOARD_PRIOR_DATE_FORMATTER=c.DASHBOARD_DATE_FORMATTER;c.esc=value=>String(value);c.scheduleProgressMarker=()=>'';
+ vm.runInContext(extractFunction(html,'releaseAgendaDays')+'\n'+extractFunction(html,'releaseAgendaPrior'),c);
+ const show={id:'ncis',title:'NCIS',type:'Series',platform:'CBS'},start=new Date('2026-11-02T00:00:00Z');
+ const events=['2026-11-03T20:00:00Z','2026-11-10T20:00:00Z'].map((raw,index)=>({item:show,label:'S24 E'+(index+1),raw,date:new Date(raw),dateOnly:false}));
+ const model={events,start,days:14},calendar=c.releaseAgendaDays(model,'data-dashboard-open'),recurring=c.releaseAgendaDays(model,'data-recurring-open');
+ for(const markup of [calendar,recurring]){
+  assert.equal((markup.match(/class="calendar-poster"/g)||[]).length,2);
+  assert.ok(markup.includes('Tuesday, 3 Nov 2026')&&markup.includes('Tuesday, 10 Nov 2026'));
+  assert.ok(markup.indexOf('2026-11-03')<markup.indexOf('2026-11-10'));
+  assert.ok(!markup.includes('data-recurring-day'));
+ }
+ assert.equal(calendar.replaceAll('data-dashboard-open','data-recurring-open'),recurring,'both displays share the complete calendar presentation');
+});
+
+
+test('Monday releases remain through 23:59:59 then move to prior on Tuesday',()=>{
+ const c=app(),rows=[{id:'morning',title:'Monday show',type:'Series',airingSeason:1,latestEpisodeNum:2,latestEpisodeDate:'2026-11-02T08:00:00Z'}];
+ for(const time of ['2026-11-02T07:59:59Z','2026-11-02T08:00:00Z','2026-11-02T15:44:00Z','2026-11-02T23:59:59.999Z']){
+  const result=c.calendarWindowEvents(rows,'upcoming',new Date(time));
+  assert.deepEqual(Array.from(result.events,event=>event.item.id),['morning'],time);
+  assert.equal(result.priorEvents.length,0,time);
+ }
+ const next=c.calendarWindowEvents(rows,'upcoming',new Date('2026-11-03T00:00:00Z'));
+ assert.equal(next.events.length,0);assert.deepEqual(Array.from(next.priorEvents,event=>event.item.id),['morning']);
+ assert.equal(c.recurringScheduleDelay([],new Date('2026-11-02T23:59:59Z')),1000,'the active calendar refreshes at midnight');
+});
+
+
+test('A corrected schedule produces one card per episode and keeps its title',()=>{
+ const c=app(),show={id:'cia',title:'CIA',type:'Series',airingSeason:2,nextEpisodeNum:6,nextEpisodeDate:'2026-11-10T02:01:00Z',nextEpisodeTitle:'Legacy',scheduledEpisodeReleases:[{season:2,number:6,raw:'2026-11-10T02:00:00Z',title:'Legacy'},{season:2,number:7,raw:'2026-11-10T03:00:00Z',title:'Inside Men'}],recurringWeeklySchedule:{episodes:[{season:2,number:6,raw:'2026-11-10T02:01:00Z'}]}};
+ const result=c.calendarEvents([show],new Date('2026-11-10T00:00:00Z'),1);
+ assert.equal(result.events.length,2,'distinct episodes are retained');
+ assert.equal(result.events[0].raw,'2026-11-10T02:00:00Z');assert.equal(result.events[0].title,'Legacy');
+ const markupContext=app();markupContext.USER_LOCALE='en-GB';markupContext.DASHBOARD_TIME_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'});markupContext.esc=String;markupContext.scheduleProgressMarker=()=>'';
+ vm.runInContext(extractFunction(html,'releaseAgendaDays'),markupContext);
+ const markup=markupContext.releaseAgendaDays({...result,days:1});assert.match(markup,/S2 E6 · Legacy/);
+ assert.equal((markup.match(/data-dashboard-open="cia"/g)||[]).length,2);
+ const moved={...show,scheduledEpisodeReleases:[{season:2,number:6,raw:'2026-11-12T02:00:00Z',title:'Legacy'}]};
+ assert.equal(c.calendarEvents([moved],new Date('2026-11-10T00:00:00Z'),1).events.length,0,'an old snapshot cannot resurrect a rescheduled episode');
+});
+
+test('Recurring layout folds confirmed releases into Monday–Sunday while Calendar retains both weeks',()=>{
+ const c=app();c.esc=String;c.DASHBOARD_TIME_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'});
+ vm.runInContext(extractFunction(html,'recurringWeekMarkup'),c);
+ const now=new Date('2026-11-01T12:00:00Z'),item={id:'weekly',type:'Series',title:'Weekly show',platform:'Streaming',scheduledEpisodeReleases:[{season:1,number:1,raw:'2026-11-02T20:00:00Z'},{season:1,number:2,raw:'2026-11-09T20:00:00Z'}]};
+ const weekly=c.recurringWeekMarkup(c.recurringWeeklyShows([item],now));
+ assert.deepEqual([...weekly.matchAll(/data-recurring-day="(\d)"/g)].map(match=>Number(match[1])),[1,2,3,4,5,6,0]);
+ assert.equal([...weekly.matchAll(/data-recurring-open="weekly"/g)].length,1);assert.match(weekly,/20:00 on Streaming/);assert.doesNotMatch(weekly,/Nov 2026/);
+ assert.equal(c.calendarWindowEvents([item],'upcoming',now).events.length,2,'Calendar retains separate dates across the next fourteen days');
+});
+test('Recurring weekday cards prefer a corrected explicit schedule over stale next pointers',()=>{
+ const c=app(),raw='2026-11-02T02:00:00Z',old='2026-11-02T02:01:00Z';
+ const item={id:'corrected',type:'Series',title:'Corrected',airingSeason:2,nextEpisodeNum:6,nextEpisodeDate:old,recurringWeeklySchedule:{episodes:[{season:2,number:6,raw:old}]},scheduledEpisodeReleases:[{season:2,number:6,raw}]};
+ const rows=c.recurringWeeklyShows([item],new Date('2026-11-01T12:00:00Z'));assert.equal(rows.length,1);assert.equal(rows[0].episodes[0].raw,raw);
+});
+
+test('Announced dates stay available without appearing as confirmed release times',()=>{
+ const c=app();
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const result=c.calendarWindowEvents([
+  {id:'date',title:'Date-only film',type:'Film',filmReleaseDate:'2026-11-25'},
+  {id:'date-time-only',title:'Date-only timestamp',type:'Series',platform:'Disney+',broadcastPlatform:'Disney+',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-11-25T12:00:00.000Z'}]},
+  {id:'confirmed-noon',title:'Confirmed noon release',type:'Series',platform:'Disney+',broadcastPlatform:'Disney+',scheduledEpisodeReleases:[{season:1,number:3,raw:'2026-11-25T12:00:00.000Z',releaseTimeConfirmed:true}]},
+  {id:'mismatch',title:'Different streaming platform',type:'Series',platform:'Netflix',broadcastPlatform:'BBC One',scheduledEpisodeReleases:[{season:1,number:1,raw:'2026-11-25'}]}
+ ],'upcoming',new Date('2026-11-22T00:00:00Z'));
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['confirmed-noon']);
+ assert.equal(result.events[0].date.toISOString(),'2026-11-25T12:00:00.000Z');
+ assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id).sort(),['date','date-time-only']);
+ assert.equal(result.unknown[0].item?.id||result.unknown[0].id,'mismatch');
+ c.esc=String;
+ c.DASHBOARD_PRIOR_DATE_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
+ vm.runInContext(extractFunction(html,'releaseAgendaDateOnly'),c);
+ assert.match(c.releaseAgendaDateOnly(result.unconfirmedTimes),/Dates without a confirmed time[\s\S]*Date-only film[\s\S]*25 Nov/);
+});
+
+test('Calendar suppresses NCIS: Origins S3E9 using the real resolver and UTC-rollover provider timestamp',()=>{
+ const c=app();
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleItem=item=>c.WatchLogRegionalReleases.resolve(item,{country:'GB'});
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const item={id:'origins',title:'NCIS: Origins',type:'Series',platform:'CBS',broadcastPlatform:'CBS',
+  scheduledEpisodeReleases:[{season:3,number:9,episode:9,title:'TBA',raw:'2026-12-16T03:00:00.000Z'}]};
+ const result=c.calendarEvents([item],new Date('2026-12-06T12:00:00Z'),14);
+ assert.equal(result.events.some(event=>event.item.id==='origins'),false);
+ assert.equal(result.unknown.some(row=>row.id==='origins'),false);
+});
+test('Calendar content reserves clearance above the fixed navigation dock',()=>{
+ const css=fs.readFileSync(new URL('../assets/css/dashboard.css',import.meta.url),'utf8');
+ assert.match(css,/body\.calendar-only-page\s*\{\s*padding-bottom:\s*max\(110px,calc\(env\(safe-area-inset-bottom,0px\) \+ 96px\)\)\s*\}/);
+});
+
+
+test('Calendar window uses one library pass and retains prior, current-day, future, and date-only releases',()=>{
+ const c=app(),now=new Date('2026-12-06T12:00:00Z');
+ let visited=0;c.regionalScheduleItem=item=>{visited++;return item;};
+ const items=[
+  {id:'prior',title:'Prior release',type:'Film',filmReleaseDate:'2026-12-05T10:00:00Z'},
+  {id:'current',title:'Today release',type:'Film',filmReleaseDate:'2026-12-06T09:00:00Z'},
+  {id:'future',title:'Future release',type:'Film',filmReleaseDate:'2026-12-10T17:00:00Z'},
+  {id:'date-only',title:'Date only',type:'Film',filmReleaseDate:'2026-12-04'}
+ ];
+ const result=c.calendarWindowEvents(items,'upcoming',now);
+ assert.equal(visited,items.length,'every library title should be normalized exactly once');
+ assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['prior']);
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['current','future']);
+ assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['date-only']);
+ assert.equal(result.days,14,'the visible Calendar window remains fourteen dates after the combined scan');
+ assert.equal(result.start.toISOString(),'2026-12-06T00:00:00.000Z','the visible range begins today, not at the prior Monday');
+});
+
+test('Calendar normalizes released episode progress once per trackable title',()=>{
+ const c=app();let calls=0;const original=c.releasedEpisodeMap;
+ c.releasedEpisodeMap=(...args)=>{calls++;return original(...args);};
+ const item={id:'series',title:'Series',type:'Series',airingSeason:1,nextSeasonNum:2,nextEpisodeNum:2,
+  nextEpisodeDate:'2026-12-10T18:00:00Z',latestEpisodeNum:1,latestEpisodeDate:'2026-12-05T18:00:00Z'};
+ c.calendarEvents([item],new Date('2026-12-06T12:00:00Z'),14);
+ assert.equal(calls,1,'season guards and announcement rules must share one normalized release map');
+});
+
+test('Calendar returns the next refresh boundary for titles not yet inside its date window',()=>{
+ const c=app(),now=new Date('2026-12-06T12:00:00Z');
+ const result=c.calendarEvents([{id:'later',title:'Later film',type:'Film',filmReleaseDate:'2026-12-25T10:00:00Z'}],now,14);
+ assert.equal(result.events.length,0);
+ assert.equal(result.nextRefreshAt,new Date('2026-12-11T10:00:00Z').getTime());
+});
+
+test('Calendar timer reuses its precomputed boundary instead of rescanning episode schedules',()=>{
+ const c=app(),now=new Date('2026-12-06T12:00:00Z');let scans=0;
+ c.scheduleEpisodeAirTimes=()=>{scans++;throw new Error('A precomputed boundary must avoid a second schedule scan');};
+ const next=new Date('2026-12-06T18:00:00Z').getTime();
+ assert.equal(c.recurringScheduleDelay([],now,[],next),6*60*60*1000);
+ assert.equal(scans,0);
 });

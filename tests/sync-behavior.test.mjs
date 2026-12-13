@@ -45,7 +45,7 @@ function memoryDB(initial){
   };return db;
 }
 
-const persistenceFunctions=["toMillis","canonicalRecordJSON","sameSyncValue","mergeEpisodeSetChanges","mergeEpisodeHistory","mergeRecordChanges","detectSyncConflicts","activePersistenceContext","setCloudBaseline","saveCache","cachePut","cacheGet","cloneLibrarySnapshot","createLibrarySnapshot","replayLocalChanges","acknowledgeCloudSnapshot","acknowledgeCachedSnapshot","libraryChangeSet","uploadCloudLibrary","queueLocalLibrarySave","queueCloudLibrarySave","persistLibrary","mergePendingCache","localSyncPending"];
+const persistenceFunctions=["toMillis","canonicalRecordJSON","sameSyncValue","mergeEpisodeSetChanges","mergeEpisodeHistory","mergeRecordChanges","detectSyncConflicts","activePersistenceContext","setCloudBaseline","saveCache","cachePut","cacheGet","cloneLibrarySnapshot","createLibrarySnapshot","replayLocalChanges","storeRemovedEdits","rebaseAndSaveRemovedEdits","acknowledgeCloudSnapshot","acknowledgeCachedSnapshot","libraryChangeSet","uploadCloudLibrary","queueLocalLibrarySave","queueCloudLibrarySave","persistLibrary","mergePendingCache","localSyncPending"];
 function harness(extra={}){
   const pending=new Set();
   const context=vm.createContext({
@@ -110,10 +110,11 @@ test("Concurrent edits to the same show field are detected without flagging merg
  assert.deepEqual(copy(conflicts),[{id:"show",key:"title"},{id:"show",key:"platform"}]);
 });
 
-test("An offline edit survives when another device deletes the same title",()=>{
- const c=harness(),base=[{id:"shared-show",title:"Shared",platform:"Before"}],local=[{id:"shared-show",title:"Shared",platform:"Edited offline"}],remote=[];
- const merged=c.replayLocalChanges(base,local,remote);
- assert.equal(merged.length,1);assert.equal(merged[0].platform,"Edited offline");
+test("An offline edit is retained as a recovery draft when another device deletes the same title",()=>{
+ const c=harness(),base=[{id:"shared-show",title:"Shared",platform:"Before"}],local=[{id:"shared-show",title:"Shared",platform:"Edited offline"}],remote=[],drafts=[];
+ const merged=c.replayLocalChanges(base,local,remote,item=>drafts.push(item));
+ assert.equal(merged.length,0,'a remote deletion is not silently undone');
+ assert.equal(drafts.length,1);assert.equal(drafts[0].platform,"Edited offline");
  assert.deepEqual(copy(c.detectSyncConflicts(base,local,remote)),[{id:"shared-show",key:"record"}]);
 });
 
@@ -143,12 +144,12 @@ test("An unchanged cloud save clears the durable pending marker without a reques
   assert.equal(app.hasPending(),false);
 });
 
-test("Signing in again replays pending edits and deletions from that account's cache",()=>{
+test("Signing in again replays pending edits and deletions from that account's cache",async()=>{
   const app=harness();
   const cached={userId:"account",dirty:true,cloudItems:[{id:"a",title:"A"},{id:"b",title:"B"}],items:[{id:"a",title:"A saved offline"}]};
   const remote=[{id:"a",title:"A"},{id:"b",title:"B"},{id:"c",title:"New remote title"}];
-  assert.deepEqual(copy(app.mergePendingCache(cached,remote)),[{id:"a",title:"A saved offline"},{id:"c",title:"New remote title"}]);
-  assert.deepEqual(copy(app.mergePendingCache({...cached,userId:"other"},remote)),remote);
+  assert.deepEqual(copy(await app.mergePendingCache(cached,remote)),[{id:"a",title:"A saved offline"},{id:"c",title:"New remote title"}]);
+  assert.deepEqual(copy(await app.mergePendingCache({...cached,userId:"other"},remote)),remote);
 });
 
 test("Conflict replay merges individual fields and concurrent watched episode changes",()=>{
@@ -209,10 +210,10 @@ test('Clearing a field to undefined removes its stored value',()=>{
 function autoSyncHarness(extra={}){
  const scheduled=[],statuses=[];
  const app=harness({cloudSyncTimer:null,cloudSyncInFlight:null,cloudSyncFailures:0,cloudSyncAuthBlocked:false,
-  navigator:{onLine:true},document:{visibilityState:'visible',addEventListener(){}},window:{addEventListener(){}},authPin:{value:''},authEmail:{value:''},isSignUp:false,updateAuthMode(){},pauseDialogsForAuth(){},showAuth(){},showMessage(){},
+  navigator:{onLine:true},document:{visibilityState:'visible',addEventListener(){},querySelector(){return null;}},window:{addEventListener(){}},authPin:{value:''},authEmail:{value:''},isSignUp:false,cloudSyncLastActivity:0,cloudSyncIdleRounds:0,updateAuthMode(){},pauseDialogsForAuth(){},showAuth(){},showMessage(){},
   applyAccount(account){app.currentUser={id:account.id};},loadCacheRecord:async()=>app.cacheDB.records.get('library'),
   setSync:(text,state)=>statuses.push({text,state}),...extra});
- vm.runInContext(['retryPendingCloudSave','cloudSyncRetryDelay','scheduleCloudSync','noteCloudSyncFailure','synchronizeCloudLibrary'].map(declaration).join('\n'),app);
+ vm.runInContext(['retryPendingCloudSave','cloudSyncRetryDelay','cloudSyncPollDelay','noteCloudActivity','scheduleCloudSync','noteCloudSyncFailure','synchronizeCloudLibrary'].map(declaration).join('\n'),app);
  app.scheduleCloudSync=delay=>scheduled.push(delay);
  return {app,scheduled,statuses};
 }
@@ -352,55 +353,35 @@ test('A clean cloud read cannot replace another tab\'s dirty cache',async()=>{
  assert.equal(db.records.get('library').items[0].notes,'other tab edit');assert.equal(db.records.get('library').items[0].platform,'remote platform');assert.equal(db.records.get('library').dirty,true);
 });
 
-function legacyHarness(db,{offline=false}={}){
- const legacy=[{id:'legacy',title:'Imported film',type:'Film',notes:'Keep my notes'}],remote={items:[],revision:0};let collections=0;
- const c=harness({cacheDB:db,currentProfile:{email:'user@example.test',display_name:'User'},normalizeEmail:value=>String(value).trim().toLowerCase(),uuid:()=> 'generated',
-  openCache:async()=>db,loadCacheRecord:async()=>db.records.get('library'),saveProfile:async()=>{},storePinSession(){},enterAccount:async items=>{c.mediaItems=items;},
+
+function signInHarness(db){
+ const remote={items:[],revision:0};
+ const c=harness({cacheDB:db,currentProfile:{email:'user@example.test',display_name:'User'},
+  openCache:async()=>db,loadCacheRecord:async()=>db.records.get('library'),saveProfile:async()=>{},storePinSession(){},
+  enterAccount:async items=>{c.mediaItems=items;},
   applyAccount:account=>{c.currentUser={id:account.id,email:account.email};},
-  collectPreviousLocalItems:async()=>{collections++;return copy(legacy);},
-  pinApi:async(action)=>{if(action==='login')return {ok:true,account:{id:'account',email:'user@example.test'},items:copy(remote.items),revision:remote.revision,sessionToken:'token'};if(offline)throw Error('Offline');remote.items=copy(c.queuedCloudSnapshot?.items||c.latestLocalSnapshot.items);return {ok:true,revision:++remote.revision};}});
- vm.runInContext(['mergeLibraries','establishCloudSession','loginPinAccount'].map(declaration).join('\n'),c);
- return {c,remote,collections:()=>collections};
+  pinApi:async(action,_payload,_token,body)=>{
+   if(action==='save'){
+    const request=JSON.parse(body),rows=new Map(remote.items.map(item=>[String(item.id),copy(item)]));
+    for(const change of request.changes||[]){if(change.delete)rows.delete(change.id);else if(change.create)rows.set(change.id,copy(change.create));else{const item=rows.get(change.id);if(item){Object.assign(item,copy(change.set||{}));for(const key of change.unset||[])delete item[key];}}}
+    remote.items=[...rows.values()];remote.revision++;return {ok:true,revision:remote.revision};
+   }
+   return {ok:true,account:{id:'account',email:'user@example.test'},items:copy(remote.items),revision:remote.revision,sessionToken:'token'};
+  }});
+ vm.runInContext(declaration('establishCloudSession'),c);
+ return {c,remote};
 }
 
-test('Legacy import is consumed once and a deleted title stays deleted on the next sign-in',async()=>{
- const db=memoryDB({}),first=legacyHarness(db);
- await first.c.loginPinAccount('user@example.test','1234');if(first.c.cloudSaveInFlight)await first.c.cloudSaveInFlight;
- assert.equal(first.collections(),1);assert.equal(db.records.get('legacy-migration-v1').userId,'account');assert.equal(db.records.get('library').dirty,false);
- await first.c.saveCache([],'',{dirty:false,baseItems:[],baseRevision:2});
- const second=legacyHarness(db);second.remote.revision=2;await second.c.loginPinAccount('user@example.test','1234');
- assert.equal(second.collections(),0);assert.deepEqual(copy(second.c.mediaItems),[]);
-});
-
-test('Upgrading an existing PIN cache does not resurrect titles deleted before migration markers existed',async()=>{
- const db=memoryDB({library:{key:'library',userId:'account',items:[],cloudItems:[],cloudRevision:3,dirty:false}}),upgraded=legacyHarness(db);
- upgraded.remote.revision=3;await upgraded.c.loginPinAccount('user@example.test','1234');
- assert.equal(upgraded.collections(),0);assert.deepEqual(copy(upgraded.c.mediaItems),[]);assert.equal(db.records.get('legacy-migration-v1').userId,'account');
-});
-
-test('An interrupted cloud migration retains its durable import without importing it twice',async()=>{
- const db=memoryDB({}),first=legacyHarness(db,{offline:true});
- await first.c.loginPinAccount('user@example.test','1234');if(first.c.cloudSaveInFlight)await first.c.cloudSaveInFlight;
- assert.equal(db.records.get('library').dirty,true);assert.ok(db.records.get('legacy-migration-v1'));
- const resumed=legacyHarness(db);await resumed.c.loginPinAccount('user@example.test','1234');if(resumed.c.cloudSaveInFlight)await resumed.c.cloudSaveInFlight;
- assert.equal(resumed.collections(),0);assert.equal(resumed.c.mediaItems[0].notes,'Keep my notes');assert.equal(db.records.get('library').dirty,false);
-});
-
 test('A clean sign-in discovers and uploads an edit saved by another tab during account setup',async()=>{
- const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'other tab during sign-in'}],db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false},'legacy-migration-v1':{key:'legacy-migration-v1',userId:'account'}});
- const opened=legacyHarness(db);opened.remote.items=base;
- const other=harness({cacheDB:db,cloudBaseItems:base,LOCAL_WRITER_ID:'other'});
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'other tab during sign-in'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ const opened=signInHarness(db),other=harness({cacheDB:db,cloudBaseItems:base,LOCAL_WRITER_ID:'other'});
+ opened.remote.items=copy(base);
  opened.c.saveProfile=async()=>{await other.saveCache(edited,'',{dirty:true,baseItems:base,localBaseItems:base});};
- await opened.c.loginPinAccount('user@example.test','1234');if(opened.c.cloudSaveInFlight)await opened.c.cloudSaveInFlight;
- assert.equal(opened.remote.items[0].notes,'other tab during sign-in');assert.equal(db.records.get('library').dirty,false);assert.equal(opened.c.hasPending(),false);
-});
-
-test('An interrupted device transaction cannot consume a legacy import before its data is durable',async()=>{
- const db=memoryDB({}),first=legacyHarness(db);db.failNextWrite=true;
- await assert.rejects(first.c.loginPinAccount('user@example.test','1234'),/Interrupted device transaction/);
- assert.equal(db.records.get('library'),undefined);assert.equal(db.records.get('legacy-migration-v1'),undefined);
- const retried=legacyHarness(db);await retried.c.loginPinAccount('user@example.test','1234');if(retried.c.cloudSaveInFlight)await retried.c.cloudSaveInFlight;
- assert.equal(retried.collections(),1);assert.equal(db.records.get('library').items[0].notes,'Keep my notes');assert.ok(db.records.get('legacy-migration-v1'));
+ await opened.c.establishCloudSession({account:{id:'account',email:'user@example.test'},items:base,revision:0,sessionToken:'token'},base,base);
+ if(opened.c.cloudSaveInFlight)await opened.c.cloudSaveInFlight;
+ assert.equal(opened.remote.items[0].notes,'other tab during sign-in');
+ assert.equal(db.records.get('library').dirty,false);
 });
 
 test('A dirty shared cache is retried even if the pending-storage flag was never written',async()=>{
@@ -411,4 +392,55 @@ test('A dirty shared cache is retried even if the pending-storage flag was never
  }});
  assert.equal(app.hasPending(),false);assert.equal(await app.synchronizeCloudLibrary(),true);
  assert.equal(writes[0].changes[0].set.notes,'durable before tab closed');assert.equal(db.records.get('library').dirty,false);
+});
+
+test('A fresh edit to a show another tab deleted survives as an on-device recovery draft',async()=>{
+ const base=[{id:'s',title:'Deleted show',notes:'old'}],edit=[{...base[0],notes:'edited after the other tab loaded'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:[],cloudItems:[],cloudRevision:2,dirty:false}});
+ const c=harness({cacheDB:db,cloudBaseItems:base,cloudRevision:1});
+ await c.saveCache(edit,'',{dirty:true,baseItems:base,baseRevision:1,localBaseItems:base});
+ assert.deepEqual(db.records.get('library').items,[],'do not restore a remotely deleted title implicitly');
+ assert.deepEqual(db.records.get('removed-title-edits').items,edit,'the user can recover their edit');
+});
+
+test('A local save that does not gain another tab’s changes does not rerender the app',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'updated'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ let renders=0;
+ const c=harness({cacheDB:db,cloudBaseItems:base,mediaItems:edited,render(){renders++;}});
+ await c.queueLocalLibrarySave(c.createLibrarySnapshot(edited));
+ assert.equal(renders,0,'the initiating action already rendered its own edit');
+ assert.equal(db.records.get('library').items[0].notes,'updated');
+});
+
+test('An unrelated tab save carries the other writer’s confirmed deletion to cloud sync',async()=>{
+ const base=[{id:'show',title:'Show',notes:'old'},{id:'remove',title:'Removed'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:[base[0]],cloudItems:base,cloudRevision:1,dirty:true,confirmedDeletes:['remove']}});
+ const c=harness({cacheDB:db,cloudBaseItems:base,cloudRevision:1});
+ const snapshot=c.createLibrarySnapshot([{...base[0],notes:'other tab edit'},base[1]]);
+ await c.queueLocalLibrarySave(snapshot);
+ assert.deepEqual(Array.from(snapshot.confirmedDeletes),['remove']);
+ assert.deepEqual(Array.from(c.libraryChangeSet(snapshot.baseItems,snapshot.items).filter(change=>change.delete),change=>change.id),['remove']);
+});
+
+test('Sync compares decoded records without canonical serialization',()=>{
+ const c=harness({canonicalRecordJSON(){throw Error('Sync should not serialize records to compare them');}});
+ // The declaration in the harness deliberately shadows the injected helper.
+ c.canonicalRecordJSON=()=>{throw Error('Unexpected canonical serialization');};
+ assert.equal(c.sameSyncValue({title:'A',nested:{one:1,two:[2,undefined]},absent:undefined},{nested:{two:[2,null],one:1},title:'A'}),true);
+ assert.equal(c.sameSyncValue({title:'A',nested:{one:1}},{title:'A',nested:{one:2}}),false);
+ assert.equal(c.sameSyncValue({a:undefined},{a:null}),false);
+ assert.equal(c.sameSyncValue({a:[1,2]},{a:[2,1]}),false);
+});
+
+test('Rebasing long seasons calculates contiguous progress without sorting episodes or scanning missing ranges',()=>{
+ const c=harness(),episodes=Array.from({length:3000},(_,i)=>i+1);
+ const before={id:'s',watchedEpisodes:{1:[1]},episodeCounts:{1:3000,2:1000000000},verifiedCompletedSeasons:2};
+ const local={...before,watchedEpisodes:{1:episodes,2:[1]}};
+ const remote={...before,notes:'other device'};
+ const merged=c.mergeRecordChanges(before,local,remote);
+ assert.equal(merged.curSeason,2);
+ assert.equal(merged.curEp,1);
+ assert.equal(merged.watchedSeasons,1);
+ assert.equal(merged.notes,'other device');
 });
