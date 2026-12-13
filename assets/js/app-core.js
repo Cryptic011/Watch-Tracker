@@ -119,14 +119,12 @@
   let appRefreshInFlight = null;
   let pendingDeploymentSha = "";
   let appUpdateApplyTimer = null;
+  let appUpdateRetryTimer = null;
   const currentDeploymentSha = String(window.WATCHLOG_BUILD?.sha||"");
 
-  function appHasUnsavedWork(){
+  function appHasOpenDraft(){
     return Boolean(
-      localSaveInFlight || cloudSaveInFlight || queuedLocalSnapshot || queuedCloudSnapshot ||
       (typeof authPausedDialogs!=="undefined"&&authPausedDialogs.length) ||
-      (latestLocalSnapshot && activePersistenceContext(latestLocalSnapshot) &&
-        latestLocalSnapshot.json!==lastLocalLibraryJSON && latestLocalSnapshot.json!==lastCloudLibraryJSON) ||
       document.querySelector?.('dialog[data-block-refresh][open]') ||
       document.querySelector?.('.gallery-detail[open] .gallery-notes-editor:not(.hidden)') ||
       document.getElementById("save-btn")?.disabled ||
@@ -134,11 +132,26 @@
       document.getElementById("episode-tracker-modal")?.classList?.contains("hidden")===false
     );
   }
+  function appHasUnsavedWork(){
+    return Boolean(
+      localSaveInFlight || cloudSaveInFlight || queuedLocalSnapshot || queuedCloudSnapshot ||
+      (latestLocalSnapshot && activePersistenceContext(latestLocalSnapshot) &&
+        latestLocalSnapshot.json!==lastLocalLibraryJSON && latestLocalSnapshot.json!==lastCloudLibraryJSON) ||
+      appHasOpenDraft()
+    );
+  }
+  function readAppUpdateAttempt(){
+    try{return JSON.parse(globalThis.sessionStorage?.getItem?.("watchlog-applied-build")||"null");}catch(_){return null;}
+  }
   function reloadForAppUpdate(){
-    const sha=String(pendingDeploymentSha||"");
-    try{if(sha)globalThis.sessionStorage?.setItem?.("watchlog-applied-build",sha);}catch(_){}
+    const sha=String(pendingDeploymentSha||""),at=Date.now(),previous=readAppUpdateAttempt();
+    const count=previous?.sha===sha&&at-previous.at<30000?(previous.count||1)+1:1;
+    try{if(sha)globalThis.sessionStorage?.setItem?.("watchlog-applied-build",JSON.stringify({sha,at,count}));}catch(_){}
     const url=new URL(window.location.href);
-    if(sha)url.searchParams.set("build",sha.slice(0,12));
+    if(sha){
+      url.searchParams.set("build",sha.slice(0,12));
+      if(count>1)url.searchParams.set("refresh",String(at));
+    }
     else {
       // Request a fresh document even on the same build, retaining the active route.
       url.searchParams.delete("build");
@@ -148,7 +161,8 @@
     else window.location.reload();
   }
   function applyPendingAppUpdate(){
-    if(!pendingAppUpdate||document.visibilityState==="hidden"||appHasUnsavedWork())return false;
+    if(!pendingAppUpdate||globalThis.navigator?.onLine===false||document.visibilityState==="hidden"||
+      appHasUnsavedWork())return false;
     void saveBeforeAppRefresh();
     return true;
   }
@@ -161,10 +175,25 @@
         const source=await response.text();
         const match=source.match(/"sha":"([0-9a-f]{7,40})"/i);
         if(match&&match[1]!==currentDeploymentSha){
-          const nextSha=match[1],alreadyApplied=globalThis.sessionStorage?.getItem?.("watchlog-applied-build");
-          if(alreadyApplied===nextSha)return;
+          const nextSha=match[1];
+          // A cached shell can survive an attempted reload. Suppress loops
+          // briefly, but allow a later focus or reconnect to retry the update.
+          const attempt=readAppUpdateAttempt(),age=Date.now()-(attempt?.at||0);
+          if(attempt?.sha===nextSha&&age<30000){
+            if((attempt.count||1)>=2)return;
+            if(age<3000){
+              if(appUpdateRetryTimer===null&&document.visibilityState!=="hidden"){
+                appUpdateRetryTimer=setTimeout(()=>{
+                  appUpdateRetryTimer=null;
+                  if(document.visibilityState!=="hidden")void checkForAppUpdate();
+                },3000-age);
+              }
+              return;
+            }
+          }
+          const changed=!pendingAppUpdate||pendingDeploymentSha!==nextSha;
           pendingDeploymentSha=nextSha;pendingAppUpdate=true;
-          if(typeof showAppToast==="function")showAppToast("Update ready. Applying when Watch Tracker is idle.","success",2500);
+          if(changed&&typeof showAppToast==="function")showAppToast("Update ready. Applying when safe.","success",2500);
           schedulePendingAppUpdate();
         }
       }catch(error){console.debug("App update check failed",error);}
@@ -172,13 +201,14 @@
     })();
     return appUpdateCheckInFlight;
   }
-  function schedulePendingAppUpdate(delay=1200){
-    clearTimeout(appUpdateApplyTimer);
+  function schedulePendingAppUpdate(){
+    if(!pendingAppUpdate||appUpdateApplyTimer!==null)return;
+    // Let the handler that closed a dialog start its save first. If blocked
+    // after this turn, the save/draft/focus event will retry, not a poll.
     appUpdateApplyTimer=setTimeout(()=>{
       appUpdateApplyTimer=null;
-      if(!pendingAppUpdate)return;
-      if(!applyPendingAppUpdate())schedulePendingAppUpdate(1200);
-    },delay);
+      applyPendingAppUpdate();
+    },0);
   }
   function handlePossibleAppUpdate(){
     if(pendingAppUpdate)schedulePendingAppUpdate();

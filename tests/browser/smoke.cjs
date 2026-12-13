@@ -22,6 +22,7 @@ const server=http.createServer((req,res)=>{
   page.on('requestfailed',request=>console.error(`${engine.name()} [${phase}] request failed: ${request.method()} ${new URL(request.url()).pathname} ${request.failure()?.errorText}`));
   let items=[],revision=0,failSave=false,saves=0,loads=0,changelogRequests=0,reminderEnabled=false,reminderExpiredTest=false;const catalogQueries=[],reminderTests=[],recommendationRequests=[];
   const account={id:'browser-test',email:'browser@example.test',displayName:'Browser Test'};
+  let advertisedBuild='',updateNavigations=0;
   await context.route('**/*',async route=>{
    const req=route.request();
    const requestHeaders=req.headers();
@@ -92,6 +93,16 @@ const server=http.createServer((req,res)=>{
      revision++;saves++;data={ok:true,revision};
     }
     return route.fulfill({headers,json:data});
+   }
+   if(advertisedBuild&&req.url().startsWith(base)){
+    if(url.pathname==='/build-info.js'&&url.searchParams.has('update')){
+     return route.fulfill({status:200,contentType:'text/javascript',body:'window.WATCHLOG_BUILD='+JSON.stringify({sha:advertisedBuild})+';'});
+    }
+    if(req.isNavigationRequest()&&url.searchParams.get('build')===advertisedBuild.slice(0,12)){
+     updateNavigations++;
+     const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+     return route.fulfill({status:200,contentType:'text/html',body:html.replace(/"sha":"[a-f0-9]{40}"/, '"sha":"'+advertisedBuild+'"')});
+    }
    }
    if(req.url().startsWith(base))return route.continue();
    return route.fulfill({headers,json:{ok:true,enabled:false,results:[]}});
@@ -1394,6 +1405,20 @@ const server=http.createServer((req,res)=>{
   const exported=page.waitForEvent('download');
   await page.getByRole('button',{name:'Export',exact:true}).click();
   assert.match((await exported).suggestedFilename(),/backup.*\.json$/);
+  phase='automatic deployment refresh';
+  failSave=false;
+  await page.evaluate(async()=>{await synchronizeCloudLibrary({manual:true});});
+  await page.waitForFunction(()=>!cloudSaveInFlight&&!localSaveInFlight&&!queuedCloudSnapshot&&!queuedLocalSnapshot);
+  await page.evaluate(()=>{openAdd();titleInput.value='Unsaved draft';});
+  advertisedBuild='f'.repeat(40);
+  await page.evaluate(()=>checkForAppUpdate());
+  await page.waitForFunction(()=>pendingAppUpdate&&appUpdateApplyTimer===null);
+  assert.equal(updateNavigations,0,'a deployment cannot reload over an open draft');
+  assert.equal(await page.locator('#title').inputValue(),'Unsaved draft');
+  await page.evaluate(()=>closeEditor());
+  await page.waitForURL(url=>url.searchParams.get('build')===advertisedBuild.slice(0,12));
+  await page.waitForFunction(sha=>currentDeploymentSha===sha&&currentUser?.id==='browser-test',advertisedBuild);
+  assert.equal(updateNavigations,1,'the verified build reloads exactly once when safe');
   phase='viewer preferences and calendar';
   await page.locator('[data-tab="calendar"]').click();
   await page.locator('#library-dashboard [data-calendar-mode]').click();

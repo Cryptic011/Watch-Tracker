@@ -588,14 +588,14 @@ window.WatchLogGallery=(()=>{
       notes.value=savedNotes;notesStatus.textContent='';preview.classList.add('hidden');editor.classList.remove('hidden');
       editor.scrollIntoView({block:'start'});notes.focus({preventScroll:true});
     };
-    cancelNotes.onclick=()=>{notes.value=savedNotes;editor.classList.add('hidden');preview.classList.toggle('hidden',!savedNotes);refreshCurrent();dialog.querySelector('[data-gallery-menu]')?.focus({preventScroll:true});};
+    cancelNotes.onclick=()=>{notes.value=savedNotes;editor.classList.add('hidden');preview.classList.toggle('hidden',!savedNotes);refreshCurrent();dialog.querySelector('[data-gallery-menu]')?.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();};
     saveNotes.onclick=async()=>{
       saveNotes.disabled=true;cancelNotes.disabled=true;saveNotes.textContent='Saving…';notesStatus.textContent='';
       try{
         const value=notes.value.trim();
         if(!await api.saveNotes?.(item.id,value))throw new Error('Save failed');
         savedNotes=value;dialog._savedNotes=value;preview.querySelector('p').textContent=value;preview.classList.toggle('hidden',!value);editor.classList.add('hidden');
-        if(value)preview.scrollIntoView({block:'start'});menuButton.focus({preventScroll:true});
+        if(value)preview.scrollIntoView({block:'start'});menuButton.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();
       }catch(_){notesStatus.textContent='Notes could not be saved. Your text is still here; please retry.';}
       finally{saveNotes.disabled=false;cancelNotes.disabled=false;saveNotes.textContent='Save notes';}
     };
