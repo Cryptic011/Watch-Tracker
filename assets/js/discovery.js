@@ -164,7 +164,8 @@
     const type=item.format||item.type,title=String(item.title||'').trim();
     if(!title||!['Film','Series','Anime'].includes(type))return false;
     const account=String(currentUser.id),generation=persistenceGeneration,stamp=nowISO();
-    const saved={id:uuid(),title,type,status:'Planned',createdAt:stamp,updatedAt:stamp,date:localISODate(),
+    const saved={id:uuid(),title,type,status:'Planned',
+      ...(item.genres?.length?{genres:item.genres}:{}),...(Number(item.runtime)>0?{runtime:Number(item.runtime)}:{}),createdAt:stamp,updatedAt:stamp,date:localISODate(),
       imdbId:item.imdbId||(item.source==='imdb'?item.externalId:'')||'',
       tvmazeShowId:type==='Film'?'':String(item.tvmazeId||item.tvmazeShowId||(item.source==='tvmaze'?item.externalId:'')||''),
       releaseYear:String(item.year||item.releaseYear||''),platform:item.platform||'',...(item.broadcastPlatform?{broadcastPlatform:item.broadcastPlatform}:{}),posterUrl:discoveryImage(item.posterUrl),

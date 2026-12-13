@@ -73,7 +73,7 @@ function refreshHarness(overrides={}){
   appHasOpenDraft:()=>false,appHasUnsavedWork:()=>false,navigator:{onLine:true},currentUser:{id:'a'},persistenceGeneration:1,cloudSessionToken:'token',
   mediaItems:[{title:'New change'}],cloudBaseItems:[],lastCloudAccountId:'a',hasPending:()=>false,
   sameSyncValue:(a,b)=>JSON.stringify(a)===JSON.stringify(b),localSaveInFlight:null,cloudSaveInFlight:null,
-  queuedLocalSnapshot:null,queuedCloudSnapshot:null,showAppToast:text=>order.push(text),
+  queuedLocalSnapshot:null,queuedCloudSnapshot:null,setSync(){},showAppToast:text=>order.push(text),
   persistLibrary:async()=>{order.push('saved');return true;},reloadForAppUpdate:()=>order.push('reload'),...overrides});
  vm.runInContext(source.slice(0,source.indexOf('  function setSync(')),c);
  return {c,order};
@@ -104,12 +104,11 @@ test('An edit opened during the save still blocks the reload',async()=>{
  assert.equal(c.pendingAppUpdate,true);
 });
 
-test('An explicit offline refresh saves to the device without waiting for cloud retries',async()=>{
- let options;
- const {c}=refreshHarness({navigator:{onLine:false},persistLibrary:async(_items,request)=>{options=request;return true;}});
- assert.equal(await c.flushLibraryForAppRefresh(1,'token'),false);
- assert.equal(options.background,true);
- assert.equal(options.immediate,true);
+test('Offline refresh leaves the current page and unsynced changes alone',async()=>{
+ const {c,order}=refreshHarness({navigator:{onLine:false}});
+ assert.equal(await c.saveBeforeAppRefresh(),false);
+ assert.deepEqual(order,['Reconnect to refresh the app.']);
+ assert.equal(c.pendingAppUpdate,true);
 });
 
 test('A blocked deploy does not poll endlessly while a draft is open',()=>{
@@ -124,20 +123,3 @@ test('A blocked deploy does not poll endlessly while a draft is open',()=>{
  assert.equal(reloads(),1);
 });
 
-test('Manual refresh does not wait for a slow version check or optional provider requests',async()=>{
- const events=[],timers=[],control={disabled:false,setAttribute(){},removeAttribute(){}};
- const c=vm.createContext({appContentRefreshInFlight:null,pendingAppUpdate:false,refreshAppBtn:control,
-  document:{visibilityState:'visible'},appHasOpenDraft:()=>false,persistenceGeneration:1,cloudSessionToken:'token',
-  checkForAppUpdate:()=>{events.push('version');return new Promise(()=>{});},
-  flushLibraryForAppRefresh:async()=>{events.push('save');return true;},
-  synchronizeCloudLibrary:async()=>{events.push('load');return true;},
-  refreshBackgroundReminderStatus(){events.push('optional');return new Promise(()=>{});},
-  refreshLibraryEpisodeMetadata(){},showAppToast:()=>events.push('toast'),
-  schedulePendingAppUpdate(){},setTimeout:callback=>timers.push(callback)});
- vm.runInContext(core.slice(core.indexOf('  async function refreshAppContent('),core.indexOf('  refreshAppBtn?.addEventListener("click"')),c);
- assert.equal(await c.refreshAppContent(),true);
- assert.equal(control.disabled,false);
- assert.deepEqual(events,['version','save','load','toast']);
- timers.shift()();await Promise.resolve();
- assert.equal(events.at(-1),'optional');
-});

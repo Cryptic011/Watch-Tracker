@@ -139,15 +139,23 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Search','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
   assert.equal(await page.locator('#home-view').isVisible(),true);
+  assert.equal(await page.locator('#home-view [data-home-link]').count(),0);
+  assert.equal(await page.locator('.bottom-tabs [data-tab="collection"],.bottom-tabs [data-tab="calendar"]').count(),2);
   await page.locator('[data-tab="collection"]').click();
   await page.waitForFunction(()=>currentTab==='library'&&libraryOnlyPage&&window.WatchLogGallery?.getCategory?.()==='Series');
   assert.equal(await page.getByRole('heading',{name:'Shows',exact:true}).isVisible(),true,'Library opens directly to Series');
   assert.equal(await page.locator('[data-gallery-category="Series"]').getAttribute('aria-current'),'page','Series is selected by default');
   assert.equal(await page.locator('.bottom-tabs').isVisible(),true,'the bottom navigation remains available in Series');
   await page.locator('[data-tab="library"]').click();
+  await page.evaluate(()=>document.querySelector('#library-shows').replaceChildren());
+  await page.locator('.bottom-tabs [data-tab="collection"]').click();
+  await page.locator('#library-shows [data-shows-section="Recents"]').waitFor({state:'visible',timeout:5000});
+  await page.locator('.bottom-tabs [data-tab="library"]').click();
   const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('#home-view [data-home-item="home-known"] img,#home-view [data-home-item="home-legacy"] img')];return images.length>=2&&images.every(img=>!img.hidden&&img.naturalWidth>0);});
   await page.waitForFunction(()=>document.querySelector('#home-view [data-home-recommend] img')?.naturalWidth>0);
+  assert.equal(await page.locator('.watch-lead [data-home-mark]').textContent(),'Mark S1 E2 watched');
+  assert.equal(await page.locator('.home-continue .watch-meter').first().evaluate(node=>node.position),0.5);
   assert.ok(recommendationRequests.at(-1).seeds.find(seed=>seed.tvmazeId==='12').weight>1,'library activity and favourites influence recommendations');
   assert.ok(recommendationRequests.at(-1).exclude.some(row=>row.title==='Legacy poster film'),'all saved titles are excluded from recommendations');
   await page.evaluate(original=>{mediaItems=original;render();},beforeHomeProof);
@@ -735,16 +743,23 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('.gallery-episodes-progress').getAttribute('aria-label'),/\d+ of \d+ released episodes watched/,'overall progress remains accessible');
   assert.equal(await page.locator('[data-gallery-notes-preview]').isVisible(),false);
   assert.equal(await page.locator('[data-gallery-watch-summary]').evaluate(summary=>summary.previousElementSibling.classList.contains('gallery-season-list')),true,'watch summary is below seasons');
+  const episodeMeter=page.locator('.watch-summary .watch-meter');
+  assert.ok(await episodeMeter.isVisible(),'Show progress is visible above the seasons');
+  const previousCount=await episodeMeter.evaluate(node=>node.value);
   const topWatchAction=page.locator('[data-gallery-watch-next]');
   assert.equal(await topWatchAction.evaluate(button=>button.nextElementSibling?.classList.contains('gallery-season-list')),true,'Watch next is above the long season list');
   assert.equal(await topWatchAction.textContent(),'Mark S1 E1 watched');
   const topActionSize=await topWatchAction.evaluate(button=>button.getBoundingClientRect().height);
   assert.ok(topActionSize>=48&&topActionSize<=96,'Watch next stays compact even without a release banner');
   await page.locator('[data-gallery-watch-next]').click();
+  assert.equal(await episodeMeter.evaluate(node=>node.value),previousCount+1,'Show progress advances immediately');
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances immediately while saving');
   await page.waitForFunction(()=>!episodeLogBusy.size&&!cloudSaveInFlight);
   assert.deepEqual(items.find(row=>row.id==='show').watchedEpisodes,{'1':[1,2]});
   assert.equal(await page.locator('.gallery-season[open]').count(),0,'Watch next needs no expanded season');
+  await page.locator('.watch-history summary').click();
+  await page.waitForFunction(()=>document.querySelector('.watch-history p')?.textContent.includes('S1 E1'));
+  await page.locator('.watch-history summary').click();
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances past already-watched episodes');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
@@ -815,6 +830,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await episodeDate.evaluate(node=>node.previousElementSibling.classList.contains('gallery-episode-title')),true,'the date sits directly beside its episode name');
   assert.doesNotMatch(await page.locator('.gallery-season-episodes').allTextContents().then(rows=>rows.join(' ')),/\d+\. Episode \d+/);
   const firstSeason=page.locator('.gallery-season[data-season="1"]');
+  await page.waitForFunction(()=>!document.querySelector('.gallery-season[data-season="1"]')?._seasonMotion);
   if(await firstSeason.getAttribute('open')===null){
    await firstSeason.locator('summary').press('Enter');
    await page.locator('[data-gallery-toggle-episode="1:1"]').waitFor({state:'visible'});
@@ -1293,8 +1309,17 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-gallery-close]').click();
   phase='refresh';
   const refreshItemId=await page.evaluate(()=>{const item=mediaItems.find(item=>item.id==='show');item.platform='Saved before refresh';item.broadcastPlatform=item.platform;return item.id;});
-  const before=loads,refreshDocument=await page.evaluate(()=>window.__refreshTestDocument=crypto.randomUUID());await page.locator('#refresh-app').click();
-  await page.waitForFunction(()=>{const button=document.querySelector('#refresh-app');return !button.disabled&&button.textContent==='Refresh';},{timeout:10000});
+  const before=loads;
+  async function forceRefresh(){
+    const previous=await page.evaluate(()=>window.__refreshTestDocument=crypto.randomUUID());
+    const oldRefresh=new URL(page.url()).searchParams.get('refresh');
+    await Promise.all([
+      page.waitForURL(url=>url.searchParams.has('refresh')&&url.searchParams.get('refresh')!==oldRefresh,{timeout:15000}),
+      page.locator('#refresh-app').click()
+    ]);
+    assert.notEqual(await page.evaluate(()=>window.__refreshTestDocument),previous,'Refresh replaces the entire document');
+  }
+  await forceRefresh();
   await page.waitForFunction(id=>mediaItems.find(item=>item.id===id)?.platform==='Saved before refresh',refreshItemId,{timeout:10000});
   assert.equal(items.find(item=>item.id===refreshItemId)?.platform,'Saved before refresh');
   assert.equal(await page.locator('[data-gallery-category]').count(),2,'Library restores both page shortcuts');
@@ -1305,8 +1330,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await recurring.isVisible(),false);
   await openRecurring();
   assert.equal(await recurring.isVisible(),true);assert.equal(await calendarView.isVisible(),false);
-  assert.equal(await page.evaluate(()=>window.__refreshTestDocument),refreshDocument,'manual refresh keeps the active document mounted');
-  assert.ok(loads>before,'manual refresh performs an in-place cloud sync');
+  assert.ok(loads>before,'app reload loads the account again');
   phase='quick add and Recent';
   const quickAdded=await page.evaluate(async()=>{
     await addDiscoveryTitle({title:'New Planned Series',format:'Series',tvmazeId:'9988',imdbId:'tt9999888',year:'2026'});
@@ -1451,6 +1475,33 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-name="calendar"][data-move="-1"]').click();
   assert.equal(await page.evaluate(()=>tabBtns[1].dataset.tab),'calendar');
   assert.equal(await page.evaluate(()=>document.body.classList.contains('compact-library')),true);
+  phase='restore Calendar and navigate through every tab';
+  failSave=false;
+  await page.locator('.bottom-tabs [data-tab="calendar"]').click();
+  await page.locator('#library-dashboard .calendar-period').waitFor();
+  let interruptedHome=false,interruptedLibrary=false;
+  await page.route(/\/assets\/js\/(library-runtime|catalogue)\.js(\?|$)/,async route=>{
+    if(!interruptedLibrary){interruptedLibrary=true;return route.abort();}
+    return route.continue();
+  });
+  await page.route('**/assets/js/experience.js*',async route=>{
+    if(!interruptedHome){interruptedHome=true;return route.abort();}
+    return route.continue();
+  });
+  await page.reload();
+  assert.equal(interruptedHome,true);
+  assert.equal(interruptedLibrary,true);
+  await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:15000});
+  for(const [tab,selector] of [['library','#home-view .home-section'],['collection','#library-shows [data-shows-section="Recents"]'],['search','#discovery-query'],['settings','#settings-category-menu']]){
+    await page.locator('.bottom-tabs [data-tab="'+tab+'"]').click();
+    await page.locator(selector).first().waitFor({state:'visible',timeout:5000});
+    await page.locator('.bottom-tabs [data-tab="calendar"]').click();
+    await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:5000});
+  }
+  assert.equal(await page.evaluate(()=>migratePlannedStatuses([{status:'Saved',type:'Film'}]).rows[0].status),'Planned');
+  await forceRefresh();
+  await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:15000});
+  assert.equal(await page.locator('#home-view [data-home-link]').count(),0);
   assert.ok(saves>=4);assert.deepEqual(errors,[]);
   console.log(`${engine.name()}: visual search, filters, descriptions, duplicate badges, add/edit, episode mark/undo, unreleased guard and refresh persistence passed`);
  }finally{await browser.close();}

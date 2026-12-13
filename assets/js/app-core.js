@@ -117,7 +117,6 @@
   let pendingAppUpdate = false;
   let appUpdateCheckInFlight = null;
   let appRefreshInFlight = null;
-  let appContentRefreshInFlight = null;
   let pendingDeploymentSha = "";
   let appUpdateApplyTimer = null;
   let appUpdateRetryTimer = null;
@@ -149,13 +148,21 @@
     const count=previous?.sha===sha&&at-previous.at<30000?(previous.count||1)+1:1;
     try{if(sha)globalThis.sessionStorage?.setItem?.("watchlog-applied-build",JSON.stringify({sha,at,count}));}catch(_){}
     const url=new URL(window.location.href);
-    if(sha)url.searchParams.set("build",sha.slice(0,12));
+    if(sha){
+      url.searchParams.set("build",sha.slice(0,12));
+      if(count>1)url.searchParams.set("refresh",String(at));
+    }
+    else {
+      // Request a fresh document even on the same build, retaining the active route.
+      url.searchParams.delete("build");
+      url.searchParams.set("refresh",String(Date.now()));
+    }
     if(typeof window.location.replace==="function")window.location.replace(url.href);
     else window.location.reload();
   }
   function applyPendingAppUpdate(){
     if(!pendingAppUpdate||globalThis.navigator?.onLine===false||document.visibilityState==="hidden"||
-      (typeof appContentRefreshInFlight!=="undefined"&&appContentRefreshInFlight)||appHasUnsavedWork())return false;
+      appHasUnsavedWork())return false;
     void saveBeforeAppRefresh();
     return true;
   }
@@ -231,48 +238,19 @@
   libraryMaintenance.setAttribute("role","status");libraryMaintenance.setAttribute("aria-live","polite");
   libraryMaintenance.innerHTML='<strong>Under maintenance</strong><p id="library-maintenance-message"></p>';
   document.querySelector(".nav-header").after(libraryMaintenance);
-  async function refreshAppContent(){
-    if(appContentRefreshInFlight)return appContentRefreshInFlight;
-    if(document.visibilityState==="hidden")return false;
-    if(appHasOpenDraft()){
-      showAppToast("Save or close your edit to refresh.","warn");return false;
+  refreshAppBtn?.addEventListener("click",async()=>{
+    if(refreshAppBtn.disabled)return;
+    refreshAppBtn.disabled=true;
+    refreshAppBtn.setAttribute("aria-busy","true");
+    refreshAppBtn.textContent="Refreshing…";
+    try{
+      await saveBeforeAppRefresh();
+    }finally{
+      refreshAppBtn.disabled=false;
+      refreshAppBtn.removeAttribute("aria-busy");
+      refreshAppBtn.textContent="Refresh";
     }
-    const generation=persistenceGeneration,token=cloudSessionToken;
-    refreshAppBtn.disabled=true;refreshAppBtn.setAttribute("aria-busy","true");refreshAppBtn.textContent="Refreshing…";
-    // Checking for a deployed build need not hold up the library save or pull.
-    void checkForAppUpdate();
-    const task=(async()=>{
-      if(!await flushLibraryForAppRefresh(generation,token)){
-        if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
-        throw new Error("Refresh paused: could not finish syncing. Your changes are retained.");
-      }
-      if(generation!==persistenceGeneration||token!==cloudSessionToken||appHasOpenDraft())return false;
-      if(pendingAppUpdate)return true;
-      const synced=await synchronizeCloudLibrary({manual:true});
-      if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
-      if(!synced)throw new Error("Library refresh couldn’t reach the cloud. Your changes are retained.");
-      if(!pendingAppUpdate){
-        showAppToast("Library refreshed.","success",2500);
-        // Start optional follow-up after returning the button to idle.
-        setTimeout(()=>{
-          if(generation!==persistenceGeneration||token!==cloudSessionToken||pendingAppUpdate)return;
-          void Promise.allSettled([
-            Promise.resolve().then(()=>refreshBackgroundReminderStatus()),
-            Promise.resolve().then(()=>refreshLibraryEpisodeMetadata()),
-            Promise.resolve().then(()=>typeof refreshPublicMaintenance==="function"&&refreshPublicMaintenance())
-          ]);
-        },0);
-      }
-      return true;
-    })().catch(error=>{showAppToast(error.message||"Refresh paused. Please try again.","warn",8000);return false;}).finally(()=>{
-      if(appContentRefreshInFlight===task)appContentRefreshInFlight=null;
-      refreshAppBtn.disabled=false;refreshAppBtn.removeAttribute("aria-busy");refreshAppBtn.textContent="Refresh";
-      schedulePendingAppUpdate();
-    });
-    appContentRefreshInFlight=task;
-    return task;
-  }
-  refreshAppBtn?.addEventListener("click",()=>{if(!refreshAppBtn.disabled)void refreshAppContent();});
+  });
   function renderLibraryMaintenance(){
     const visible=Boolean(currentUser&&currentTab==="library"&&publicMaintenance.enabled);
     libraryMaintenance.classList.toggle("hidden",!visible);

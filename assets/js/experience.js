@@ -28,7 +28,7 @@ function homeActivityTime(item){
   const history=Array.isArray(item.episodeHistory)?item.episodeHistory:[];
   let hasMarked=false,latest=0;
   for(const event of history){
-    if(event?.kind==='unmark')continue;
+    if(!event||event.kind==='unmark')continue;
     hasMarked=true;
     const time=toMillis(event?.watchedAt);
     if(time>latest)latest=time;
@@ -61,25 +61,27 @@ function homeSection(title,content){return `<section class="home-section"><h2>${
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
   const {items,continued,recent,seeds}=homeShelfData(mediaItems),account=String(currentUser.id);
-  const upcoming=calendarWindowEvents(items).events.filter(event=>event.date.getTime()>Date.now()&&event.date.getTime()<=Date.now()+7*86400000).slice(0,12);
+  const today=new Date(),week=new Date(today.getTime()-7*86400000);
+  const schedule=calendarEvents(items,week,15,today).events;
+  const upcoming=schedule.filter(event=>!event.dateOnly&&event.date>today&&event.date.getTime()<=today.getTime()+7*86400000).slice(0,12);
   const signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
   const cached=safeReadJSON(cacheKey,null);
-  const recommendations=(cached?.items||[]).filter(row=>!discoveryDuplicate(row)).slice(0,12);
+  const recommendations=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
   const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty">${navigator.onLine===false?'Connect to discover recommendations based on your library.':items.length?'Finding shows based on your library…':'Save a few shows to discover recommendations.'}</p>`;
   const lead=continued[0],next=lead?.rank.next;
   const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${esc(lead.item.title)}</button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
-  const today=new Date(),week=new Date(today.getTime()-7*86400000);
   const fresh=new Map();
-  for(const event of calendarEvents(items,week,8,today).events){
+  for(let i=schedule.length-1;i>=0&&fresh.size<12;i--){
+    const event=schedule[i];
     const {item,season,episode,date}=event;
     if(!episode||date>today||date<week||fresh.has(item.id))continue;
     const releases=releasedEpisodeMap(item);
     if(releases[season]?.includes(episode)&&!watchedEpisodeMap(item,releases)[season]?.includes(episode))fresh.set(item.id,event);
   }
-  const released=fresh.size?homeSection('Recently released',carousel([...fresh.values()].reverse().slice(0,12).map(({item,label,date})=>homePoster(item,`data-home-item="${esc(item.id)}"`,label+' · '+formatLocalDate(date))).join(''))):'';
+  const released=fresh.size?homeSection('Recently released',carousel([...fresh.values()].map(({item,label,date})=>homePoster(item,`data-home-item="${esc(item.id)}"`,label+' · '+formatLocalDate(date))).join(''))):'';
   const markup=upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
-  if(root._homeMarkup!==markup){root.innerHTML=markup;root._homeMarkup=markup;}
+  if(root._homeMarkup!==markup||!root.firstElementChild){root.innerHTML=markup;root._homeMarkup=markup;}
   root._recommendations=recommendations;
   root._artItems=[...items,...recommendations.map(homeArtworkItem)];
   window.WatchLogGallery?.observeScheduleArtwork?.(root,root._artItems);
