@@ -58,7 +58,7 @@ test('Hidden apps hold a pending refresh until foregrounded',()=>{
 
 test('A public signal cannot reload the app unless same-origin metadata changes',async()=>{
   const {c,flush,reloads}=harness();c.pendingAppUpdate=false;c.closeEditor();flush();
-  Object.assign(c,{navigator:{onLine:true},AbortSignal,currentDeploymentSha:'a'.repeat(40),appUpdateCheckInFlight:null,console});
+  Object.assign(c,{navigator:{onLine:true},AbortSignal,currentDeploymentSha:'a'.repeat(40),appUpdateCheckInFlight:null,appUpdateApplyTimer:null,pendingDeploymentSha:'',console});
   vm.runInContext(core.slice(core.indexOf('  async function checkForAppUpdate('),core.indexOf('  document.addEventListener("visibilitychange"')),c);
   c.fetch=async(url,options)=>{assert.ok(url.startsWith('./build-info.js?'));assert.equal(options.cache,'no-store');return {ok:true,text:async()=>`window.WATCHLOG_BUILD={"sha":"${'a'.repeat(40)}"};`};};
   await c.checkForAppUpdate();assert.equal(reloads(),0);

@@ -1252,7 +1252,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-gallery-close]').click();
   phase='refresh';
   const refreshItemId=await page.evaluate(()=>{const item=mediaItems.find(item=>item.id==='show');item.platform='Saved before refresh';item.broadcastPlatform=item.platform;return item.id;});
-  const before=loads;await page.locator('#refresh-app').click();
+  const before=loads,refreshDocument=await page.evaluate(()=>window.__refreshTestDocument=crypto.randomUUID());await page.locator('#refresh-app').click();
   await page.waitForFunction(()=>{const button=document.querySelector('#refresh-app');return !button.disabled&&button.textContent==='Refresh';},{timeout:10000});
   await page.waitForFunction(id=>mediaItems.find(item=>item.id===id)?.platform==='Saved before refresh',refreshItemId,{timeout:10000});
   assert.equal(items.find(item=>item.id===refreshItemId)?.platform,'Saved before refresh');
@@ -1264,7 +1264,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await recurring.isVisible(),false);
   await openRecurring();
   assert.equal(await recurring.isVisible(),true);assert.equal(await calendarView.isVisible(),false);
-  assert.equal(loads,before,'manual refresh updates in place without reloading the document');
+  assert.equal(await page.evaluate(()=>window.__refreshTestDocument),refreshDocument,'manual refresh keeps the active document mounted');
+  assert.ok(loads>before,'manual refresh performs an in-place cloud sync');
   phase='quick add and Recent';
   const quickAdded=await page.evaluate(async()=>{
     await addDiscoveryTitle({title:'New Planned Series',format:'Series',tvmazeId:'9988',imdbId:'tt9999888',year:'2026'});
