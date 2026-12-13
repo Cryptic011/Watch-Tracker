@@ -66,7 +66,7 @@ function renderHomeDashboard(){
   const upcoming=schedule.filter(event=>!event.dateOnly&&event.date>today&&event.date.getTime()<=today.getTime()+7*86400000).slice(0,12);
   const signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
   const cached=safeReadJSON(cacheKey,null);
-  const recommendations=(cached?.items||[]).filter(row=>!discoveryDuplicate(row)).slice(0,12);
+  const recommendations=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
   const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty">${navigator.onLine===false?'Connect to discover recommendations based on your library.':items.length?'Finding shows based on your library…':'Save a few shows to discover recommendations.'}</p>`;
   const lead=continued[0],next=lead?.rank.next;

@@ -61,7 +61,7 @@ function applyAppPage(page){
     }
     if(page.tab==='search'){const text=page.searchText||'';if(discoveryQuery!==text){pauseTitleSearch();$('search-sheet-results').scrollTop=0;discoveryRows=[];discoveryQuery=text;}discoveryInput.value=text;discoveryFilter=page.searchFormat||'All';}
     switchTab(page.tab||'library');
-    if(page.tab==='settings'){showSettingsMenu();if(page.settings)showSettingsCategory(page.settings);}
+    if(page.tab==='settings'&&page.settings)showSettingsCategory(page.settings);
     if(page.title){
       if(!window.WatchLogGallery?.open?.(page.title)){showAppToast('This title is no longer in your Library.','warn');page.title='';}
     }

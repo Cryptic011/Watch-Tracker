@@ -1396,6 +1396,24 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-name="calendar"][data-move="-1"]').click();
   assert.equal(await page.evaluate(()=>tabBtns[1].dataset.tab),'calendar');
   assert.equal(await page.evaluate(()=>document.body.classList.contains('compact-library')),true);
+  phase='restore Calendar and navigate through every tab';
+  failSave=false;
+  await page.locator('.bottom-tabs [data-tab="calendar"]').click();
+  await page.locator('#library-dashboard .calendar-period').waitFor();
+  let interruptedHome=false;
+  await page.route('**/assets/js/experience.js*',async route=>{
+    if(!interruptedHome){interruptedHome=true;return route.abort();}
+    return route.continue();
+  });
+  await page.reload();
+  assert.equal(interruptedHome,true);
+  await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:15000});
+  for(const [tab,selector] of [['library','#home-view .home-section'],['collection','#library-shows [data-shows-section="Recents"]'],['search','#discovery-query'],['settings','#settings-category-menu']]){
+    await page.locator('.bottom-tabs [data-tab="'+tab+'"]').click();
+    await page.locator(selector).first().waitFor({state:'visible',timeout:5000});
+    await page.locator('.bottom-tabs [data-tab="calendar"]').click();
+    await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:5000});
+  }
   assert.ok(saves>=4);assert.deepEqual(errors,[]);
   console.log(`${engine.name()}: visual search, filters, descriptions, duplicate badges, add/edit, episode mark/undo, unreleased guard and refresh persistence passed`);
  }finally{await browser.close();}
