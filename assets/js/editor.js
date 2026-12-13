@@ -508,37 +508,29 @@
     }catch(error){showAppToast("Deletion could not be saved. Tap Sync Now to retry.","warn");}
   };
 
-  async function restorePageScripts(){
-    // A failed deferred request can leave a working Calendar and no other
-    // page renderers. Retry only missing modules before restoring the session.
-    const required=[
-      ['library-gallery.js',()=>typeof window.WatchLogGallery?.mount==='function'],
-      ['assets/js/library.js',()=>typeof render==='function'],
-      ['assets/js/catalogue.js',()=>typeof fetchOfficialTitleDetails==='function'],
-      ['assets/js/dashboard.js',()=>typeof calendarEvents==='function'],
-      ['assets/js/discovery.js',()=>typeof activateTitleSearch==='function'],
-      ['assets/js/navigation.js',()=>typeof goToTabHome==='function'],
-      ['assets/js/features.js',()=>typeof progressStrip==='function'],
-      ['assets/js/experience.js',()=>typeof renderHomeDashboard==='function']
-    ];
-    for(const [path,ready] of required){
-      if(ready())continue;
-      const original=document.querySelector('script[defer][src^="'+path+'"]');
-      if(!original)continue;
-      const url=new URL(original.src);
-      if(url.origin!==location.origin)continue;
-      url.searchParams.set('update','retry');
-      await new Promise((resolve,reject)=>{
-        const script=document.createElement('script');
-        script.src=url.href;
-        script.onload=()=>ready()?resolve():script.onerror();
-        script.onerror=()=>reject(new Error('Some pages could not load. Reopen the app when online to retry.'));
-        document.head.append(script);
-      });
+  function pageScriptsReady(){
+    // Retry the original document once, before login or edits. Keep deferred
+    // script order and the same build, route and history entry.
+    const ready=typeof window.WatchLogGallery?.mount==='function'&&typeof render==='function'&&
+      typeof fetchOfficialTitleDetails==='function'&&typeof calendarEvents==='function'&&
+      typeof activateTitleSearch==='function'&&typeof goToTabHome==='function'&&
+      typeof progressStrip==='function'&&typeof renderHomeDashboard==='function';
+    const key='watchlog-startup-retry';
+    if(ready){
+      try{sessionStorage.removeItem(key);}catch(_){}
+      return true;
     }
+    try{
+      if(navigator.onLine!==false&&!sessionStorage.getItem(key)){
+        sessionStorage.setItem(key,'1');
+        window.addEventListener('load',()=>setTimeout(()=>window.location.reload(),0),{once:true});
+        return false;
+      }
+    }catch(_){}
+    throw new Error('Some pages could not load. Reopen the app when online to retry.');
   }
   async function start(){
-    await restorePageScripts();
+    if(!pageScriptsReady())return;
     applyAppearance();
     activeSort=savedSortMode();sortMode.value=activeSort;
     updateAuthMode();

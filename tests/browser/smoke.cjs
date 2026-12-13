@@ -798,6 +798,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await episodeDate.evaluate(node=>node.previousElementSibling.classList.contains('gallery-episode-title')),true,'the date sits directly beside its episode name');
   assert.doesNotMatch(await page.locator('.gallery-season-episodes').allTextContents().then(rows=>rows.join(' ')),/\d+\. Episode \d+/);
   const firstSeason=page.locator('.gallery-season[data-season="1"]');
+  await page.waitForFunction(()=>!document.querySelector('.gallery-season[data-season="1"]')?._seasonMotion);
   if(await firstSeason.getAttribute('open')===null){
    await firstSeason.locator('summary').press('Enter');
    await page.locator('[data-gallery-toggle-episode="1:1"]').waitFor({state:'visible'});
