@@ -257,7 +257,8 @@
   function sortMediaRows(rows){
     const list=[...rows],groups=new Map(),now=Date.now();
     if(typeof activeFilter!=='undefined'&&activeFilter==='Recent'){
-      list.sort((a,b)=>recentAdditionTime(b)-recentAdditionTime(a)||titleCollator.compare(a.title||'',b.title||''));
+      const added=new Map(list.map(item=>[item,recentAdditionTime(item)]));
+      list.sort((a,b)=>added.get(b)-added.get(a)||titleCollator.compare(a.title||'',b.title||''));
       return{rows:list,groups};
     }
     if(['latest','lastViewed','completion'].includes(activeSort)){
@@ -294,11 +295,6 @@
     }else list.sort((a,b)=>compareCurrentOrder(a,b,now,currentInfo));
     return{rows:list,groups};
   }
-  function updateCounts(){
-    let planned=0,watching=0,watched=0;
-    for(const item of mediaItems){if(item.status==="Planned"||item.status==="Saved")planned++;else if(item.status==="Watching")watching++;else if(item.status==="Watched")watched++;}
-    $("count-planned").textContent=planned;$("count-watching").textContent=watching;$("count-watched").textContent=watched;
-  }
   function categoryControlsVisible(){return currentTab==="library"&&libraryOnlyPage&&Boolean(window.WatchLogGallery?.hasCategory?.());}
   function savedTitleControlsVisible(){return categoryControlsVisible()&&(savedShows||window.WatchLogGallery.getCategory()!=="Series");}
   function updateLibraryPageShell(){
@@ -325,7 +321,6 @@
     const heading=document.querySelector(".top-nav h1");
     if(currentTab==="library")heading.textContent=calendarOnlyPage?(selectedScheduleView==='recurring'?'Recurring shows':'Calendar'):libraryOnlyPage?"Library":"Home";
     heading.classList.toggle("hidden",currentTab!=="library"||categoryControlsVisible());
-    document.querySelector(".stats-row").classList.add("hidden");
   }
   const PRIMARY_TAB_ORDER=["library","collection","calendar","search","settings"];
   const bottomTabs=document.querySelector(".bottom-tabs"),tabIndicator=document.querySelector(".tab-indicator");
@@ -560,10 +555,15 @@
     if(scoreById)scoreById.set(String(item.id),score);
     return score>0;
   }
-  function currentVisibleMediaRows(){
-    const query=normalizeTitle(searchQuery),queryTokens=query.split(" ").filter(Boolean),now=Date.now(),rows=[],scoreById=new Map();
+  function currentVisibleMediaRows(category="",includes=null){
+    const query=normalizeTitle(searchQuery),queryTokens=query.split(" ").filter(Boolean),now=Date.now(),rows=[],scoreById=query?new Map():null;
     renderedLibrarySearch=query;
-    for(const item of mediaItems)if(itemMatchesCurrentView(item,query,queryTokens,now,scoreById))rows.push(item);
+    for(const item of mediaItems){
+      if(!item)continue;
+      if(category==="Film"&&item.type!=="Film"||category==="Series"&&item.type==="Film")continue;
+      if(includes&&!includes(item))continue;
+      if(itemMatchesCurrentView(item,query,queryTokens,now,scoreById))rows.push(item);
+    }
     const result=sortMediaRows(rows);
     if(query&&(typeof activeFilter==='undefined'||activeFilter!=='Recent'))result.rows.sort((a,b)=>(scoreById.get(String(b.id))||0)-(scoreById.get(String(a.id))||0));
     return result;
@@ -596,7 +596,7 @@
   }
   let galleryCallbacksReady=false;
   function galleryOptions(overview,dashboardOnly=false){
-    return{dashboardOnly,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:(item,watched)=>isEpisodeTrackable(item)?lastLoggedEpisode(item,watched):null,released:item=>releasedEpisodeMap(item),watched:watchedEpisodeMap,toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
+    return{dashboardOnly,preparedRows:true,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:(item,watched)=>isEpisodeTrackable(item)?lastLoggedEpisode(item,watched):null,released:item=>releasedEpisodeMap(item),watched:watchedEpisodeMap,toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
       if(!currentUser||!navigator.onLine||!isEpisodeTrackable(item)||(!force&&!episodeMetadataNeedsRefresh(item)))return Promise.resolve(false);
       return scheduleMetadataRefresh(item).then(updated=>{if(updated){render();window.WatchLogGallery?.refreshCurrent?.();}return updated;});
     },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems};
@@ -605,11 +605,11 @@
     if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
     if(!navigationOnly){
       homeRenderDirty=libraryRenderDirty=scheduleRenderDirty=true;
+      settingsWatchStatsDirty=true;
       if(typeof refreshTitleSearchBadges==="function")refreshTitleSearchBadges();
       updatePageShell();
     }
     if(currentTab!=="library"){updateEpisodeTracker();return;}
-    if(!navigationOnly&&libraryOnlyPage&&!calendarOnlyPage)updateCounts();
     if(!currentUser){
       renderDashboard();$("library-shows")?.replaceChildren();window.WatchLogGallery?.clearArtwork?.();
       const features=$("library-features"),progress=$("continue-watching");
@@ -636,7 +636,7 @@
       const missingOverview=overview&&$("library-shows").childElementCount===0;
       if(!navigationOnly||libraryRenderDirty||libraryRenderKey!==key||missingOverview){
         if(typeof renderLibraryFeatures==="function")renderLibraryFeatures();
-        const {rows,groups}=savedTitlesVisible?currentVisibleMediaRows():{rows:[],groups:new Map()};
+        const rows=savedTitlesVisible?currentVisibleMediaRows(category,typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null).rows:[];
         emptyState.classList.toggle("hidden",!savedTitlesVisible||rows.length>0);
         if(window.WatchLogGallery){
           emptyState.classList.add("hidden");

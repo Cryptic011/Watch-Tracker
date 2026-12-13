@@ -393,13 +393,18 @@ function recurringScheduleDelay(rows,now=new Date(),items=[],precomputedNextRefr
   return Math.max(1,deadline-now.getTime());
 }
 
+let settingsWatchStatsDirty=true;
 function renderWatchStatistics(){
   if(!currentUser||currentTab!=="settings")return;
+  const now=Date.now(),account=String(currentUser.id);
+  let statsTarget=document.getElementById('settings-watch-statistics');
+  if(!settingsWatchStatsDirty&&statsTarget?._watchStatsAccount===account&&now-(statsTarget._watchStatsAt||0)<60000)return;
+  if(!statsTarget){const settings=document.getElementById('settings-view'),accountCard=settings?.querySelector('.profile-card');if(settings&&accountCard){statsTarget=document.createElement('div');statsTarget.id='settings-watch-statistics';accountCard.before(statsTarget);}}
+  if(!statsTarget)return;
   const stats=watchStatistics(mediaItems);
   const minutes=mediaItems.reduce((sum,item)=>sum+viewerProgress(item).done*viewingMinutes(item),0);
-  let statsTarget=document.getElementById('settings-watch-statistics');
-  if(!statsTarget){const settings=document.getElementById('settings-view'),accountCard=settings?.querySelector('.profile-card');if(settings&&accountCard){statsTarget=document.createElement('div');statsTarget.id='settings-watch-statistics';accountCard.before(statsTarget);}}
-  if(statsTarget)updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Estimates use 45 min per episode and 110 min per film when runtime is unknown.</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
+  updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Estimates use 45 min per episode and 110 min per film when runtime is unknown.</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
+  statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;settingsWatchStatsDirty=false;
 }
 
 function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-dashboard-open',progressMarkers=new Map()){

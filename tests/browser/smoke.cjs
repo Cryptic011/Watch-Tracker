@@ -20,7 +20,7 @@ const server=http.createServer((req,res)=>{
   const page=await context.newPage(),errors=[];let phase='login';
   page.on('pageerror',error=>{const message=String(error.message||'');const expectedWebKitPinCors=engine.name()==='webkit'&&message.includes('watchlog-pin?forceFunctionRegion=eu-west-1')&&message.includes('access control checks');if(!expectedWebKitPinCors)errors.push(message);console.error(`${engine.name()} [${phase}] page error: ${error.stack||error.message}`);});
   page.on('requestfailed',request=>console.error(`${engine.name()} [${phase}] request failed: ${request.method()} ${new URL(request.url()).pathname} ${request.failure()?.errorText}`));
-  let items=[],revision=0,failSave=false,saves=0,loads=0,changelogRequests=0,reminderEnabled=false,reminderExpiredTest=false;const catalogQueries=[],reminderTests=[],recommendationRequests=[];
+  let items=[],revision=0,failSave=false,saves=0,loads=0,changelogRequests=0,reminderEnabled=false,reminderExpiredTest=false;const catalogQueries=[],reminderTests=[],recommendationRequests=[],detailRequests=[];
   const account={id:'browser-test',email:'browser@example.test',displayName:'Browser Test'};
   let advertisedBuild='',updateNavigations=0;
   await context.route('**/*',async route=>{
@@ -71,6 +71,7 @@ const server=http.createServer((req,res)=>{
      {title:'Browser Test Series',format:'Series',source:'tvmaze',tvmazeId:'12',imdbId:'tt7654321',year:'2021',description:'Investigators work together to solve difficult cases.'},
     ]};}
     if(body.action==='catalog_details'){
+     detailRequests.push(String(body.title||''));
      if(body.tvmazeShowId==='91405')return route.fulfill({headers,json:{ok:true,details:{state:'unavailable',sources:[]}}});
     const series=body.type==='Series',id=series?'tt1234568':'tt1234567',url='https://www.imdb.com/title/'+id+'/';
      data={ok:true,details:{state:'ready',synopsisVersion:7,synopsisScope:series?'series':'film',description:series?'An official series description & a second detail.':'A detective uncovers a mystery in a quiet coastal town. '.repeat(8),year:'2020',genres:['Drama','Action'],runtime:series?42:120,rating:8.4,ratingSource:series?'TVMaze':'IMDb',source:series?'TVMaze':'IMDb',sources:[{name:series?'TVMaze':'IMDb',url:series?'https://www.tvmaze.com/shows/12':url}],imdbUrl:url}};
@@ -254,7 +255,11 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('[data-shows-section="Episode Queue"] [data-shows-item="shows-layout"]').count(),0,'a marked episode removes the show from the unstarted queue');
    await page.evaluate(()=>{mediaItems[0].watchedEpisodes={};render();});
    await page.locator('[data-shows-section="Episode Queue"] [data-shows-item]').click();await page.locator('.gallery-detail[open]').waitFor();await page.locator('[data-gallery-close]').click();
-   await page.locator('[data-shows-status]').selectOption('Planned');assert.equal(await page.locator('.shows-poster-card').count(),0);
+   await page.waitForFunction(()=>!location.hash.startsWith('#/title/'));
+   await page.locator('[data-shows-section="Watchlist"] [data-shows-item="shows-layout"]').waitFor();
+   await page.locator('[data-shows-status]').selectOption('Planned');
+   await page.locator('[data-shows-item="shows-layout"]').first().waitFor({state:'hidden'});
+   assert.equal(await page.locator('[data-shows-item="shows-layout"]').count(),0,'the Planned filter excludes the Watching fixture');
    await page.locator('[data-shows-status]').selectOption('All');
    for(const width of [320,390,768]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Shows fits '+width+'px');}
    await page.setViewportSize({width:390,height:844});
@@ -525,8 +530,11 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#discovery-query').evaluate(input=>input===document.activeElement),false,'browsing results dismisses keyboard entry');
   assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test Film','dismissal preserves the search');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overscrollBehaviorY),'none','search suppresses viewport rubber banding');
-  await page.locator('[data-discovery-filter="Series"]').click();assert.equal(await page.locator('#discovery-results .discovery-title').count(),1);
+  await page.locator('[data-discovery-filter="Series"]').click();
+  await page.waitForFunction(()=>discoveryGlobalCompleteQuery==='Browser Test Film'&&!discoveryLoading);
+  assert.equal(await page.locator('#discovery-results .discovery-title').filter({hasText:'Browser Test Film'}).isVisible(),false,'the Series filter excludes the film result');
   await page.locator('[data-discovery-filter="Film"]').click();
+  await page.locator('#discovery-results .discovery-title').filter({hasText:'Browser Test Film'}).waitFor();
   await page.locator('#discovery-results summary').first().click();assert.equal(await page.locator('#discovery-results details').first().getAttribute('open'),'');
   await page.locator('#discovery-results .discovery-title').first().click();await page.locator('#discovery-detail').waitFor({state:'visible'});
   await page.locator('[data-discovery-detail-source] a[href="https://www.imdb.com/title/tt1234567/"]').waitFor();
@@ -601,8 +609,17 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#bulk-manage-status').textContent(),'Select at least one title.');
   await page.getByRole('button',{name:'Close bulk actions',exact:true}).click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  const requestsBeforeOverview=detailRequests.length;
   await page.locator('.gallery-tile').first().click();
   assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true');
+  const sameHeader=await page.evaluate(async()=>{
+   const header=document.querySelector('.gallery-detail-header');
+   WatchLogGallery.refreshCurrent();
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   return document.querySelector('.gallery-detail-header')===header;
+  });
+  assert.equal(sameHeader,true,'refreshing an unchanged title keeps its existing dialog DOM');
+  assert.equal(detailRequests.length,requestsBeforeOverview,'the film overview does not request an unopened Details panel');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('coastal town'));
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'the compact facts panel omits source rows');
@@ -1419,6 +1436,30 @@ const server=http.createServer((req,res)=>{
   await page.waitForURL(url=>url.searchParams.get('build')===advertisedBuild.slice(0,12));
   await page.waitForFunction(sha=>currentDeploymentSha===sha&&currentUser?.id==='browser-test',advertisedBuild);
   assert.equal(updateNavigations,1,'the verified build reloads exactly once when safe');
+  phase='episode metadata during reauthentication';
+  const recovery=await page.evaluate(async()=>{
+    const show=structuredClone(mediaItems.find(row=>row.id==='show')),normal=galleryOptions(false);
+    let releaseArtwork;const artwork=new Promise(resolve=>{releaseArtwork=resolve;});
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const host=document.createElement('div');
+    WatchLogGallery.mount(host,[],{...normal,showsRoot:null,dashboardOnly:true,
+      refreshEpisodes:undefined,items:()=>[show],trackerArtwork:()=>artwork});
+    if(!show||!WatchLogGallery.open(show.id))throw new Error('Expected a tracked series');
+    const detail=document.querySelector('.gallery-detail'),season=detail.querySelector('.gallery-season[data-season="1"]');
+    season.open=true;detail._populateSeason(season);
+    const original=detail.querySelector('.gallery-detail-header');
+    pauseDialogsForAuth();
+    if(detail.open||!detail._authPaused)throw new Error('Expected authentication to pause the open title');
+    await frame();
+    releaseArtwork({episodeTitles:{1:{1:'Recovered verified episode'}}});
+    await frame();
+    resumeDialogsAfterAuth();
+    const result={same:detail.querySelector('.gallery-detail-header')===original,open:detail.open,
+      title:detail.querySelector('[data-gallery-episode="1:1"] .gallery-episode-title')?.textContent};
+    detail.close();render();
+    return result;
+  });
+  assert.deepEqual(recovery,{same:true,open:true,title:'Recovered verified episode'},'a late response is applied to the original title across sign-in');
   phase='viewer preferences and calendar';
   await page.locator('[data-tab="calendar"]').click();
   await page.locator('#library-dashboard [data-calendar-mode]').click();
