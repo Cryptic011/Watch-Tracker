@@ -1,5 +1,5 @@
 
-    :root{--bg:#000;--card:#15181e;--inner:#1e222a;--blue:#2563eb;--blue2:#60a5fa;--text:#fff;--muted:#8e95a2;--border:#232730;--green:#34d399;--red:#ef4444;--amber:#fbbf24;--radius:20px}
+    :root{--bg:#000;--card:#15181e;--inner:#1e222a;--blue:#2563eb;--blue2:#60a5fa;--text:#fff;--muted:#8e95a2;--border:#232730;--green:#34d399;--red:#ef4444;--amber:#fbbf24;--radius:20px;--dock-side-inset:max(12px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
     .reminder.released{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.3);color:var(--green)}
     *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",sans-serif;-webkit-tap-highlight-color:transparent}
     html,body{background:var(--bg);color:var(--text);min-height:100%}body{min-height:100vh;padding-bottom:110px}button,input,select{font:inherit}.hidden{display:none!important}
@@ -228,7 +228,7 @@ html[data-theme="light"] .settings-detail-panel>.profile-card{background:#fff}
 .library-filter-panel .library-collections select{flex:1 1 140px;max-width:100%}
 
 /* One centred dock for all primary pages. */
-.bottom-tabs{position:fixed;display:grid;grid-template-columns:repeat(var(--tab-count,5),minmax(0,1fr));left:50%;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translate3d(-50%,0,0);backface-visibility:hidden;width:min(360px,calc(100% - 2 * max(12px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))));max-width:none;min-height:66px;border:1px solid #ffffff1c;border-radius:999px;padding:6px;gap:0;isolation:isolate;background:linear-gradient(145deg,#262626ed,#181818ed);box-shadow:inset 0 1px 1px #ffffff12,0 8px 30px #0005;z-index:95}
+.bottom-tabs{position:fixed;display:grid;grid-template-columns:repeat(var(--tab-count,5),minmax(0,1fr));left:50%;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translate3d(-50%,0,0);backface-visibility:hidden;width:min(360px,calc(100% - 2 * var(--dock-side-inset)));max-width:none;min-height:66px;border:1px solid #ffffff1c;border-radius:999px;padding:6px;gap:0;isolation:isolate;background:linear-gradient(145deg,#262626ed,#181818ed);box-shadow:inset 0 1px 1px #ffffff12,0 8px 30px #0005;z-index:95}
 .bottom-tabs .tab-btn{position:relative;min-width:0;padding-inline:0;min-height:52px;justify-content:center;gap:3px;border-radius:999px;color:#a8a8ad;font-size:.68rem;line-height:1.15;touch-action:manipulation;transition:none}
 .bottom-tabs .tab-btn.active{color:#fff}
 .bottom-tabs .tab-btn .tab-icon,.bottom-tabs .tab-btn.active .tab-icon{display:grid;place-items:center;background:transparent;padding:0;border-radius:0}

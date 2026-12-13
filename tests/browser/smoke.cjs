@@ -983,7 +983,10 @@ const server=http.createServer((req,res)=>{
     else baseline=dockBox;
     assert.equal(await page.locator('.bottom-tabs').getAttribute('data-active-tab'),tab);
     assert.equal(await navTab(tab).getAttribute('aria-current'),'page');
-    if(tab==='settings')await assertSettingsOnly();
+    if(tab==='collection'){
+     const typeDock=await page.locator('.library-type-dock').boundingBox();
+     assert.ok(Math.abs(typeDock.x+typeDock.width/2-geometry.centre)<1,'Shows and Films are centred above the shared dock');
+    }else if(tab==='settings')await assertSettingsOnly();
    }
   }
   await page.setViewportSize({width:390,height:844});
