@@ -1122,7 +1122,7 @@
 
   const SORT_KEY="watched_logger_sort_v1";
   const titleCollator=new Intl.Collator(undefined,{sensitivity:"base",numeric:true});
-  function savedSortMode(){const value=safeReadJSON(SORT_KEY,"current");return ["current","recent","release","title","platform","watched","shows"].includes(value)?value:"current";}
+  function savedSortMode(){const value=safeReadJSON(SORT_KEY,"current");return ["current","recent","release","title","platform","watched","shows","latest","lastViewed","completion"].includes(value)?value:"current";}
   function originalTitlePrefix(title,wordCount){
     return String(title||"").replace(/\s*[:–—]\s.*$/,"").trim().split(/\s+/).slice(0,wordCount).join(" ");
   }
