@@ -45,6 +45,9 @@ const runtime=units.map(name=>readFileSync('assets/js/'+name+'.js','utf8')).join
 if(!runtime.includes('function migratePlannedStatuses('))throw Error('Library migration missing');
 writeFileSync('assets/js/library-runtime.js',runtime);
 html=html.replace(block,'<script defer src="assets/js/library-runtime.js"></script>');
+// Stamp the loaded HTML so the version remains readable even if startup fails.
+const badge='v'+(runNumber||releaseNumber)+':'+commits[0].commit.slice(0,7);
+html=html.replace(/(<span id="quick-build" class="quick-status-chip">)[^<]*<\/span>/,(_,open)=>open+badge+'</span>');
 const marker='<script defer src="build-info.js"></script>';
 if(!html.includes(marker))throw new Error('Build metadata script marker missing');
 // Each deployment must request its own scripts/styles, including files whose

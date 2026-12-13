@@ -27,6 +27,8 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
       execFileSync(process.execPath,['build-info.mjs'],{cwd:dir});
       const built=fs.readFileSync(path.join(dir,'index.html'),'utf8'),sha=git('rev-parse','HEAD');
       const assets=[...built.matchAll(/(?:src|href)="([^"?]+\.(?:js|css))\?v=([^"#]+)"/g)].filter(m=>!m[1].startsWith('https:'));
+      const build=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
+      assert.ok(built.includes('<span id="quick-build" class="quick-status-chip">v'+(build.runNumber||build.releaseNumber)+':'+sha.slice(0,7)+'</span>'));
       assert.equal(assets.length,21);
       assert.equal(assets.filter(m=>m[1]==='assets/js/library-runtime.js').length,1);
       const runtime=fs.readFileSync(path.join(dir,'assets/js/library-runtime.js'),'utf8');
