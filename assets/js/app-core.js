@@ -223,8 +223,11 @@
         typeof refreshPublicMaintenance==="function"?refreshPublicMaintenance():Promise.resolve(),
         typeof syncAccountPreferences==="function"?syncAccountPreferences():Promise.resolve()
       ];
-      await Promise.allSettled(jobs);
-      if(generation===persistenceGeneration&&token===cloudSessionToken)showAppToast("Watch Tracker is up to date.","success",2500);
+      const [sync]=await Promise.allSettled(jobs);
+      if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
+      if(sync.status==='rejected'||sync.value===false)throw new Error("Could not refresh the library. Check your connection and retry.");
+      render();
+      showAppToast("Library refreshed.","success",2500);
       return true;
     })().catch(error=>{showAppToast(error.message||"Refresh paused. Please try again.","warn",8000);return false;}).finally(()=>{
       if(appContentRefreshInFlight===task)appContentRefreshInFlight=null;
@@ -236,10 +239,21 @@
   refreshAppBtn?.addEventListener("click",async()=>{
     if(refreshAppBtn.disabled)return;
     refreshAppBtn.disabled=true;
-    await checkForAppUpdate();
-    if(pendingAppUpdate){applyPendingAppUpdate();return;}
-    refreshAppBtn.disabled=false;
-    void refreshAppContent();
+    refreshAppBtn.textContent="Refreshing…";
+    try{
+      await checkForAppUpdate();
+      if(pendingAppUpdate){
+        if(appHasUnsavedWork()){
+          showAppToast("Update waiting for edits to finish.","warn");
+          schedulePendingAppUpdate();
+        }else await saveBeforeAppRefresh();
+        return;
+      }
+      await refreshAppContent();
+    }finally{
+      refreshAppBtn.disabled=false;
+      refreshAppBtn.textContent="Refresh";
+    }
   });
   function renderLibraryMaintenance(){
     const visible=Boolean(currentUser&&currentTab==="library"&&publicMaintenance.enabled);

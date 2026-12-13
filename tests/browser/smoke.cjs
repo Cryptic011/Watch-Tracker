@@ -1401,13 +1401,18 @@ const server=http.createServer((req,res)=>{
   failSave=false;
   await page.locator('.bottom-tabs [data-tab="calendar"]').click();
   await page.locator('#library-dashboard .calendar-period').waitFor();
-  let interruptedHome=false;
+  let interruptedHome=false,interruptedLibrary=false;
+  await page.route(/\/assets\/js\/(library-runtime|catalogue)\.js(\?|$)/,async route=>{
+    if(!interruptedLibrary){interruptedLibrary=true;return route.abort();}
+    return route.continue();
+  });
   await page.route('**/assets/js/experience.js*',async route=>{
     if(!interruptedHome){interruptedHome=true;return route.abort();}
     return route.continue();
   });
   await page.reload();
   assert.equal(interruptedHome,true);
+  assert.equal(interruptedLibrary,true);
   await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:15000});
   for(const [tab,selector] of [['library','#home-view .home-section'],['collection','#library-shows [data-shows-section="Recents"]'],['search','#discovery-query'],['settings','#settings-category-menu']]){
     await page.locator('.bottom-tabs [data-tab="'+tab+'"]').click();
@@ -1415,6 +1420,10 @@ const server=http.createServer((req,res)=>{
     await page.locator('.bottom-tabs [data-tab="calendar"]').click();
     await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:5000});
   }
+  assert.equal(await page.evaluate(()=>migratePlannedStatuses([{status:'Saved',type:'Film'}]).rows[0].status),'Planned');
+  await page.locator('#refresh-app').click();
+  await page.waitForFunction(()=>!document.getElementById('refresh-app').disabled);
+  assert.equal(await page.locator('#home-view [data-home-link]').count(),0);
   assert.ok(saves>=4);assert.deepEqual(errors,[]);
   console.log(`${engine.name()}: visual search, filters, descriptions, duplicate badges, add/edit, episode mark/undo, unreleased guard and refresh persistence passed`);
  }finally{await browser.close();}

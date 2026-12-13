@@ -511,7 +511,8 @@
   function pageScriptsReady(){
     // Retry the original document once, before login or edits. Keep deferred
     // script order and the same build, route and history entry.
-    const ready=typeof window.WatchLogGallery?.mount==='function'&&typeof render==='function'&&
+    const ready=typeof migratePlannedStatuses==='function'&&typeof cleanLibraryRecords==='function'&&
+      typeof persistLibrary==='function'&&typeof window.WatchLogGallery?.mount==='function'&&typeof render==='function'&&
       typeof fetchOfficialTitleDetails==='function'&&typeof calendarEvents==='function'&&
       typeof activateTitleSearch==='function'&&typeof goToTabHome==='function'&&
       typeof progressStrip==='function'&&typeof renderHomeDashboard==='function';
