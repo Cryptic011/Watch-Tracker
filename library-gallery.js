@@ -131,7 +131,10 @@ window.WatchLogGallery=(()=>{
       total+=episodes.length;
       for(const episode of episodes)if(seen.has(episode))done++;
     }
-    return `<progress class="watch-meter" style="display:block;width:100%;max-width:100%;height:5px" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress>`;
+    return episodeMeter(done,total);
+  }
+  function episodeMeter(done,total){
+    return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress>`;
   }
   function stateBadge(item){const last=api.last(item);return last?`<span class="gallery-tile-status done">✓ S${esc(last.season)} E${esc(last.episode)} watched</span>`:`<span class="gallery-tile-status">${esc(item.status==='Saved'?'Planned':item.status||'Planned')}</span>`;}
   function releaseTime(item){if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);const value=isFilm(item)?item.filmReleaseDate:item.seriesReleaseDate;const time=Date.parse(value?(/^\d{4}-\d{2}-\d{2}$/.test(String(value))?`${value}T12:00:00Z`:value):'');return Number.isFinite(time)?time:0;}
@@ -321,7 +324,7 @@ window.WatchLogGallery=(()=>{
     if(!total||typeof viewingMinutes!=='function')return '';
     const left=total-done;
     return `<div class="watch-summary"><span>${done} / ${total} watched · ${left} left${left?' · ~'+durationLabel(left*viewingMinutes(item)):''}</span>
-      <details class="watch-history"><summary>Watch history</summary><div></div></details></div>`;
+      <details class="watch-history"><summary>Watch history</summary><div></div></details>${episodeMeter(done,total)}</div>`;
   }
   function bindHistory(item){
     const history=dialog.querySelector('.watch-history');

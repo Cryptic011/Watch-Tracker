@@ -715,12 +715,16 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('.gallery-episodes-progress').getAttribute('aria-label'),/\d+ of \d+ released episodes watched/,'overall progress remains accessible');
   assert.equal(await page.locator('[data-gallery-notes-preview]').isVisible(),false);
   assert.equal(await page.locator('[data-gallery-watch-summary]').evaluate(summary=>summary.previousElementSibling.classList.contains('gallery-season-list')),true,'watch summary is below seasons');
+  const episodeMeter=page.locator('.watch-summary .watch-meter');
+  assert.ok(await episodeMeter.isVisible(),'Show progress is visible above the seasons');
+  const previousCount=await episodeMeter.evaluate(node=>node.value);
   const topWatchAction=page.locator('[data-gallery-watch-next]');
   assert.equal(await topWatchAction.evaluate(button=>button.nextElementSibling?.classList.contains('gallery-season-list')),true,'Watch next is above the long season list');
   assert.equal(await topWatchAction.textContent(),'Mark S1 E1 watched');
   const topActionSize=await topWatchAction.evaluate(button=>button.getBoundingClientRect().height);
   assert.ok(topActionSize>=48&&topActionSize<=96,'Watch next stays compact even without a release banner');
   await page.locator('[data-gallery-watch-next]').click();
+  assert.equal(await episodeMeter.evaluate(node=>node.value),previousCount+1,'Show progress advances immediately');
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances immediately while saving');
   await page.waitForFunction(()=>!episodeLogBusy.size&&!cloudSaveInFlight);
   assert.deepEqual(items.find(row=>row.id==='show').watchedEpisodes,{'1':[1,2]});
