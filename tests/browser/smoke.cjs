@@ -703,8 +703,8 @@ const server=http.createServer((req,res)=>{
   const topWatchAction=page.locator('[data-gallery-watch-next]');
   assert.equal(await topWatchAction.evaluate(button=>button.nextElementSibling?.classList.contains('gallery-season-list')),true,'Watch next is above the long season list');
   assert.equal(await topWatchAction.textContent(),'Mark S1 E1 watched');
-  const topActionSize=await topWatchAction.evaluate(button=>{const reminder=button.previousElementSibling;return {button:button.getBoundingClientRect().height,reminder:reminder.getBoundingClientRect().height};});
-  assert.ok(topActionSize.button<=topActionSize.reminder*2,'Watch next stays within twice the release-banner height');
+  const topActionHeight=await topWatchAction.evaluate(button=>button.getBoundingClientRect().height);
+  assert.ok(topActionHeight<=96,'Watch next stays within the two-row maximum height');
   await page.locator('[data-gallery-watch-next]').click();
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances immediately while saving');
   await page.waitForFunction(()=>!episodeLogBusy.size&&!cloudSaveInFlight);
