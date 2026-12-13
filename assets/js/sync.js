@@ -18,7 +18,8 @@
         if(generation!==persistenceGeneration)return;
         if(document.visibilityState==="hidden"||!modal.classList.contains("hidden")||saveBtn.disabled||localSaveInFlight||cloudSaveInFlight||queuedLocalSnapshot||queuedCloudSnapshot)return;
         pendingAppUpdate=false;
-        window.location.reload();
+        if(typeof reloadForAppUpdate==="function")reloadForAppUpdate();
+        else window.location.reload();
       }catch(error){
         pendingAppUpdate=false;
         showAppToast(error.message||"Refresh paused: saving failed. Please try again.","warn",8000);

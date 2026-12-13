@@ -118,6 +118,8 @@
   let appUpdateCheckInFlight = null;
   let appRefreshInFlight = null;
   let appContentRefreshInFlight = null;
+  let pendingDeploymentSha = "";
+  let appUpdateApplyTimer = null;
   const currentDeploymentSha = String(window.WATCHLOG_BUILD?.sha||"");
 
   function appHasUnsavedWork(){
@@ -133,6 +135,14 @@
       document.getElementById("episode-tracker-modal")?.classList?.contains("hidden")===false
     );
   }
+  function reloadForAppUpdate(){
+    const sha=String(pendingDeploymentSha||"");
+    try{if(sha)globalThis.sessionStorage?.setItem?.("watchlog-applied-build",sha);}catch(_){}
+    const url=new URL(window.location.href);
+    if(sha)url.searchParams.set("build",sha.slice(0,12));
+    if(typeof window.location.replace==="function")window.location.replace(url.href);
+    else window.location.reload();
+  }
   function applyPendingAppUpdate(){
     if(!pendingAppUpdate||document.visibilityState==="hidden"||appHasUnsavedWork())return false;
     void saveBeforeAppRefresh();
@@ -147,17 +157,32 @@
         const source=await response.text();
         const match=source.match(/"sha":"([0-9a-f]{7,40})"/i);
         if(match&&match[1]!==currentDeploymentSha){
-          pendingAppUpdate=true;
-          applyPendingAppUpdate();
+          const nextSha=match[1],alreadyApplied=globalThis.sessionStorage?.getItem?.("watchlog-applied-build");
+          if(alreadyApplied===nextSha)return;
+          pendingDeploymentSha=nextSha;pendingAppUpdate=true;
+          if(typeof showAppToast==="function")showAppToast("Update ready. Applying when Watch Tracker is idle.","success",2500);
+          schedulePendingAppUpdate();
         }
       }catch(error){console.debug("App update check failed",error);}
       finally{appUpdateCheckInFlight=null;}
     })();
     return appUpdateCheckInFlight;
   }
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){applyPendingAppUpdate()||void checkForAppUpdate();}});
-  window.addEventListener("focus",()=>{applyPendingAppUpdate()||void checkForAppUpdate();});
-  window.addEventListener("online",()=>{applyPendingAppUpdate()||void checkForAppUpdate();});
+  function schedulePendingAppUpdate(delay=1200){
+    clearTimeout(appUpdateApplyTimer);
+    appUpdateApplyTimer=setTimeout(()=>{
+      appUpdateApplyTimer=null;
+      if(!pendingAppUpdate)return;
+      if(!applyPendingAppUpdate())schedulePendingAppUpdate(1200);
+    },delay);
+  }
+  function handlePossibleAppUpdate(){
+    if(pendingAppUpdate)schedulePendingAppUpdate();
+    else void checkForAppUpdate();
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")handlePossibleAppUpdate();});
+  window.addEventListener("focus",handlePossibleAppUpdate);
+  window.addEventListener("online",handlePossibleAppUpdate);
   // The public message is only a hint. Ignore its contents for reload decisions
   // and read metadata from our own origin. A join also catches missed signals.
   window.WatchLogDeployment?.start(async sha=>{

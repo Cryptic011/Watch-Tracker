@@ -63,7 +63,7 @@ test('A public signal cannot reload the app unless same-origin metadata changes'
   c.fetch=async(url,options)=>{assert.ok(url.startsWith('./build-info.js?'));assert.equal(options.cache,'no-store');return {ok:true,text:async()=>`window.WATCHLOG_BUILD={"sha":"${'a'.repeat(40)}"};`};};
   await c.checkForAppUpdate();assert.equal(reloads(),0);
   c.fetch=async()=>({ok:true,text:async()=>`window.WATCHLOG_BUILD={"sha":"${'b'.repeat(40)}"};`});
-  await c.checkForAppUpdate();assert.equal(reloads(),1);
+  await c.checkForAppUpdate();assert.equal(reloads(),0,'automatic code updates wait for an idle turn');flush();assert.equal(reloads(),1);
 });
 
 test('Refresh saves and syncs current state before reload and stops on failure',async()=>{
