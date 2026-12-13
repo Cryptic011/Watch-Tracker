@@ -294,7 +294,8 @@
     }catch(_){/* A private/full browser still keeps the in-memory cache. */}
   }
   async function fetchOfficialTitleDetails(item){
-    const payload={title:item.title,type:item.type==="Anime"?"Series":item.type||item.format,imdbId:item.imdbId||(item.source==="imdb"?item.externalId:""),tvmazeShowId:item.tvmazeShowId||item.tvmazeId,year:item.releaseYear||item.year,source:item.source,externalId:item.externalId,platform:item.platform||"",officialUrl:item.officialUrl||item.officialSite||"",country:typeof releaseViewingCountry==="function"?releaseViewingCountry()||"GB":"GB"};
+    const format=item.type||item.format;
+    const payload={title:item.title,type:format==="Anime"?"Series":format,imdbId:item.imdbId||(item.source==="imdb"?item.externalId:""),tvmazeShowId:item.tvmazeShowId||item.tvmazeId,year:item.releaseYear||item.year,source:item.source,externalId:item.externalId,platform:item.platform||"",officialUrl:item.officialUrl||item.officialSite||"",country:typeof releaseViewingCountry==="function"?releaseViewingCountry()||"GB":"GB"};
     const key="watch-service-v4-programme:"+JSON.stringify(payload);
     const seriesFallback=async()=>{
       if(payload.type!=="Series"||typeof fetchOfficialTrackerArtwork!=="function")return null;
@@ -717,9 +718,9 @@
     return{rows,changed};
   }
   function cleanShadowTitleEntries(items){
-    const rows=Array.isArray(items)?items:[];
-    const verifiedSeriesTitles=new Set(rows.filter(item=>item?.type!=="Film"&&item?.title&&(item.tvmazeShowId||item.imdbId||item.totalSeasons||item.curSeason===0||item.curSeason)).map(item=>normalizeTitle(item.title)));
-    return rows.filter(item=>!(isWeakFilmRecord(item)&&verifiedSeriesTitles.has(normalizeTitle(item.title))));
+    // Missing provider metadata does not make an explicitly saved film a
+    // duplicate of its television adaptation.
+    return Array.isArray(items)?items:[];
   }
 
   function normalizeTitle(value){
@@ -940,11 +941,10 @@ function sanitizeUnreleasedEpisodeProgress(item){
 }
 
 function cleanLibraryRecords(items){
-  const rows=Array.isArray(items)?items:[],shadowCleaned=cleanShadowTitleEntries(rows),shadowRemoved=rows.filter(item=>!shadowCleaned.includes(item)).map(item=>item?.title).filter(Boolean);
-  const deduplicated=deduplicateLibrary(shadowCleaned),sanitized=deduplicated.items.map(sanitizeUnreleasedEpisodeProgress);
+  const deduplicated=deduplicateLibrary(cleanShadowTitleEntries(items)),sanitized=deduplicated.items.map(sanitizeUnreleasedEpisodeProgress);
   let repairedCount=0;
   for(let i=0;i<sanitized.length;i++)if(JSON.stringify(sanitized[i])!==JSON.stringify(deduplicated.items[i]))repairedCount++;
-  return{items:sanitized,removedCount:shadowRemoved.length+deduplicated.removedCount,repairedCount,titles:[...new Set([...shadowRemoved,...deduplicated.titles])]};
+  return{items:sanitized,removedCount:deduplicated.removedCount,repairedCount,titles:deduplicated.titles};
 }
 
 function duplicateCleanupMessage(cleanup){
@@ -1233,36 +1233,28 @@ function duplicateCleanupMessage(cleanup){
     return Number.isFinite(t)&&t>Date.now();
   }
 
-  function bestIMDbFilmMatch(rows,title,imdbId=""){
-    const films=(rows||[]).filter(x=>x?.format==="Film"&&x.title);
-    if(imdbId){const byId=films.find(x=>x.externalId===imdbId);if(byId)return byId;}
-    const exact=films.filter(x=>normalizeTitle(x.title)===normalizeTitle(title));
-    const pool=exact.length?exact:films;
-    return pool.sort((a,b)=>suggestionScore(b,title)-suggestionScore(a,title)||Number(b.year||0)-Number(a.year||0))[0]||null;
+  function bestIMDbFilmMatch(rows,title,imdbId="",expectedYear=""){
+    const films=(rows||[]).filter(row=>row?.format==="Film"&&row.title);
+    if(imdbId)return films.find(row=>String(row.imdbId||row.externalId||"")===String(imdbId))||null;
+    const exact=films.filter(row=>normalizeTitle(row.title)===normalizeTitle(title)&&(!expectedYear||String(row.year||"")===String(expectedYear)));
+    const identities=new Map(exact.map(row=>[String(row.imdbId||row.externalId||row.year||""),row]));
+    return identities.size===1?[...identities.values()][0]:null;
   }
 
   function bestAppleFilmMatch(rows,title,expectedYear=""){
-    const films=(rows||[]).filter(x=>x?.format==="Film"&&x.title);
-    const exact=films.filter(x=>normalizeTitle(x.title)===normalizeTitle(title));
-    const pool=exact.length?exact:films;
-    pool.sort((a,b)=>{
-      let as=suggestionScore(a,title),bs=suggestionScore(b,title);
-      if(expectedYear&&String(a.year)===String(expectedYear))as+=500;
-      if(expectedYear&&String(b.year)===String(expectedYear))bs+=500;
-      if(a.country==="GB")as+=30;if(b.country==="GB")bs+=30;
-      return bs-as;
-    });
-    return pool[0]||null;
+    const films=(rows||[]).filter(row=>row?.format==="Film"&&normalizeTitle(row.title||"")===normalizeTitle(title)&&(!expectedYear||String(row.year||"")===String(expectedYear)));
+    if(!expectedYear&&new Set(films.map(row=>String(row.year||""))).size>1)return null;
+    return films.find(row=>row.country==="GB")||films[0]||null;
   }
 
-  async function verifiedFilmReleaseData(title,{imdbId="",seedDate="",seedSource=""}={}){
+  async function verifiedFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",year=""}={}){
     const [imdbResult,appleResult]=await Promise.allSettled([searchIMDbTitles(title),searchAppleMovies(title)]);
     const imdbRows=imdbResult.status==="fulfilled"?imdbResult.value:[];
     const appleRows=appleResult.status==="fulfilled"?appleResult.value:[];
-    const imdbMatch=bestIMDbFilmMatch(imdbRows,title,imdbId);
-    const resolvedImdbId=imdbId||imdbMatch?.externalId||"";
-    const expectedYear=imdbMatch?.year||"";
-    const appleMatch=bestAppleFilmMatch(appleRows,title,expectedYear);
+    const imdbMatch=bestIMDbFilmMatch(imdbRows,title,imdbId,year);
+    const resolvedImdbId=imdbId||imdbMatch?.imdbId||imdbMatch?.externalId||"";
+    const expectedYear=String(year||imdbMatch?.year||"");
+    const appleMatch=imdbId&&!expectedYear?null:bestAppleFilmMatch(appleRows,title,expectedYear);
 
     const appleDate=isFutureDateOnly(appleMatch?.releaseDate)?appleMatch.releaseDate:"";
     const seedFuture=isFutureDateOnly(seedDate)?seedDate:"";

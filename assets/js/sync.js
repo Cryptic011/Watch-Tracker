@@ -128,7 +128,25 @@
     };
   }
 
-  function sameSyncValue(a,b){return canonicalRecordJSON(a)===canonicalRecordJSON(b);}
+  function sameSyncValue(a,b){
+    // Compare decoded library values in place. Canonicalizing both sides
+    // allocates and sorts two complete JSON trees on every save or rebase.
+    if(a===b)return true;
+    if(typeof a==="number"&&!Number.isFinite(a))a=null;
+    if(typeof b==="number"&&!Number.isFinite(b))b=null;
+    if(a===b)return true;
+    if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;
+    if(Array.isArray(a)||Array.isArray(b)){
+      if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+      for(let i=0;i<a.length;i++)if(!sameSyncValue(a[i]??null,b[i]??null))return false;
+      return true;
+    }
+    for(const key of Object.keys(a)){
+      if(a[key]!==undefined&&(!Object.hasOwn(b,key)||!sameSyncValue(a[key],b[key])))return false;
+    }
+    for(const key of Object.keys(b))if(b[key]!==undefined&&(!Object.hasOwn(a,key)||a[key]===undefined))return false;
+    return true;
+  }
   function mergeEpisodeSetChanges(baseValue,localValue,remoteValue){
     const toSets=value=>{
       const result={};
@@ -170,13 +188,22 @@
     }
     merged.updatedAt=[localItem?.updatedAt,remoteItem?.updatedAt].filter(Boolean).sort((a,b)=>toMillis(b)-toMillis(a))[0]||merged.updatedAt;
     if(merged.watchedEpisodes&&(!sameSyncValue(baseItem?.watchedEpisodes,localItem?.watchedEpisodes)||!sameSyncValue(baseItem?.watchedEpisodes,remoteItem?.watchedEpisodes))){
-      const highest=Object.entries(merged.watchedEpisodes).flatMap(([season,episodes])=>episodes.map(episode=>[Number(season),Number(episode)])).sort((a,b)=>b[0]-a[0]||b[1]-a[1])[0];
-      merged.curSeason=highest?.[0]||null;merged.curEp=highest?.[1]||null;
+      let highestSeason=0,highestEpisode=0,completed=0;
+      const verifiedSeasons=Number(merged.verifiedCompletedSeasons||0);
+      for(const [key,episodes] of Object.entries(merged.watchedEpisodes)){
+        const season=Number(key),count=Math.floor(Number(merged.episodeCounts?.[key]||0));
+        for(const raw of episodes){
+          const episode=Number(raw);
+          if(season>highestSeason||(season===highestSeason&&episode>highestEpisode)){highestSeason=season;highestEpisode=episode;}
+        }
+        if(season>verifiedSeasons||!Number.isFinite(count)||count<1||count>episodes.length)continue;
+        const watched=new Set(episodes);
+        let episode=1;while(episode<=count&&watched.has(episode))episode++;
+        if(episode>count)completed++;
+      }
+      merged.curSeason=highestSeason||null;merged.curEp=highestEpisode||null;
       merged.lastWatchedSeason=merged.curSeason;merged.lastWatchedEpisode=merged.curEp;
-      merged.watchedSeasons=Object.entries(merged.watchedEpisodes).filter(([season,episodes])=>{
-        const count=Number(merged.episodeCounts?.[season]||0);
-        return Number(season)<=Number(merged.verifiedCompletedSeasons||0)&&count>0&&Array.from({length:count},(_,i)=>i+1).every(episode=>episodes.includes(episode));
-      }).length;
+      merged.watchedSeasons=completed;
     }
     return merged;
   }
@@ -263,19 +290,21 @@
     if(cached&&activePersistenceContext(originalSnapshot)){
       // Reconcile this tab with edits committed by another tab while the
       // cloud request was in flight. IndexedDB is the shared durable source.
+      const previousMedia=mediaItems;
       mediaItems=replayLocalChanges(savedSnapshot.items,mediaItems,cached.items,keepDraft);
       for(const pending of new Set([latestLocalSnapshot,queuedLocalSnapshot,queuedCloudSnapshot])){
         if(!pending||!activePersistenceContext(pending)||pending.sequence<=originalSnapshot.sequence)continue;
         pending.items=replayLocalChanges(savedSnapshot.items,pending.items,cached.items,keepDraft);
         pending.localBaseItems=cloneLibrarySnapshot(cached.items);
         pending.json=JSON.stringify(pending.items);pending.baseItems=cached.cloudItems;pending.expectedRevision=cached.cloudRevision;
+        pending.confirmedDeletes=[...new Set([...(cached.confirmedDeletes||[]),...(pending.confirmedDeletes||[])])];
       }
       if(cached.dirty){
         const pending=latestLocalSnapshot&&latestLocalSnapshot.sequence>originalSnapshot.sequence?latestLocalSnapshot:
-          createLibrarySnapshot(mediaItems,{baseItems:cached.cloudItems,expectedRevision:cached.cloudRevision,localBaseItems:cached.items,cacheRevision:cached.localRevision});
+          createLibrarySnapshot(mediaItems,{baseItems:cached.cloudItems,expectedRevision:cached.cloudRevision,localBaseItems:cached.items,cacheRevision:cached.localRevision,confirmedDeletes:cached.confirmedDeletes});
         latestLocalSnapshot=pending;queuedCloudSnapshot=pending;markPending(true,originalSnapshot.accountId);
       }
-      render();
+      if(!sameSyncValue(previousMedia,mediaItems)){render();window.WatchLogGallery?.refreshCurrent?.();}
     }
     if(drafts.length&&activePersistenceContext(originalSnapshot)&&typeof document!=="undefined")notifyRemovedEdits();
     /* A delayed callback can enqueue this same snapshot again. Its accepted
@@ -303,7 +332,7 @@
         const items=replayLocalChanges(originalSnapshot.items,record.items,savedSnapshot.items,item=>drafts.push(item));
         const json=JSON.stringify(items);
         const acceptedDeletes=new Set(Number(record.localSequence||0)>originalSnapshot.sequence?[]:originalSnapshot.confirmedDeletes||[]);
-        acknowledged={...record,items,json,dirty:json!==savedSnapshot.json,cloudItems:savedSnapshot.items,cloudRevision:revision,localSequence:sequence,
+        acknowledged={...record,items,json,dirty:!sameSyncValue(items,savedSnapshot.items),cloudItems:savedSnapshot.items,cloudRevision:revision,localSequence:sequence,
           localRevision:(Number(record.localRevision)||0)+1,confirmedDeletes:(record.confirmedDeletes||[]).filter(id=>!acceptedDeletes.has(id)),updatedAt:nowISO()};
         storeRemovedEdits(store,originalSnapshot.accountId,drafts);
         store.put(acknowledged);
@@ -394,9 +423,10 @@
           sequence:snapshot.sequence,writerId:snapshot.writerId,accountId:snapshot.accountId,db:snapshot.db,confirmedDeletes:snapshot.confirmedDeletes});
         if(saved){
           snapshot.items=cloneLibrarySnapshot(saved.items);snapshot.json=saved.json;snapshot.baseItems=saved.cloudItems;snapshot.expectedRevision=saved.cloudRevision;snapshot.cacheRevision=saved.localRevision;
-          if(activePersistenceContext(snapshot)){
+          snapshot.confirmedDeletes=saved.confirmedDeletes||snapshot.confirmedDeletes;
+          if(activePersistenceContext(snapshot)&&!sameSyncValue(before,saved.items)){
             mediaItems=localSaveSequence>snapshot.sequence?replayLocalChanges(before,mediaItems,saved.items):cloneLibrarySnapshot(saved.items);
-            render();
+            render();window.WatchLogGallery?.refreshCurrent?.();
           }
         }
       }

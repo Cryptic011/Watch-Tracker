@@ -5,8 +5,8 @@
     for(let i=0;i<text.length;i++){
       const char=text[i];
       if(char==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}
-      else if(!quoted&&(char===','||char==='\n')){row.push(field);field='';if(char==='\n'){rows.push(row);row=[];}}
-      else if(char!=='\r')field+=char;
+      else if(!quoted&&(char===','||char==='\n'||char==='\r')){row.push(field);field='';if(char!==','){rows.push(row);row=[];if(char==='\r'&&text[i+1]==='\n')i++;}}
+      else field+=char;
     }
     if(quoted)throw Error('The CSV has an unfinished quoted field.');
     if(field||row.length){row.push(field);rows.push(row);}
@@ -27,6 +27,15 @@
     if(!rows.length)throw Error('No titles were found in this Trakt export.');
     return rows;
   }
+  function importId(key){
+    const id='trakt:'+key;
+    if(id.length<=200)return id;
+    // Match the sync API's ID limit without truncating different titles to
+    // the same key. Short IDs stay unchanged for existing imports.
+    let hash=14695981039346656037n;
+    for(const char of key)hash=BigInt.asUintN(64,(hash^BigInt(char.codePointAt(0)))*1099511628211n);
+    return 'trakt:long:'+hash.toString(16).padStart(16,'0');
+  }
   function parse(text,filename='export.json'){
     const input=/\.csv$/i.test(filename)?csvRows(text):JSON.parse(text);
     if(input?.format==='watchlog-library-backup'){
@@ -35,17 +44,18 @@
     }
     const groups=new Map();let skipped=0;
     for(const {row,label}of rowsFrom(input,filename)){
+      if(!row||typeof row!=='object'||Array.isArray(row)){skipped++;continue;}
       const series=row.show&&typeof row.show==="object"?row.show:row.series&&typeof row.series==="object"?row.series:null,film=row.movie&&typeof row.movie==="object"?row.movie:null;
       const kind=series?'Series':film?'Film':/episode|show|series/i.test(row.type||row.media_type||label)?'Series':'Film';
       const titleRow=series||film||row;
       const title=String(row.show_title||(typeof row.show==='string'?row.show:'')||row.movie_title||titleRow.title||'').trim();
-      const ids=titleRow.ids||{},imdb=String(ids.imdb||row.imdb_id||row.imdb||''),tvdb=Number(ids.tvdb||row.tvdb_id||0),trakt=Number(ids.trakt||row.trakt_id||0);
+      const ids=titleRow.ids||{},rawImdb=String(ids.imdb||row.imdb_id||row.imdb||'').trim().toLowerCase(),imdb=/^tt\d{5,12}$/.test(rawImdb)?rawImdb:'',tvdb=Number(ids.tvdb||row.tvdb_id||0),trakt=Number(ids.trakt||row.trakt_id||0);
       const year=String(titleRow.year||row.year||'').slice(0,4);
       if(!title||title.length>300){skipped++;continue;}
       const key=kind+':'+(imdb?'imdb:'+imdb:tvdb?'tvdb:'+tvdb:trakt?'trakt:'+trakt:'title:'+title.toLowerCase()+':'+year);
       let item=groups.get(key);
-      if(!item){item={id:'trakt:'+key,title,type:kind,status:'Planned',imdbId:/^tt\d{5,12}$/.test(imdb)?imdb:'',tvdbId:tvdb||null,traktId:trakt||null,releaseYear:year,createdAt:row.listed_at||row.collected_at||new Date().toISOString(),watchedEpisodes:{},episodeHistory:[],lists:[]};groups.set(key,item);}
-      const date=row.watched_at||row.last_watched_at||row.completed_at||'';
+      if(!item){item={id:importId(key),title,type:kind,status:'Planned',imdbId:imdb,tvdbId:tvdb||null,traktId:trakt||null,releaseYear:year,createdAt:row.listed_at||row.collected_at||new Date().toISOString(),watchedEpisodes:{},episodeHistory:[],lists:[]};groups.set(key,item);}
+      const date=String(row.watched_at||row.last_watched_at||row.completed_at||'');
       const mark=(season,episode,watchedAt)=>{
         season=Number(season);episode=Number(episode);
         if(!Number.isInteger(season)||season<1||!Number.isInteger(episode)||episode<1)return;
@@ -57,7 +67,7 @@
       if(kind==='Series'){
         if(row.episode)mark(row.episode.season,row.episode.number,date);
         if(row.season||row.season_number)mark(row.season||row.season_number,row.episode_number||row.number||(typeof row.episode!=='object'?row.episode:0),date);
-        for(const season of row.seasons||[])for(const episode of season.episodes||[])if(episode.plays===undefined||Number(episode.plays)>0)mark(season.number,episode.number,episode.last_watched_at||date);
+        for(const season of Array.isArray(row.seasons)?row.seasons:[])for(const episode of Array.isArray(season?.episodes)?season.episodes:[])if(episode&&(episode.plays===undefined||Number(episode.plays)>0))mark(season.number,episode.number,episode.last_watched_at||date);
       }else if(date||Number(row.plays)>0||/watched|history/i.test(label)){item.status='Watched';item.date=date.slice(0,10);}
       if(row.list?.name)item.lists.push(String(row.list.name).slice(0,40));
     }
@@ -79,8 +89,10 @@
       for(let index=0;index<entries;index++){
         if(offset+46>view.byteLength||view.getUint32(offset,true)!==0x02014b50)throw Error('This ZIP export is incomplete.');
         const flags=view.getUint16(offset+8,true),method=view.getUint16(offset+10,true),compressed=view.getUint32(offset+20,true),expanded=view.getUint32(offset+24,true),nameLength=view.getUint16(offset+28,true),extraLength=view.getUint16(offset+30,true),commentLength=view.getUint16(offset+32,true),local=view.getUint32(offset+42,true);
+        const nextOffset=offset+46+nameLength+extraLength+commentLength;
+        if(nextOffset>end)throw Error('This ZIP export is incomplete.');
         const name=new TextDecoder().decode(new Uint8Array(buffer,offset+46,nameLength));
-        offset+=46+nameLength+extraLength+commentLength;
+        offset=nextOffset;
         if(!/\.(json|csv)$/i.test(name)||name.includes('__MACOSX'))continue;
         if(flags&1)throw Error('Use a ZIP export without a password.');
         if(expanded>20*1024*1024||expandedTotal+expanded>50*1024*1024)throw Error('The uncompressed export is too large.');
@@ -148,9 +160,11 @@
       if(!active()){dialog.close();return;}
       const importedCount=pending.length;
       mediaItems=deduplicateLibrary(mergeImportedLibrary(mediaItems,pending)).items;
-      await persistLibrary(mediaItems,{background:true,precleaned:true});
+      const onDevice=Boolean(cacheDB);
+      const saved=await persistLibrary(mediaItems,{background:onDevice,precleaned:true});
       if(!active())return;
-      render();dialog.close();$('library-backup-status').textContent='Imported '+importedCount+' titles and merged watched history. Changes are saved on this device and queued to sync.';
+      if(!saved)throw Error('Import is still open. Retry when cloud sync is available.');
+      render();dialog.close();$('library-backup-status').textContent='Imported '+importedCount+' titles and merged watched history. '+(onDevice?'Changes are saved on this device and queued to sync.':'Changes were saved to your cloud library.');
       pending=[];
     }catch(error){if(active())dialog.querySelector('[data-trakt-status]').textContent=error.message||'Import could not be saved. Retry when storage is available.';}
     finally{button.disabled=false;}

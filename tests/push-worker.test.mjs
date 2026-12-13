@@ -50,7 +50,7 @@ test('Navigation requests bypass the HTTP cache and refresh the offline fallback
   vm.runInNewContext(source,{self,URL,Request,AbortController,setTimeout,clearTimeout,fetch:async(_request,options)=>{
     assert.equal(options.cache,'no-store');return response;
   },caches:{open:async()=>cache},Response:{error:()=>({ok:false})}});
-  listeners.fetch({request:{method:'GET',mode:'navigate'},respondWith:promise=>work=promise});
+  listeners.fetch({request:{url:self.registration.scope,method:'GET',mode:'navigate'},respondWith:promise=>work=promise});
   assert.equal(await work,response);assert.equal(puts.length,1);
   assert.match(puts[0].request.url,/\/Watched-Tracker\/index\.html$/);
 });

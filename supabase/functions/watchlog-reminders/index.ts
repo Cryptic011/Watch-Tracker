@@ -340,7 +340,11 @@ async function privateLibrary(accountId: string) {
 }
 
 async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date.now()) {
-  const identity=(item: Record<string, unknown>)=>String(item.tvmazeShowId||item.imdbId||item.title||"");
+  const identity=(item: Record<string, unknown>)=>{
+    const tvmaze=String(item.tvmazeShowId||"");
+    if (/^[1-9]\d*$/.test(tvmaze)) return "tvmaze:"+tvmaze;
+    return JSON.stringify(["lookup",String(item.imdbId||""),String(item.title||"").trim().toLowerCase(),String(item.releaseYear||"")]);
+  };
   const requests = new Map<string, Promise<{showId:string;episodes:unknown[];broadcastPlatform:string} | null>>();
   const load = (item: Record<string, unknown>) => {
     const key=identity(item);
@@ -371,13 +375,13 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
   // Bound work on cold scans and rotate through larger catalogues fairly.
   const due=[...new Map(libraries.flatMap(library=>(Array.isArray(library.items)?library.items:[]).filter(item=>serverScheduleRefreshDue(item,now))).map(item=>[identity(item),item])).values()].sort((a,b)=>identity(a).localeCompare(identity(b)));
   const queue = rotateServerScheduleRefreshQueue(due, now, 12);
-  const results = new Map<string, {showId:string;episodes:unknown[];broadcastPlatform:string}>();
+  const results = new Map<string, {showId:string;episodes:unknown[];broadcastPlatform:string} | null>();
   let cursor = 0;
   const deadline = Date.now() + 25000;
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
     while (cursor < queue.length && Date.now() < deadline) {
       const item=queue[cursor++],result=await load(item);
-      if(result)results.set(identity(item),result);
+      results.set(identity(item),result);
     }
   }));
   const refreshed = [];
@@ -386,7 +390,9 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
     let changed = false;
     for (let index = 0; index < items.length; index++) {
       if (!serverScheduleRefreshDue(items[index], now)) continue;
-      const result = results.get(identity(items[index]));
+      const key = identity(items[index]);
+      if (!results.has(key)) continue; // A title outside the batch has not failed.
+      const result = results.get(key);
       if (!result) {
         const retryAfter = new Date(now + EPISODE_SCHEDULE_RETRY_MS).toISOString();
         if (items[index].serverScheduleRetryAfter !== retryAfter) { items[index] = {...items[index],serverScheduleRetryAfter:retryAfter}; changed = true; }
@@ -403,7 +409,11 @@ async function refreshServerEpisodeSchedules(libraries: LibraryRow[], now = Date
     }
     if (changed) {
       const revision = Math.max(0, Number(library.revision || 0));
-      const changes=items.flatMap((item,index)=>item===source[index]?[]:[{id:String(item.id),set:Object.fromEntries(Object.entries(item).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(source[index][key])))}]);
+      const changes=items.flatMap((item,index)=>item===source[index]?[]:[{
+        id:String(item.id),
+        set:Object.fromEntries(Object.entries(item).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(source[index][key]))),
+        unset:Object.keys(source[index]).filter(key=>!Object.hasOwn(item,key)),
+      }]);
       const { data: result, error } = await db.rpc("watchlog_patch_library",{p_account:library.account_id,p_revision:revision,p_changes:changes});
       const saved=result?.ok===true;
       if (error) console.error("Server episode schedule save failed", error.code || error.message);

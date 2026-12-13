@@ -29,9 +29,9 @@ Watched-Tracker/
 │   │   └── watchlog-reminders/
 │   │       └── index.ts
 │   └── migrations/
-│       ├── 20260903_add_watchlog_maintenance_mode.sql
-│       ├── 20260904000100_create_pin_backend.sql
-│       ├── 20260904000200_harden_watchlog_sync.sql
+│       ├── 20260903220039_add_watchlog_maintenance_mode.sql
+│       ├── 20260905090346_create_pin_backend.sql
+│       ├── 20260905090358_harden_watchlog_sync.sql
 │       └── 20260908000100_create_push_backend.sql
 ├── index.html
 ├── manifest.webmanifest
@@ -49,7 +49,7 @@ The Supabase functions and migrations are backend components and are deployed th
 
 Set `public.watchlog_push_config.reminder_project_url` for the singleton row to this environment’s HTTPS Supabase project origin (no path or trailing slash). Apply the reminder target migration and set the value in the same transaction when upgrading an active environment. Until the value is set, cron skips reminder scans. Apply the atomic PIN migration before deploying `watchlog-pin`, and deploy `watchlog-reminders` to publish the release-source and episode-correction rules.
 
-For the 12 November data-safety fixes, apply `supabase/migrations/20261112234419_atomic_pin_change.sql` before deploying the updated `watchlog-pin` function, then deploy the updated `watchlog-reminders` function. Preserve the functions' existing authentication configuration. The migration adds the service-role-only `watchlog_change_pin` RPC; the PIN endpoint requires it. The Pages deployment alone does not activate these backend fixes. `tests/pin-change-transaction.test.mjs` runs the migration against local PostgreSQL through PGlite and verifies revocation, rollback and access permissions without changing production accounts.
+For the 12 November data-safety fixes, apply `supabase/migrations/20261117215357_atomic_pin_change.sql` before deploying the updated `watchlog-pin` function, then deploy the updated `watchlog-reminders` function. Preserve the functions' existing authentication configuration. The migration adds the service-role-only `watchlog_change_pin` RPC; the PIN endpoint requires it. The Pages deployment alone does not activate these backend fixes. Apply `20261213105823_atomic_pin_session_issuance.sql` before deploying a `watchlog-pin` build that calls `watchlog_create_pin_session`. A Pages-only update does not install that RPC. `tests/pin-change-transaction.test.mjs` runs the migration against local PostgreSQL through PGlite and verifies revocation, rollback and access permissions without changing production accounts.
 
 After Pages successfully deploys, `scripts/notify-deployment.mjs` verifies that both the HTML and build metadata serve the new commit, then broadcasts a public deployment hint through Supabase Realtime. Open foreground apps subscribe using `assets/js/deployment-channel.js` and verify same-origin build metadata before reloading. No recurring version polling is used; WebSocket heartbeats only keep the transport alive. Hidden/offline apps disconnect and check on return. Editor and episode-tracker sheets, pending saves and failed saves defer refresh. The channel contains only a commit SHA and uses a publishable key; public messages cannot choose a reload URL or supply executable content. The notification worker remains independent of this foreground connection.
 

@@ -268,3 +268,34 @@ test('Bounded server schedule refresh batches rotate fairly across catalogues',(
  assert.deepEqual(JSON.parse(JSON.stringify(second)),[12,13,14,15,16,17,18,19,0,1,2,3]);
  assert.equal(new Set([...first,...second]).size,20,'no title is starved when the queue is larger than one batch');
 });
+
+test('Bounded schedule scans only cool down titles they actually attempted',async()=>{
+ const now=Date.parse('2026-12-10T12:00:00Z'),writes=[];
+ const c=vm.createContext({Date,Number,Array,Set,String,Object,Map,TextEncoder,crypto,Response,URL,AbortSignal,console,
+  Deno:{env:{get:()=>''},serve(){}},
+  createClient:()=>({rpc:async(_name,args)=>{writes.push(args);return {data:{ok:true,revision:2}};}}),
+  fetch:async()=>({ok:false,json:async()=>null})});
+ vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\s\S]*?from "npm:web-push-neo@0\.1\.2";\n/m,'')),c);
+ const items=Array.from({length:20},(_,index)=>({id:String(index+1),tvmazeShowId:String(index+1),title:'Series '+index,type:'Series'}));
+ const refreshed=await c.refreshServerEpisodeSchedules([{account_id:'account',revision:1,items}],now);
+ assert.equal(writes[0].p_changes.length,12);
+ const notAttempted=refreshed[0].items.filter(item=>!item.serverScheduleRetryAfter);
+ assert.equal(notAttempted.length,8);
+ assert.ok(notAttempted.every(item=>c.serverScheduleRefreshDue(item,now+60000)));
+});
+
+test('Same-name series from different years keep distinct schedules and clear expired retry markers',async()=>{
+ const now=Date.parse('2026-12-10T12:00:00Z'),writes=[];
+ const c=vm.createContext({Date,Number,Array,Set,String,Object,Map,TextEncoder,crypto,Response,URL,AbortSignal,console,
+  Deno:{env:{get:()=>''},serve(){}},
+  createClient:()=>({rpc:async(_name,args)=>{writes.push(args);return {data:{ok:true,revision:2}};}}),
+  fetch:async url=>({ok:true,json:async()=>url.includes('/search/shows')
+   ? [{show:{id:1,name:'Same Name',premiered:'2001-01-01'}},{show:{id:2,name:'Same Name',premiered:'2026-01-01'}}]
+   : [{season:1,number:1,name:'Episode',airstamp:url.includes('/shows/1/')?'2026-12-11T20:00:00Z':'2026-12-12T20:00:00Z'}]})});
+ vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\s\S]*?from "npm:web-push-neo@0\.1\.2";\n/m,'')),c);
+ const items=['2001','2026'].map(releaseYear=>({id:releaseYear,title:'Same Name',releaseYear,type:'Series',serverScheduleRetryAfter:new Date(now-60000).toISOString()}));
+ const refreshed=await c.refreshServerEpisodeSchedules([{account_id:'account',revision:1,items}],now);
+ assert.deepEqual(Array.from(refreshed[0].items,item=>item.tvmazeShowId),['1','2']);
+ assert.notEqual(refreshed[0].items[0].nextEpisodeDate,refreshed[0].items[1].nextEpisodeDate);
+ assert.ok(writes[0].p_changes.every(change=>change.unset.includes('serverScheduleRetryAfter')));
+});

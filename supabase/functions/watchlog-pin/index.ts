@@ -195,17 +195,34 @@ async function isMaintenanceAdmin(accountId: string) {
 }
 
 async function createSession(accountId: string) {
-  // Expired sessions are unusable, but without opportunistic cleanup they
-  // accumulate forever for accounts that never present an expired token.
-  const now = new Date().toISOString();
-  const { error: cleanupError } = await db.from("watchlog_pin_sessions").delete().lt("expires_at", now);
-  if (cleanupError) console.warn("Expired PIN session cleanup failed", cleanupError);
   const token = randomToken();
   const tokenHash = await sha256(token);
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   const { error } = await db.from("watchlog_pin_sessions").insert({ token_hash: tokenHash, account_id: accountId, expires_at: expires });
   if (error) throw error;
+  // Scope housekeeping to this account and never fail a successful sign-in.
+  try {
+    const { error: cleanupError } = await db.from("watchlog_pin_sessions").delete().eq("account_id", accountId).lt("expires_at", new Date().toISOString());
+    if (cleanupError) console.warn("Expired PIN session cleanup failed", cleanupError);
+  } catch (cleanupError) {
+    console.warn("Expired PIN session cleanup failed", cleanupError);
+  }
   return { token, expiresAt: expires };
+}
+
+// PIN verification happens outside PostgreSQL. Recheck the verified
+// credential and lock inside the transaction that issues the session.
+async function createVerifiedPinSession(accountId: string, pinHash: string, pinSalt: string) {
+  const token = randomToken();
+  const tokenHash = await sha256(token);
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  const {data,error} = await db.rpc("watchlog_create_pin_session", {
+    p_account:accountId, p_pin_hash:pinHash, p_pin_salt:pinSalt,
+    p_token_hash:tokenHash, p_expires_at:expiresAt,
+  });
+  if(error)throw error;
+  if(data?.ok!==true)return {ok:false as const,code:String(data?.code||"invalid_login"),retryAfter:Math.max(1,Number(data?.retryAfter)||1)};
+  return {ok:true as const,token,expiresAt};
 }
 
 async function getSession(req: Request) {
@@ -301,7 +318,8 @@ Deno.serve(async (req: Request) => {
           .select("updated_at,revision")
           .single();
         if (libraryError) throw libraryError;
-        const session = await createSession(account.id);
+        const session = await createVerifiedPinSession(account.id,pinHash,b64(salt));
+        if(!session.ok)return json({error:"Account credential changed during registration. Sign in again.",code:"invalid_login"},409);
         return json({ ok: true, account: { id: account.id, email: account.email, displayName: account.display_name }, updatedAt: library.updated_at, revision: Number(library.revision || 0), sessionToken: session.token, expiresAt: session.expiresAt });
       } catch (registrationError) {
         await db.from("watchlog_pin_library").delete().eq("account_id", account.id);
@@ -347,29 +365,11 @@ Deno.serve(async (req: Request) => {
         return json({ error: maintenance.message, code: "maintenance", maintenance: true }, 503);
       }
 
-      // PBKDF2 runs outside the database. Recheck the credential and lock while
-      // updating so another request cannot have its new lock cleared here.
-      const verifiedAt = new Date().toISOString();
-      const { data: resetAccount, error: resetError } = await db.from("watchlog_pin_accounts")
-        .update({ failed_attempts: 0, locked_until: null, updated_at: verifiedAt })
-        .eq("id", account.id)
-        .eq("pin_hash", account.pin_hash)
-        .eq("pin_salt", account.pin_salt)
-        .or(`locked_until.is.null,locked_until.lte.${verifiedAt}`)
-        .select("id")
-        .maybeSingle();
-      if (resetError) throw resetError;
-      if (!resetAccount) {
-        const { data: latestAccount, error: latestError } = await db.from("watchlog_pin_accounts")
-          .select("locked_until")
-          .eq("id", account.id)
-          .maybeSingle();
-        if (latestError) throw latestError;
-        const retryAfter = Math.ceil((new Date(latestAccount?.locked_until || 0).getTime() - Date.now()) / 1000);
-        if (retryAfter > 0) return json({ error: `Too many incorrect PIN attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`, code: "locked", retryAfter }, 429);
-        return json({ error: "Email or PIN is incorrect. Try signing in again.", code: "invalid_login" }, 401);
+      const session = await createVerifiedPinSession(account.id,account.pin_hash,account.pin_salt);
+      if(!session.ok){
+        if(session.code==="locked")return json({error:`Too many incorrect PIN attempts. Try again in ${Math.ceil(session.retryAfter/60)} minute(s).`,code:"locked",retryAfter:session.retryAfter},429);
+        return json({error:"Email or PIN is incorrect. Try signing in again.",code:"invalid_login"},401);
       }
-      const session = await createSession(account.id);
       const library=await readLibrary(account.id);
       return json({ ok: true, account: { id: account.id, email: account.email, displayName: account.display_name }, items: Array.isArray(library?.items) ? library!.items : [], updatedAt: library?.updated_at || null, revision: Number(library?.revision || 0), sessionToken: session.token, expiresAt: session.expiresAt });
     }

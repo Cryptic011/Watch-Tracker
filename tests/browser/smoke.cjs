@@ -679,6 +679,13 @@ const server=http.createServer((req,res)=>{
    });
    const bar=page.locator('.gallery-detail .reminder');
    assert.match(await bar.textContent(),/S15 E5 Next Episode/);
+   const actionWithBanner=page.locator('[data-gallery-watch-next]');
+   const bannerSize=await actionWithBanner.evaluate(button=>({
+    button:button.getBoundingClientRect().height,
+    reminder:button.parentElement.querySelector(':scope > .reminder')?.getBoundingClientRect().height,
+   }));
+   assert.ok(bannerSize.reminder>0,'the scheduled fixture has a release banner');
+   assert.ok(bannerSize.button<=bannerSize.reminder*2,'Watch next stays within twice the release-banner height');
    assert.equal(await bar.evaluate(node=>node.classList.contains('released')),false);
    await page.waitForFunction(()=>document.querySelector('.gallery-detail .reminder')?.classList.contains('released'));
    assert.match(await bar.textContent(),/S15 E5 Released/);
@@ -703,8 +710,8 @@ const server=http.createServer((req,res)=>{
   const topWatchAction=page.locator('[data-gallery-watch-next]');
   assert.equal(await topWatchAction.evaluate(button=>button.nextElementSibling?.classList.contains('gallery-season-list')),true,'Watch next is above the long season list');
   assert.equal(await topWatchAction.textContent(),'Mark S1 E1 watched');
-  const topActionHeight=await topWatchAction.evaluate(button=>button.getBoundingClientRect().height);
-  assert.ok(topActionHeight<=96,'Watch next stays within the two-row maximum height');
+  const topActionSize=await topWatchAction.evaluate(button=>button.getBoundingClientRect().height);
+  assert.ok(topActionSize>=48&&topActionSize<=96,'Watch next stays compact even without a release banner');
   await page.locator('[data-gallery-watch-next]').click();
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances immediately while saving');
   await page.waitForFunction(()=>!episodeLogBusy.size&&!cloudSaveInFlight);

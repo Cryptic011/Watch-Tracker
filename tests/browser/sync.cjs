@@ -135,6 +135,24 @@ const mark=(page,episode)=>page.evaluate(ep=>toggleEpisodeWatched('show',1,ep),e
   const duplicates=items.filter(row=>row.tvmazeShowId==='5000');assert.equal(duplicates.length,1);assert.equal(duplicates[0].id,'duplicate-0');assert.match(duplicates[0].notes,/First device note/);assert.match(duplicates[0].notes,/Second device note/);
   console.log('cross-device: simultaneous duplicate creates retain one title and merge both devices’ progress and notes');
   for(const page of [a,b]){await settled(page);assert.equal(await page.evaluate(async()=>(await loadCacheRecord()).dirty),false);}
+  const sameDevice=await contexts[0].newPage();observe(sameDevice);
+  await sameDevice.goto(base);
+  await sameDevice.waitForFunction(()=>mediaItems.some(item=>item.id==='show')&&!cloudSyncInFlight);
+  offlineA=true;await contexts[0].setOffline(true);
+  await a.evaluate(()=>saveTitleNotes('show','Offline edit in the first tab'));
+  await a.waitForFunction(()=>!localSaveInFlight);
+  await sameDevice.evaluate(()=>saveTitleOrganisation('show',{favorite:true}));
+  await sameDevice.waitForFunction(()=>!localSaveInFlight);
+  const savedByBoth=await sameDevice.evaluate(async()=>{
+   const cache=await loadCacheRecord();
+   return {dirty:cache.dirty,notes:cache.items.find(item=>item.id==='show')?.notes,favorite:cache.items.find(item=>item.id==='show')?.favorite};
+  });
+  assert.deepEqual(savedByBoth,{dirty:true,notes:'Offline edit in the first tab',favorite:true});
+  await sameDevice.close();
+  offlineA=false;await contexts[0].setOffline(false);
+  await a.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await b.waitForFunction(()=>mediaItems.some(row=>row.id==='show'&&row.notes==='Offline edit in the first tab'&&row.favorite===true),null,{timeout:25000});
+  console.log('same device: two offline tabs retain both edits and deliver them to WebKit after reconnect');
   assert.deepEqual(errors,[]);console.log('Chromium ↔ WebKit: independent-device sync suite passed');
  }finally{await Promise.all(browsers.map(browser=>browser.close()));}
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

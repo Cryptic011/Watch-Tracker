@@ -374,7 +374,7 @@ test('Changelog shows the actual workflow run number and explains the Weekly Rel
   assert.ok(app.includes('workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null'));
   assert.ok(app.includes('workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null'));
   assert.ok(app.includes('summary.textContent=(Number.isInteger(entry.workflowRunNumber)?"Run "+entry.workflowRunNumber+" ("+String(entry.commit||"").slice(0,7)+")":"Run unavailable ("+String(entry.commit||"").slice(0,7)+")")'));
-  assert.ok(app.includes('actions/runs?per_page=100&page="+page'));
+  assert.ok(app.includes('actions/workflows/pages.yml/runs?branch=main&per_page=100&page="+page'));
   
   const previousRelease=notes['5fea71a85451ab9d63f9411b55faf456333db173'];
   assert.ok(previousRelease.changes.some(change=>/actual run number and attempt/i.test(change)));

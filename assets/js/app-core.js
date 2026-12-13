@@ -259,32 +259,44 @@
     body.appendChild(fragment);changelogDialog._entriesRendered=true;
   };
   let pushStatusesInFlight=null;
+  let pushStatusesLoadedAt=0;
   const loadPushStatuses=()=>{
     if(pushStatusesInFlight)return pushStatusesInFlight;
+    if(pushStatusesLoadedAt&&Date.now()-pushStatusesLoadedAt<60000)return Promise.resolve();
     pushStatusesInFlight=(async()=>{
+      const workflowByCommit=new Map();
+      const entries=currentBuild.commits?.length?currentBuild.commits:APP_CHANGELOG_FULL;
+      const commitsBySha=new Map(entries.map(entry=>[entry.commit,entry]));
       try{
-        const runs=[],seenStatuses=new Set(),commitsBySha=new Map((currentBuild.commits||[]).map(entry=>[entry.commit,entry]));
+        const signal=AbortSignal.timeout(10000);
         for(let page=1;page<=10;page++){
-          const response=await fetch("https://api.github.com/repos/Cryptic011/Watch-Tracker/actions/runs?per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"}});
-          if(!response.ok)throw new Error("GitHub Actions request failed");
-          const data=await response.json();
-          for(const run of (data.workflow_runs||[])) {
-            if(!run.head_sha||run.head_branch!=="main"||run.path!==".github/workflows/pages.yml")continue;
-            const title=String(run.head_commit?.message||run.display_title||"Repository push").split("\n")[0];
-            const matchingCommit=commitsBySha.get(run.head_sha);
-            const entry={appCommit:Number.isInteger(matchingCommit?.number)?matchingCommit.number:null,workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,commit:run.head_sha,date:String(run.created_at||"").slice(0,10),title,changes:[title],status:run.conclusion||run.status||"unknown"};
-            runs.push(entry);
-            if(!seenStatuses.has(run.head_sha)){seenStatuses.add(run.head_sha);statusBySha.set(run.head_sha,entry.status);}
+          // Browser and other workflows must not displace older Pages deploys.
+          const response=await fetch("https://api.github.com/repos/Cryptic011/Watch-Tracker/actions/workflows/pages.yml/runs?branch=main&per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"},signal});
+          if(!response.ok)break;
+          const data=await response.json(),rows=data.workflow_runs||[];
+          for(const run of rows){
+            if(!commitsBySha.has(run.head_sha)||run.head_branch!=="main"||run.path!==".github/workflows/pages.yml")continue;
+            const entry={workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,status:run.conclusion||run.status||"unknown"};
+            const matching=workflowByCommit.get(run.head_sha)||[];
+            matching.push(entry);workflowByCommit.set(run.head_sha,matching);
           }
-          if((data.workflow_runs||[]).length<100)break;
+          if(rows.length<100)break;
         }
-        const workflowByCommit=new Map();
-        for(const run of runs){const list=workflowByCommit.get(run.commit)||[];list.push(run);workflowByCommit.set(run.commit,list);}
-        APP_CHANGELOG_FULL=(currentBuild.commits||APP_CHANGELOG_FULL).map(entry=>{const matching=workflowByCommit.get(entry.commit)||[];const run=matching[0];return {...entry,workflowRuns:matching,workflowRunNumber:run?.workflowRunNumber??entry.workflowRunNumber??null,status:run?.status||statusBySha.get(entry.commit)||entry.status};});
-        renderChangelogEntries();
-      }catch(_){
-        renderChangelogEntries();
-      }
+      }catch(_){/* Keep the packaged history when the API is slow or unavailable. */}
+      if(!workflowByCommit.size)return;
+      APP_CHANGELOG_FULL=entries.map(entry=>{
+        const matching=workflowByCommit.get(entry.commit);
+        if(!matching?.length)return entry;
+        const key=attempt=>String(attempt.workflowRunId??attempt.workflowRunNumber)+":"+String(attempt.workflowRunAttempt);
+        const attempts=new Map((entry.workflowRuns||[]).map(attempt=>[key(attempt),attempt]));
+        for(const attempt of matching)attempts.set(key(attempt),attempt);
+        const workflowRuns=[...attempts.values()].sort((a,b)=>(b.workflowRunNumber||0)-(a.workflowRunNumber||0)||(b.workflowRunAttempt||0)-(a.workflowRunAttempt||0));
+        const latest=workflowRuns[0];
+        statusBySha.set(entry.commit,latest.status);
+        return {...entry,workflowRuns,workflowRunNumber:latest.workflowRunNumber??entry.workflowRunNumber??null,status:latest.status};
+      });
+      pushStatusesLoadedAt=Date.now();
+      renderChangelogEntries();
     })().finally(()=>{pushStatusesInFlight=null;});
     return pushStatusesInFlight;
   };

@@ -87,3 +87,14 @@ test('Expired delayed push reminders are discarded before iOS can display stale 
  await work;assert.equal(app.shown.length,1,'a reminder still inside its delivery window remains visible');
  assert.equal(app.shown[0].title,'NCIS: New York');
 });
+
+test('Navigations other than the app entry cannot replace the offline shell',async()=>{
+ const app=worker(),store=await app.caches.open('watchlog-navigation-v4');
+ await store.put(scope+'index.html',new Response('app shell'));
+ for(const url of [scope+'README.md',scope+'assets/img/app-icon.png','https://app.test/another-app/']){
+  let called=false;
+  app.listeners.fetch({request:{url,method:'GET',mode:'navigate'},respondWith(){called=true;}});
+  assert.equal(called,false);
+ }
+ assert.equal(await (await store.match(scope+'index.html')).text(),'app shell');
+});

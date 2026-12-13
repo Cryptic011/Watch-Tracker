@@ -64,3 +64,13 @@ test('A refresh rerenders once only when schedule data actually changed',async()
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(rejected.metrics.renders,0,'a failed fetch must not force a render');
 });
+
+test('A missing release helper does not crash navigation or invent a verified streaming slot',()=>{
+ const {context}=createHarness();
+ context.WatchLogRegionalReleases=undefined;
+ assert.doesNotThrow(()=>context.refreshRegionalReleaseSources());
+ const raw='2026-12-13T20:00:00Z';
+ const event=context.regionalScheduleEvent({id:'show'},{raw,kind:'episode'});
+ assert.equal(event.raw,raw);
+ assert.equal(event.streamingUnconfirmed,true);
+});

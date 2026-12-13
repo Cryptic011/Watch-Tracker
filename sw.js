@@ -41,8 +41,12 @@ self.addEventListener("fetch",event=>{
   const request=event.request;
   if(request.method!=="GET")return;
   if(request.mode==="navigate"){
+    const scope=new URL(self.registration.scope),url=new URL(request.url);
+    const fallback=new Request(new URL("./index.html",scope).href);
+    // A navigation to some other URL is not an app shell. Never let a
+    // successful image, text file or sibling page replace the offline entry.
+    if(url.origin!==scope.origin||![scope.pathname,scope.pathname.replace(/\/$/,""),new URL(fallback.url).pathname].includes(url.pathname))return;
     event.respondWith((async()=>{
-      const fallback=new Request(new URL("./index.html",self.registration.scope).href);
       const navigation=await caches.open(NAVIGATION_CACHE),shell=await caches.open(SHELL_CACHE);
       const cached=(await shell.match(fallback))||(await navigation.match(request))||(await navigation.match(fallback));
       // Bound stalled navigation requests, retaining the installed shell on
@@ -98,7 +102,7 @@ self.addEventListener("fetch",event=>{
     const cache=await caches.open(SHELL_CACHE),cached=await cache.match(request);
     if(cached)return cached;
     const response=await fetch(request);
-    if(response.ok)await cache.put(request,response.clone());
+    if(response.ok)try{await cache.put(request,response.clone());}catch(_){} // A write failure must not block an online asset.
     return response;
   })());
 });

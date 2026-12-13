@@ -89,6 +89,7 @@
     if(isEpisodeTrackable(item)){
       const highest=highestWatchedEpisode(watched??watchedEpisodeMap(item));
       if(highest)return{...highest,watchedAt:item?.lastEpisodeWatchedAt||""};
+      if(Object.hasOwn(item,"watchedEpisodes"))return null;
     }
     const history=Array.isArray(item?.episodeHistory)?item.episodeHistory:[],recent=[...history].reverse().find(event=>event?.kind!=="unmark");
     const season=Number(item?.lastWatchedSeason??recent?.season??0),episode=Number(item?.lastWatchedEpisode??recent?.episode??0);

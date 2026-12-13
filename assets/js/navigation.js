@@ -24,7 +24,7 @@ function parseAppHash(hash){
   else if(parts[0]==='search'){page.tab='search';page.searchText=params.get('q')||'';page.query='';page.searchFormat=['Film','Series'].includes(params.get('format'))?params.get('format'):'All';}
   else if(parts[0]==='title'){try{page.title=decodeURIComponent(parts.slice(1).join('/'));}catch(_){}}
   else if(['recurring','calendar'].includes(parts[1])){page.schedule=parts[1];page.tab=parts[1];}
-  else if(parts[1]==='movies'||parts[1]==='series')page.category=parts[1]==='all'?'All':parts[1]==='movies'?'Film':'Series';
+  else if(['movies','series','all'].includes(parts[1]))page.category=parts[1]==='all'?'All':parts[1]==='movies'?'Film':'Series';
   if(page.tab==='library'&&(page.category||page.title)){page.tab='collection';page.category||='Series';if(!params.has('filter'))page.filter='Recent';}
   if(page.tab==='collection'&&page.category==='Series'&&parts[2]==='saved')page.savedShows=true;
   return page;

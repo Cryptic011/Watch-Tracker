@@ -413,7 +413,7 @@ test("Backend requires revisions and provides an owned catalogue gateway", () =>
   assert.match(source, /code:\s*"revision_conflict"/);
   assert.match(source, /p_revision:body\.expectedRevision/);
   assert.match(source, /watchlog_record_pin_failure/);
-  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20260904000200_harden_watchlog_sync.sql"), "utf8");
+  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20260905090358_harden_watchlog_sync.sql"), "utf8");
   assert.match(migration, /add column if not exists revision bigint/);
   assert.match(migration, /create or replace function public\.watchlog_record_pin_failure/);
 });

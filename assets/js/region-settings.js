@@ -9,6 +9,8 @@ let regionalRefreshAt=0,regionalRefreshCountry='',regionalRefreshController=null
 function refreshRegionalReleaseSources(){
   if(!currentUser||!navigator.onLine||document.visibilityState==='hidden'||!homeSchedulesVisible()){pauseRegionalReleaseSources();return;}
   if(regionalRefreshController?.signal.aborted)regionalRefreshAt=0;
+  const releases=globalThis.WatchLogRegionalReleases;
+  if(typeof releases?.refresh!=='function')return;
   const country=releaseViewingCountry(),now=Date.now();
   // Preserve deterministic library order without sorting the complete library.
   // A reorder may cause one harmless recheck; it must not block navigation on
@@ -20,7 +22,7 @@ function refreshRegionalReleaseSources(){
   const controller=new AbortController(),account=String(currentUser.id);regionalRefreshController=controller;
   let refresh;
   try{
-    refresh=WatchLogRegionalReleases.refresh(mediaItems,{country,timeZone:DEVICE_TIME_ZONE,signal:controller.signal});
+    refresh=releases.refresh(mediaItems,{country,timeZone:DEVICE_TIME_ZONE,signal:controller.signal});
   }catch(error){
     if(regionalRefreshController===controller){regionalRefreshAt=0;regionalRefreshController=null;}
     console.debug("Regional release refresh could not start",error);
@@ -42,7 +44,7 @@ function refreshRegionalReleaseSources(){
 function pauseRegionalReleaseSources(){regionalRefreshController?.abort();}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseRegionalReleaseSources();});
 window.addEventListener('pagehide',pauseRegionalReleaseSources);
-function regionalScheduleEvent(item,event){const resolved=WatchLogRegionalReleases.resolveEvent(item,event,{country:releaseViewingCountry()});return {...resolved,streamingUnconfirmed:resolved.streamingUnconfirmed===true||(!resolved.releaseSchedule&&!item.releaseSchedule)};}
+function regionalScheduleEvent(item,event){const resolved=globalThis.WatchLogRegionalReleases?.resolveEvent?.(item,event,{country:releaseViewingCountry()})||event;return {...resolved,streamingUnconfirmed:resolved.streamingUnconfirmed===true||(!resolved.releaseSchedule&&!item.releaseSchedule)};}
 
 // A display-only projection. Keep provider timestamps intact in saved records.
 const releaseClockItems=new WeakSet();

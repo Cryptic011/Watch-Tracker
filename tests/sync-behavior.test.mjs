@@ -393,3 +393,54 @@ test('A dirty shared cache is retried even if the pending-storage flag was never
  assert.equal(app.hasPending(),false);assert.equal(await app.synchronizeCloudLibrary(),true);
  assert.equal(writes[0].changes[0].set.notes,'durable before tab closed');assert.equal(db.records.get('library').dirty,false);
 });
+
+test('A fresh edit to a show another tab deleted survives as an on-device recovery draft',async()=>{
+ const base=[{id:'s',title:'Deleted show',notes:'old'}],edit=[{...base[0],notes:'edited after the other tab loaded'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:[],cloudItems:[],cloudRevision:2,dirty:false}});
+ const c=harness({cacheDB:db,cloudBaseItems:base,cloudRevision:1});
+ await c.saveCache(edit,'',{dirty:true,baseItems:base,baseRevision:1,localBaseItems:base});
+ assert.deepEqual(db.records.get('library').items,[],'do not restore a remotely deleted title implicitly');
+ assert.deepEqual(db.records.get('removed-title-edits').items,edit,'the user can recover their edit');
+});
+
+test('A local save that does not gain another tab’s changes does not rerender the app',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'updated'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ let renders=0;
+ const c=harness({cacheDB:db,cloudBaseItems:base,mediaItems:edited,render(){renders++;}});
+ await c.queueLocalLibrarySave(c.createLibrarySnapshot(edited));
+ assert.equal(renders,0,'the initiating action already rendered its own edit');
+ assert.equal(db.records.get('library').items[0].notes,'updated');
+});
+
+test('An unrelated tab save carries the other writer’s confirmed deletion to cloud sync',async()=>{
+ const base=[{id:'show',title:'Show',notes:'old'},{id:'remove',title:'Removed'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:[base[0]],cloudItems:base,cloudRevision:1,dirty:true,confirmedDeletes:['remove']}});
+ const c=harness({cacheDB:db,cloudBaseItems:base,cloudRevision:1});
+ const snapshot=c.createLibrarySnapshot([{...base[0],notes:'other tab edit'},base[1]]);
+ await c.queueLocalLibrarySave(snapshot);
+ assert.deepEqual(Array.from(snapshot.confirmedDeletes),['remove']);
+ assert.deepEqual(Array.from(c.libraryChangeSet(snapshot.baseItems,snapshot.items).filter(change=>change.delete),change=>change.id),['remove']);
+});
+
+test('Sync compares decoded records without canonical serialization',()=>{
+ const c=harness({canonicalRecordJSON(){throw Error('Sync should not serialize records to compare them');}});
+ // The declaration in the harness deliberately shadows the injected helper.
+ c.canonicalRecordJSON=()=>{throw Error('Unexpected canonical serialization');};
+ assert.equal(c.sameSyncValue({title:'A',nested:{one:1,two:[2,undefined]},absent:undefined},{nested:{two:[2,null],one:1},title:'A'}),true);
+ assert.equal(c.sameSyncValue({title:'A',nested:{one:1}},{title:'A',nested:{one:2}}),false);
+ assert.equal(c.sameSyncValue({a:undefined},{a:null}),false);
+ assert.equal(c.sameSyncValue({a:[1,2]},{a:[2,1]}),false);
+});
+
+test('Rebasing long seasons calculates contiguous progress without sorting episodes or scanning missing ranges',()=>{
+ const c=harness(),episodes=Array.from({length:3000},(_,i)=>i+1);
+ const before={id:'s',watchedEpisodes:{1:[1]},episodeCounts:{1:3000,2:1000000000},verifiedCompletedSeasons:2};
+ const local={...before,watchedEpisodes:{1:episodes,2:[1]}};
+ const remote={...before,notes:'other device'};
+ const merged=c.mergeRecordChanges(before,local,remote);
+ assert.equal(merged.curSeason,2);
+ assert.equal(merged.curEp,1);
+ assert.equal(merged.watchedSeasons,1);
+ assert.equal(merged.notes,'other device');
+});

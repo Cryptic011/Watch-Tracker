@@ -72,7 +72,7 @@ test('Dedicated Library routes preserve category, filters and sort separately fr
 
 test('Old category bookmarks resolve to dedicated Library pages, never Home content',()=>{
  const c=router();
- for(const [path,category] of [['movies','Film'],['series','Series']]){
+ for(const [path,category] of [['movies','Film'],['series','Series'],['all','All']]){
   const page=c.parseAppHash('#/library/'+path+'?sort=title');
   assert.equal(page.tab,'collection');assert.equal(page.category,category);
   assert.match(c.appPageHash(page),/^#\/collection\//);

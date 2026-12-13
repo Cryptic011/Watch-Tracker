@@ -8,9 +8,9 @@ test('PIN changes atomically revoke other sessions and passkeys, and roll back o
  const db=new PGlite();
  try{
   await db.exec('create role anon;create role authenticated;create role service_role bypassrls;');
-  await db.exec(read('migrations/20260904000100_create_pin_backend.sql').replace(/create extension[^;]+;/,''));
+  await db.exec(read('migrations/20260905090346_create_pin_backend.sql').replace(/create extension[^;]+;/,''));
   await db.exec(read('migrations/20261104200824_review_passkeys_and_preferences.sql'));
-  await db.exec(read('migrations/20261112234419_atomic_pin_change.sql'));
+  await db.exec(read('migrations/20261117215357_atomic_pin_change.sql'));
   const {rows:[{id}]}=await db.query("insert into public.watchlog_pin_accounts(email,pin_hash,pin_salt) values('pin-test.invalid','old-hash','old-salt') returning id");
   const {rows:[{id:other}]}=await db.query("insert into public.watchlog_pin_accounts(email,pin_hash,pin_salt) values('other-test.invalid','other-hash','other-salt') returning id");
   await db.query("insert into public.watchlog_pin_sessions(token_hash,account_id,expires_at) values('current',$1,now()+interval '1 day'),('previous',$1,now()+interval '1 day'),('expired',$1,now()-interval '1 day'),('unrelated',$2,now()+interval '1 day')",[id,other]);
@@ -49,10 +49,34 @@ test('Reminder scheduler is inert until configured, and sends only to the config
    create schema net; create table net.audit_capture(target text);
    create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer)
    returns bigint language plpgsql as $$begin insert into net.audit_capture values(url); return 1; end$$;`);
-  await db.exec(read('migrations/20261117214704_environment_reminder_target.sql'));
+  await db.exec(read('migrations/20261117215417_environment_reminder_target.sql'));
+  // The immutable production migration records its production bootstrap URL.
+  // Clear that historical configuration in this isolated database before
+  // exercising the unconfigured and explicitly configured scheduler states.
+  await db.exec('update public.watchlog_push_config set reminder_project_url=null');
   assert.equal((await db.query('select public.watchlog_trigger_reminder_scan() as request')).rows[0].request,null);
   await db.exec("update public.watchlog_push_config set reminder_project_url='https://staging.example.test'");
   await db.query('select public.watchlog_trigger_reminder_scan()');
   assert.deepEqual((await db.query('select target from net.audit_capture')).rows,[{target:'https://staging.example.test/functions/v1/watchlog-reminders'}]);
+ }finally{await db.close();}
+});
+
+test('PIN session issuance rejects outdated credentials and active locks, and prunes only the signing-in account',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec('create role anon;create role authenticated;create role service_role bypassrls;');
+  await db.exec(read('migrations/20260905090346_create_pin_backend.sql').replace(/create extension[^;]+;/,''));
+  await db.exec(read('migrations/20261213105823_atomic_pin_session_issuance.sql'));
+  const {rows:[{id:account},{id:other}]}=await db.query("insert into public.watchlog_pin_accounts(email,pin_hash,pin_salt) values('one@example.test','new','test'),('two@example.test','new','test') returning id");
+  const issue=(hash,token)=>db.query("select public.watchlog_create_pin_session($1,$2,'test',$3,now()+interval '1 day') as result",[account,hash,token]).then(r=>r.rows[0].result);
+  assert.deepEqual(await issue('old','stale'),{ok:false,code:'invalid_login'});
+  await db.query("update public.watchlog_pin_accounts set locked_until=now()+interval '10 minutes' where id=$1",[account]);
+  assert.equal((await issue('new','locked')).code,'locked');
+  await db.query('update public.watchlog_pin_accounts set locked_until=null where id=$1',[account]);
+  await db.query("insert into public.watchlog_pin_sessions(token_hash,account_id,expires_at) values('expired-own',$1,now()-interval '1 day'),('expired-other',$2,now()-interval '1 day')",[account,other]);
+  assert.deepEqual(await issue('new','active'),{ok:true});
+  assert.deepEqual((await db.query('select token_hash from public.watchlog_pin_sessions order by token_hash')).rows.map(r=>r.token_hash),['active','expired-other']);
+  const {rows:[grants]}=await db.query("select has_function_privilege('anon','public.watchlog_create_pin_session(uuid,text,text,text,timestamptz)','execute') as anon,has_function_privilege('authenticated','public.watchlog_create_pin_session(uuid,text,text,text,timestamptz)','execute') as authenticated,has_function_privilege('service_role','public.watchlog_create_pin_session(uuid,text,text,text,timestamptz)','execute') as backend");
+  assert.deepEqual(grants,{anon:false,authenticated:false,backend:true});
  }finally{await db.close();}
 });

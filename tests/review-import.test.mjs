@@ -43,3 +43,24 @@ test('A standard compressed Trakt ZIP exposes its JSON export without extracting
  const files=await context.WatchLogTrakt.readFiles([{name:'trakt-export.zip',arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)}]);
  assert.equal(files.length,1);assert.equal(parse(await files[0].text(),'history.json').items[0].title,'ZIP title');
 });
+
+test('Import skips malformed rows without losing valid shows and films',()=>{
+ const parsed=parse([null,42,[],{show:{title:'Valid'},seasons:[null,{episodes:[null]}]},{movie:{title:'Film'},watched_at:20261101}]);
+ assert.equal(parsed.skipped,3);
+ assert.deepEqual(parsed.items.map(item=>item.title),['Valid','Film']);
+});
+
+test('Invalid IMDb placeholders do not combine separate titles and CR-only CSV still imports',()=>{
+ const films=parse([{title:'One',imdb_id:'N/A'},{title:'Two',imdb_id:'N/A'}]).items;
+ assert.deepEqual(films.map(item=>item.title),['One','Two']);
+ assert.equal(parse('type,title\rmovie,First\rmovie,Second\r','movies.csv').items.length,2);
+});
+
+test('Long titles with no provider ID get stable and distinct IDs within the cloud limit',()=>{
+ const one='A'.repeat(220)+' one',two='A'.repeat(220)+' two';
+ const items=parse([{title:one},{title:two}]).items;
+ assert.equal(items.length,2);
+ assert.ok(items.every(item=>item.id.length<=200));
+ assert.notEqual(items[0].id,items[1].id);
+ assert.equal(parse([{title:one}]).items[0].id,items[0].id);
+});

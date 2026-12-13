@@ -13,12 +13,12 @@ const end=source.indexOf("\nasync function getSession",start);
 assert.notEqual(start,-1);assert.notEqual(end,-1);
 const createSessionSource=stripTypeScriptTypes(source.slice(start,end));
 
-test("successful PIN session creation opportunistically removes expired sessions first",async()=>{
+test("successful PIN session creation removes only expired sessions for the signed-in account",async()=>{
  const calls=[];
  const db={from(table){
   assert.equal(table,"watchlog_pin_sessions");
   return {
-   delete(){return {lt:async(column,value)=>{calls.push({operation:"delete",column,value});return {error:null};}}},
+   delete(){return {eq:(field,id)=>({lt:async(column,value)=>{calls.push({operation:"delete",field,id,column,value});return {error:null};}})}},
    insert:async row=>{calls.push({operation:"insert",row});return {error:null};}
   };
  }};
@@ -27,17 +27,19 @@ test("successful PIN session creation opportunistically removes expired sessions
  const session=await context.createSession("test-account");
  assert.equal(session.token,"test-token");
  assert.equal(calls.length,2);
- assert.equal(calls[0].operation,"delete");
- assert.equal(calls[0].column,"expires_at");
- assert.equal(calls[1].operation,"insert");
- assert.equal(calls[1].row.token_hash,"hashed:test-token");
- assert.equal(calls[1].row.account_id,"test-account");
+ assert.equal(calls[0].operation,"insert");
+ assert.equal(calls[0].row.token_hash,"hashed:test-token");
+ assert.equal(calls[0].row.account_id,"test-account");
+ assert.equal(calls[1].operation,"delete");
+ assert.equal(calls[1].field,"account_id");
+ assert.equal(calls[1].id,"test-account");
+ assert.equal(calls[1].column,"expires_at");
 });
 
 test("expired-session cleanup failure does not block a valid login session",async()=>{
  let inserted=false;
  const db={from(){return {
-  delete(){return {lt:async()=>({error:new Error("cleanup unavailable")})};},
+  delete(){return {eq:()=>({lt:async()=>{throw Error("cleanup unavailable");}})};},
   insert:async()=>{inserted=true;return {error:null};}
  };}};
  const context=vm.createContext({Date,SESSION_DAYS:30,randomToken:()=>"test-token",sha256:async()=>"hash",db,console:{warn(){}}});
