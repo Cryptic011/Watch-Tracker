@@ -124,6 +124,10 @@ window.WatchLogGallery=(()=>{
     if(isFilm(item))return '';
     if(typeof api?.released!=='function'||typeof api?.watched!=='function')return '';
     const releases=api.released(item)||{},watched=api.watched(item,releases)||{};
+    const {done,total}=episodeCounts(releases,watched);
+    return episodeMeter(done,total);
+  }
+  function episodeCounts(releases,watched){
     let total=0,done=0;
     for(const [season,episodes] of Object.entries(releases)){
       if(!Array.isArray(episodes))continue;
@@ -131,7 +135,7 @@ window.WatchLogGallery=(()=>{
       total+=episodes.length;
       for(const episode of episodes)if(seen.has(episode))done++;
     }
-    return episodeMeter(done,total);
+    return {done,total};
   }
   function episodeMeter(done,total){
     return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress>`;
@@ -320,6 +324,16 @@ window.WatchLogGallery=(()=>{
       if(!expanded&&node.isConnected)dialog.scrollTop+=summary.getBoundingClientRect().top-anchorTop;
     });
   }
+  function refreshEpisodeSummary(section,fresh,total,done){
+    const info=section.querySelector('.watch-summary');
+    if(info){
+      const opened=info.querySelector('details').open;
+      info.outerHTML=viewingSummary(fresh,total,done);bindHistory(fresh);
+      if(opened)section.querySelector('.watch-history').open=true;
+    }
+    const progress=section.querySelector('.gallery-episodes-progress');
+    if(progress){progress.setAttribute('aria-label',`${done} of ${total} released episodes watched`);progress.style.setProperty('--watched-progress',`${total?Math.round(done/total*100):0}%`);}
+  }
   function viewingSummary(item,total,done){
     if(!total||typeof viewingMinutes!=='function')return '';
     const left=total-done;
@@ -344,12 +358,14 @@ window.WatchLogGallery=(()=>{
     dialog.querySelectorAll('[data-gallery-season],[data-gallery-toggle-episode],[data-gallery-watch-next]').forEach(control=>{control.disabled=true;});
     try{
       const saving=Promise.resolve(save());
-      if(button.hasAttribute('data-gallery-watch-next')){
-        const [markedSeason,markedEpisode]=String(button.dataset.galleryWatchNext||'').split(':').map(Number);
-        const optimistic=api.items().find(row=>String(row.id)===String(item.id));
-        if(optimistic){
-          const optimisticReleases=api.released?.(optimistic)||optimistic.releasedEpisodes||{};
-          const optimisticWatched=api.watched?.(optimistic,optimisticReleases)||optimistic.watchedEpisodes||{};
+      const optimistic=api.items().find(row=>String(row.id)===String(item.id));
+      if(optimistic&&section&&dialog.open&&dialog.dataset.item===String(item.id)){
+        const optimisticReleases=api.released?.(optimistic)||optimistic.releasedEpisodes||{};
+        const optimisticWatched=api.watched?.(optimistic,optimisticReleases)||optimistic.watchedEpisodes||{};
+        const {total,done}=episodeCounts(optimisticReleases,optimisticWatched);
+        refreshEpisodeSummary(section,optimistic,total,done);
+        if(button.hasAttribute('data-gallery-watch-next')){
+          const [markedSeason,markedEpisode]=String(button.dataset.galleryWatchNext||'').split(':').map(Number);
           const optimisticNext=api.next?.(optimistic,optimisticReleases,optimisticWatched);
           if(optimisticNext){
             button.dataset.galleryWatchNext=`${optimisticNext.season}:${optimisticNext.episode}`;
@@ -388,14 +404,7 @@ window.WatchLogGallery=(()=>{
             control.querySelector('.gallery-episode-check').textContent=complete?'✓':'';
           }
         }
-        const info=section.querySelector('.watch-summary');
-        if(info){
-          const opened=info.querySelector('details').open;
-          info.outerHTML=viewingSummary(fresh,total,done);bindHistory(fresh);
-          if(opened)section.querySelector('.watch-history').open=true;
-        }
-        const progress=section.querySelector('.gallery-episodes-progress');
-        if(progress){progress.setAttribute('aria-label',`${done} of ${total} released episodes watched`);progress.style.setProperty('--watched-progress',`${total?Math.round(done/total*100):0}%`);}
+        refreshEpisodeSummary(section,fresh,total,done);
         const summary=dialog.querySelector('[data-gallery-watch-summary]'),last=api.last(fresh,watched),next=api.next?.(fresh,releases,watched);
         summary.querySelector('strong').textContent=fresh.status||'Planned';
         summary.querySelector('[data-gallery-watched-to]').textContent=`Watched to: ${last?`S${last.season} E${last.episode}`:'Not started'}`;
