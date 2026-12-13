@@ -12,6 +12,7 @@ function collectionNames(items=mediaItems){return [...new Set(items.flatMap(item
 function libraryScopeIncludes(item){
   if(libraryScope==='archived')return item.archived===true;
   if(item.archived===true)return false;
+  if(libraryScope.startsWith('smart:'))return smartGroups(item).includes(libraryScope.slice(6));
   if(libraryScope==='favourites')return item.favorite===true;
   if(libraryScope.startsWith('list:'))return (Array.isArray(item.lists)?item.lists:[]).includes(libraryScope.slice(5));
   return true;
@@ -55,7 +56,7 @@ function renderLibraryFeatures(){
   root.classList.add('hidden');
   if(!visible){if(currentTab==='library'&&!category)libraryScope='';return;}
   const categoryItems=mediaItems.filter(item=>!category||category==='All'|| (category==='Film'?item.type==='Film':item.type!=='Film'));
-  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],['archived','Archived'],...collectionNames(categoryItems).map(name=>['list:'+name,name])];
+  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],['archived','Archived'],...[...new Set(categoryItems.filter(item=>!item.archived).flatMap(smartGroups))].sort().map(name=>['smart:'+name,name]),...collectionNames(categoryItems).map(name=>['list:'+name,name])];
   if(!options.some(([value])=>value===libraryScope))libraryScope='';
   const select=$('library-collection-select'),markup=options.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('');
   if(select._options!==markup){select.innerHTML=markup;select._options=markup;}select.value=libraryScope;
@@ -63,7 +64,7 @@ function renderLibraryFeatures(){
   const {rows,total:continueTotal}=libraryContinueRows(mediaItems,libraryScopeIncludes,activeFilter,continueExpanded,continueVisible); 
   const shown=rows;
   root.classList.toggle('hidden',!continueVisible||!continueTotal);
-  updateDashboardMarkup(root,rows.length?`<details class="dashboard-section continue-watching-section" data-dashboard-section="continue" aria-labelledby="continue-watching-title"><summary><h2 id="continue-watching-title">Continue Watching</h2><span class="continue-chevron" aria-hidden="true">⌄</span></summary><div class="continue-list">${shown.map(({item,next})=>`<article class="continue-row"><button type="button" class="continue-open" data-continue-open="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>Next · S${next.season} E${next.episode}</span></button><button type="button" class="episode-quick-button" data-continue-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>${episodeLogBusy.has(String(item.id))?'Saving…':'Mark watched'}</button></article>`).join('')}</div>${continueTotal>8?`<button type="button" class="btn btn-secondary" data-continue-more>${continueExpanded?'Show fewer':'Show all '+continueTotal+' shows'}</button>`:''}</details>`:'');
+  updateDashboardMarkup(root,rows.length?`<details class="dashboard-section continue-watching-section" data-dashboard-section="continue" aria-labelledby="continue-watching-title"><summary><h2 id="continue-watching-title">Continue Watching</h2><span class="continue-chevron" aria-hidden="true">⌄</span></summary><div class="continue-list">${shown.map(({item,next})=>`<article class="continue-row"><button type="button" class="continue-open" data-continue-open="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>Next · S${next.season} E${next.episode}</span>${progressStrip(item)}</button><button type="button" class="episode-quick-button" data-continue-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>${episodeLogBusy.has(String(item.id))?'Saving…':'Mark watched'}</button></article>`).join('')}</div>${continueTotal>8?`<button type="button" class="btn btn-secondary" data-continue-more>${continueExpanded?'Show fewer':'Show all '+continueTotal+' shows'}</button>`:''}</details>`:'');
 }
 $('library-collection-select').onchange=event=>{saveNavigationPosition();libraryScope=event.target.value;render();recordAppNavigation();};
 $('continue-watching').addEventListener('click',event=>{
@@ -140,3 +141,96 @@ $('refresh-offline-copy').onclick=async()=>{
 };
 
 document.querySelectorAll('dialog[data-block-refresh]').forEach(dialog=>dialog.addEventListener('close',()=>setTimeout(applyPendingAppUpdate,0)));
+
+// Preferences are scoped to the signed-in viewer on this device.
+const viewerTabs={library:'Home',collection:'Library',calendar:'Calendar',search:'Search',settings:'Settings'};
+let viewerPrefs={},viewerKey='';
+function setupViewer(){
+  viewerKey='watchlog_view_v1_'+currentUser.id;
+  viewerPrefs=safeReadJSON(viewerKey,{})||{};
+  const panel=document.querySelector('[data-settings-panel="general"]');
+  let box=$('viewer-options');
+  if(!box){
+    box=document.createElement('section');box.id='viewer-options';box.className='profile-card';
+    panel.querySelector('h3').after(box);
+    box.onchange=e=>{
+      const field=e.target.dataset.pref;
+      if(!field)return;
+      viewerPrefs[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;
+      safeWriteJSON(viewerKey,viewerPrefs);applyViewer();
+    };
+    box.onclick=e=>{
+      const move=e.target.closest('[data-move]');if(!move)return;
+      const order=tabBtns.map(b=>b.dataset.tab),i=order.indexOf(move.dataset.name),j=i+Number(move.dataset.move);
+      if(j<0||j>=order.length)return;
+      [order[i],order[j]]=[order[j],order[i]];
+      viewerPrefs.order=order;safeWriteJSON(viewerKey,viewerPrefs);applyViewer();
+      box.querySelector('[data-name="'+move.dataset.name+'"]:not(:disabled)')?.focus();
+    };
+  }
+  box.innerHTML='<h3>Viewing preferences</h3><label>Open on <select data-pref="start">'+Object.entries(viewerTabs).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>'+
+    [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<h3>Tab order</h3><div id="viewer-order"></div>';
+  for(const input of box.querySelectorAll('[data-pref]')){
+    const value=viewerPrefs[input.dataset.pref];
+    if(input.type==='checkbox')input.checked=!!value;else input.value=Object.hasOwn(viewerTabs,value)?value:'library';
+  }
+  applyViewer();
+}
+function applyViewer(){
+  document.body.classList.toggle('compact-library',!!viewerPrefs.compact);
+  const order=[...new Set([...(Array.isArray(viewerPrefs.order)?viewerPrefs.order:[]),...PRIMARY_TAB_ORDER])].filter(k=>PRIMARY_TAB_ORDER.includes(k));
+  tabBtns.sort((a,b)=>order.indexOf(a.dataset.tab)-order.indexOf(b.dataset.tab));
+  bottomTabs.append(...tabBtns);
+  updateTabSelection(bottomTabs.dataset.activeTab||'library');
+  $('viewer-order').innerHTML=order.map((key,i)=>`<div>${viewerTabs[key]}<span>${[-1,1].map(d=>`<button type="button" data-name="${key}" data-move="${d}" aria-label="Move ${viewerTabs[key]} ${d<0?'earlier':'later'}" ${i+d<0||i+d>=order.length?'disabled':''}>${d<0?'↑':'↓'}</button>`).join('')}</span></div>`).join('');
+}
+function smartGroups(item){
+  const genres=item.genres?.length?item.genres:item.verifiedDetails?.genres||item.genre||'';
+  const names=(Array.isArray(genres)?genres:String(genres).split(/[,|]/)).map(g=>String(g?.name||g||'').trim()).filter(Boolean);
+  return ['Status · '+(item.status==='Saved'?'Planned':item.status||'Planned'),'Platform · '+(item.platform||'Unspecified'),...(names.length?names:['Unspecified']).map(g=>'Genre · '+g)];
+}
+function viewingMinutes(item){
+  const minutes=Number(item.runtimeMinutes||item.runtime||item.verifiedDetails?.runtime||item.averageRuntime);
+  return minutes>0&&minutes<=600?Math.round(minutes):item.type==='Film'?110:45;
+}
+function durationLabel(minutes){
+  return [minutes>=60?Math.floor(minutes/60)+'h':'',minutes%60?minutes%60+'m':''].filter(Boolean).join(' ')||'0m';
+}
+function viewerProgress(item){
+  if(item.type==='Film')return {total:1,done:Number(item.status==='Watched')};
+  const releases=releasedEpisodeMap(item),seen=watchedEpisodeMap(item,releases);
+  let total=0,done=0;
+  for(const [season,episodes] of Object.entries(releases)){
+    const watched=new Set(seen[season]);total+=episodes.length;
+    for(const episode of episodes)if(watched.has(episode))done++;
+  }
+  return {total,done};
+}
+function progressStrip(item){
+  const {total,done}=viewerProgress(item);
+  return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress><small class="watch-copy">${total-done} left</small>`;
+}
+function lastViewed(item){
+  if(item.type==='Film')return item.status==='Watched'?toMillis(item.date):0;
+  const history=Array.isArray(item.episodeHistory)?item.episodeHistory:[];
+  const seen=new Set();
+  let time=0;
+  for(let i=history.length-1;i>=0;i--){
+    const row=history[i],key=row.season+':'+row.episode;
+    if(seen.has(key))continue;
+    seen.add(key);
+    if(row.kind==='mark')time=Math.max(time,toMillis(row.watchedAt));
+  }
+  return history.length?time:toMillis(item.lastEpisodeWatchedAt);
+}
+function viewerRank(item,sort){
+  if(sort==='lastViewed')return lastViewed(item);
+  if(sort==='completion'){const {done,total}=viewerProgress(item);return total?done/total:-1;}
+  const now=Date.now();
+  let latest=0;
+  for(const value of [item.filmReleaseDate,item.seriesReleaseDate,item.latestEpisodeDate,...scheduleEpisodeAirTimes(item).values()]){
+    const t=typeof value==='number'?value:Date.parse(value);
+    if(t<=now&&t>latest)latest=t;
+  }
+  return latest;
+}

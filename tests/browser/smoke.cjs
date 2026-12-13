@@ -1395,6 +1395,21 @@ const server=http.createServer((req,res)=>{
   await page.waitForURL(url=>url.searchParams.get('build')===advertisedBuild.slice(0,12));
   await page.waitForFunction(sha=>currentDeploymentSha===sha&&currentUser?.id==='browser-test',advertisedBuild);
   assert.equal(updateNavigations,1,'the verified build reloads exactly once when safe');
+  phase='viewer preferences and calendar';
+  await page.locator('[data-tab="calendar"]').click();
+  await page.locator('#library-dashboard [data-calendar-mode]').click();
+  assert.ok(await page.locator('[data-month-day]').count()>=28);
+  await page.locator('[data-month-day="1"]').click();
+  assert.equal(await page.locator('[data-month-day="1"]').getAttribute('aria-pressed'),'true');
+  await page.locator('[data-month-step="1"]').click();
+  await page.locator('#library-dashboard [data-calendar-mode]').click();
+  await page.locator('[data-tab="settings"]').click();
+  await page.locator('[data-settings-open="general"]').first().click();
+  await page.locator('[data-pref="compact"]').check();
+  await page.locator('[data-pref="start"]').selectOption('calendar');
+  await page.locator('[data-name="calendar"][data-move="-1"]').click();
+  assert.equal(await page.evaluate(()=>tabBtns[1].dataset.tab),'calendar');
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('compact-library')),true);
   assert.ok(saves>=4);assert.deepEqual(errors,[]);
   console.log(`${engine.name()}: visual search, filters, descriptions, duplicate badges, add/edit, episode mark/undo, unreleased guard and refresh persistence passed`);
  }finally{await browser.close();}
