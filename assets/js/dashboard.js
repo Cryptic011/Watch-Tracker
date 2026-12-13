@@ -393,12 +393,17 @@ function recurringScheduleDelay(rows,now=new Date(),items=[],precomputedNextRefr
   return Math.max(1,deadline-now.getTime());
 }
 
+let settingsWatchStatsDirty=true;
 function renderWatchStatistics(){
   if(!currentUser||currentTab!=="settings")return;
-  const stats=watchStatistics(mediaItems);
+  const now=Date.now(),account=String(currentUser.id);
   let statsTarget=document.getElementById('settings-watch-statistics');
+  if(!settingsWatchStatsDirty&&statsTarget?._watchStatsAccount===account&&now-(statsTarget._watchStatsAt||0)<60000)return;
   if(!statsTarget){const settings=document.getElementById('settings-view'),accountCard=settings?.querySelector('.profile-card');if(settings&&accountCard){statsTarget=document.createElement('div');statsTarget.id='settings-watch-statistics';accountCard.before(statsTarget);}}
-  if(statsTarget)updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Based on progress saved in your library</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
+  if(!statsTarget)return;
+  const stats=watchStatistics(mediaItems);
+  statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;settingsWatchStatsDirty=false;
+  updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Based on progress saved in your library</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
 }
 
 function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-dashboard-open',progressMarkers=new Map()){

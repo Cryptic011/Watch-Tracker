@@ -252,3 +252,58 @@ test('Home builds all visible shelves and recommendation seeds in one library pa
  assert.deepEqual(Array.from(actual.seeds,row=>row.title),referenceSeeds.map(id=>'Show '+id));
  assert.equal(addedCalls,visible.length,'each non-archived title is ranked during the one pass');
 });
+
+test('Library rejects hidden categories and collections before scoring or sorting',()=>{
+ let sorted=[],scored=[];
+ const c=functions(['currentVisibleMediaRows'],{
+  normalizeTitle:s=>s,searchQuery:'',mediaItems:[
+   {id:'movie',type:'Film',favorite:true},{id:'anime',type:'Anime',favorite:true},{id:'hidden',type:'Series'}],
+  itemMatchesCurrentView(item){scored.push(item.id);return true;},
+  sortMediaRows(rows){sorted=Array.from(rows,item=>item.id);return{rows};},
+ });
+ c.currentVisibleMediaRows('Series',item=>item.favorite);
+ assert.deepEqual(scored,['anime']);
+ assert.deepEqual(sorted,['anime']);
+});
+
+test('Recent Library ordering parses each visible date once',()=>{
+ let reads=0;
+ const c=functions(['sortMediaRows'],{activeFilter:'Recent',recentAdditionTime(item){reads++;return item.created;},titleCollator:new Intl.Collator('en-GB')});
+ const rows=Array.from({length:200},(_,index)=>({title:String(index),created:(index*131)%200}));
+ const result=c.sortMediaRows(rows).rows;
+ assert.equal(reads,rows.length);
+ assert.deepEqual(Array.from(result,row=>row.created),Array.from({length:200},(_,i)=>199-i));
+});
+
+test('Settings can reuse fresh statistics only for the same account and dataset',()=>{
+ let reads=0,now=100000;
+ const node={},c=functions(['renderWatchStatistics'],{
+  currentUser:{id:'a'},currentTab:'settings',settingsWatchStatsDirty:true,
+  document:{getElementById:()=>node},Date:{now:()=>now},mediaItems:[],
+  watchStatistics(){reads++;return{};},updateDashboardMarkup(){},
+ });
+ c.renderWatchStatistics();c.renderWatchStatistics();
+ assert.equal(reads,1);
+ c.settingsWatchStatsDirty=true;c.renderWatchStatistics();
+ assert.equal(reads,2);
+ c.currentUser={id:'b'};c.renderWatchStatistics();
+ assert.equal(reads,3);
+ now+=60001;c.renderWatchStatistics();
+ assert.equal(reads,4);
+});
+
+test('Artwork with the same episode membership preserves the mounted episode rows',()=>{
+ let writes=0;
+ const c=vm.createContext({episodeRow:(_item,_season,episode)=>'<b>'+episode+'</b>'});
+ const gallery=fs.readFileSync(new URL('../library-gallery.js',import.meta.url),'utf8');
+ vm.runInContext(gallery.slice(gallery.indexOf('  function episodeScheduleIndex('),gallery.indexOf('  function episodeRow(')),c);
+ const container={set innerHTML(value){writes++;this.value=value;}};
+ const item={scheduledEpisodeReleases:[{season:1,number:2,raw:'first'},{season:1,number:2,raw:'later'},null]};
+ const schedule=c.episodeScheduleIndex(item);
+ assert.equal(schedule.get('1:2').raw,'first');
+ assert.equal(c.renderSeasonEpisodes(container,item,1,[1,2],new Set(),schedule),true);
+ assert.equal(c.renderSeasonEpisodes(container,item,1,[1,2],new Set(),schedule),false);
+ assert.equal(writes,1);
+ assert.equal(c.renderSeasonEpisodes(container,item,1,[1,2,3],new Set(),schedule),true);
+ assert.equal(writes,2);
+});
