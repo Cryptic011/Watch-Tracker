@@ -111,7 +111,7 @@
     if(discoveryDialog.open)discoveryDialog.close();
   }
   function resetTitleSearch(){
-    pauseTitleSearch();discoveryRows=[];discoveryQuery="";discoveryOwner=String(currentUser?.id||"");discoveryInput.value="";discoveryInput.placeholder="Search movies and series";discoveryFilter="All";discoveryError=false;discoveryDetailItem=null;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
+    pauseTitleSearch();$("search-sheet-results").scrollTop=0;discoveryRows=[];discoveryQuery="";discoveryOwner=String(currentUser?.id||"");discoveryInput.value="";discoveryInput.placeholder="Search movies and series";discoveryFilter="All";discoveryError=false;discoveryDetailItem=null;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
     discoveryResults.replaceChildren();discoveryResults._discoveryMarkup=null;$("discovery-library-results").replaceChildren();$("discovery-library-results")._discoveryMarkup=null;$("discovery-library").classList.add("hidden");$("discovery-detail-body").replaceChildren();
   }
   function activateTitleSearch(){
@@ -120,22 +120,16 @@
     const query=discoveryInput.value.trim();
     if(query.length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==query&&(discoveryGlobalRequestedQuery===query||!discoveryLibraryMatches(query).length))void runTitleSearch({global:discoveryGlobalRequestedQuery===query});
   }
-  function openTitleSearch(query=''){
-    resetTitleSearch();$("search-sheet-results").scrollTop=0;
-    searchInput.value='';searchQuery='';
-    discoveryInput.value=query;discoveryQuery=query;
-    switchTab("search");discoveryInput.focus({preventScroll:true});
-  }
   async function runTitleSearch({global=false}={}){
     clearTimeout(discoveryTimer);discoveryController?.abort();
     const query=discoveryInput.value.trim(),request=++discoveryRequest,owner=String(currentUser?.id||"");
     if(discoveryQuery!==query){discoveryRows=[];discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";}
     discoveryQuery=query;discoveryError=false;
     if(!currentUser||query.length<2){discoveryRows=[];discoveryLoading=false;renderTitleSearch();return;}
-    if(!global&&discoveryGlobalRequestedQuery!==query&&discoveryLibraryMatches(query).length){discoveryLoading=false;renderTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();return;}
+    if(!global&&discoveryGlobalRequestedQuery!==query&&discoveryLibraryMatches(query).length){discoveryLoading=false;renderTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation(true);return;}
     discoveryGlobalRequestedQuery=query;
     const controller=new AbortController();discoveryController=controller;discoveryLoading=true;renderTitleSearch();
-    if(typeof recordAppNavigation==="function")recordAppNavigation();
+    if(typeof recordAppNavigation==="function")recordAppNavigation(true);
     const isCurrent=()=>request===discoveryRequest&&currentTab==="search"&&String(currentUser?.id||"")===owner&&discoveryInput.value.trim()===query;
     try{
       const rows=await searchAllTitles(query,{signal:controller.signal,isCurrent,onProgress:partial=>{
@@ -212,7 +206,9 @@
   }
   discoveryInput.addEventListener("input",()=>{
     clearTimeout(discoveryTimer);discoveryController?.abort();discoveryRequest++;discoveryRows=[];discoveryQuery=discoveryInput.value.trim();discoveryError=false;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
+    $("search-sheet-results").scrollTop=0;
     discoveryLoading=discoveryQuery.length>=2&&!discoveryLibraryMatches().length;renderTitleSearch();
+    if(typeof recordAppNavigation==="function")recordAppNavigation(true);
     if(discoveryLoading)discoveryTimer=setTimeout(()=>void runTitleSearch(),350);
   });
   $("discovery-form").addEventListener("submit",event=>{event.preventDefault();dismissTitleSearchKeyboard();void runTitleSearch();});
@@ -220,7 +216,7 @@
   $("discovery-search-global").onclick=()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});};
   $("discovery-library-results").addEventListener("click",event=>{const button=event.target.closest("[data-library-open]");if(button&&mediaItems.some(item=>String(item.id)===button.dataset.libraryOpen)){dismissTitleSearchKeyboard();openMediaRow(button.dataset.libraryOpen,button);}});
   $("discovery-manual").onclick=()=>{if(!currentUser)return;openAdd();titleInput.value=discoveryInput.value.trim();titleInput.focus();};
-  document.querySelectorAll("[data-discovery-filter]").forEach(button=>button.onclick=()=>{dismissTitleSearchKeyboard();discoveryFilter=button.dataset.discoveryFilter;renderTitleSearch();if(discoveryInput.value.trim().length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==discoveryQuery&&!discoveryLibraryMatches().length)void runTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation();});
+  document.querySelectorAll("[data-discovery-filter]").forEach(button=>button.onclick=()=>{dismissTitleSearchKeyboard();discoveryFilter=button.dataset.discoveryFilter;renderTitleSearch();if(discoveryInput.value.trim().length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==discoveryQuery&&!discoveryLibraryMatches().length)void runTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation(true);});
   discoveryResults.addEventListener("click",event=>{
     const add=event.target.closest("[data-discovery-add]");if(add){addDiscoveryTitle(discoveryRows[Number(add.dataset.discoveryAdd)]);return;}
     const open=event.target.closest("[data-discovery-open]");if(open)showDiscoveryDetail(discoveryRows[Number(open.dataset.discoveryOpen)],open);
@@ -229,10 +225,8 @@
   discoveryDialog.addEventListener("click",event=>{if(event.target===discoveryDialog)discoveryDialog.close();});
   discoveryDialog.addEventListener("close",()=>{if(discoveryReturnFocus?.isConnected)discoveryReturnFocus.focus({preventScroll:true});discoveryReturnFocus=null;});
 
-  function closeTitleSearch(){dismissTitleSearchKeyboard();switchTab(searchReturnTab);addBtn.focus({preventScroll:true});}
-  $("close-title-search").onclick=closeTitleSearch;
   $("discovery-view").addEventListener("keydown",event=>{
-    if(event.key==="Escape"&&!discoveryDialog.open){event.preventDefault();closeTitleSearch();return;}
+    if(event.key==="Escape"&&document.activeElement===discoveryInput){event.preventDefault();dismissTitleSearchKeyboard();}
   });
 
   // Keyboard and browser chrome resize the visual viewport independently of
@@ -273,4 +267,3 @@
     window.visualViewport?.addEventListener('scroll',updateTitleSearchViewport);
     window.addEventListener?.('resize',updateTitleSearchViewport);
   }
-  $("discovery-view").addEventListener('click',event=>{if(event.target===$("discovery-view"))closeTitleSearch();});

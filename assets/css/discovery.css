@@ -11,24 +11,21 @@ html:has(#discovery-view:not(.hidden)),body:has(#discovery-view:not(.hidden)){ov
 .discovery-detail{margin:auto;width:calc(100% - 28px);max-width:520px;max-height:85dvh;overflow:auto;padding:20px;border:1px solid var(--border);border-radius:22px;background:var(--card);color:var(--text)}.discovery-detail::backdrop{background:rgba(0,0,0,.65)}.discovery-detail>header{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:18px}.discovery-detail h2{font-size:1.4rem;line-height:1.3;overflow-wrap:anywhere}.discovery-detail-intro{display:flex;gap:18px;align-items:center}.discovery-detail-intro .discovery-poster{width:110px;flex-shrink:0}.discovery-full-description{font-size:.95rem;line-height:1.65;margin:20px 0;overflow-wrap:anywhere}.discovery-view button:focus-visible,.discovery-view summary:focus-visible,.discovery-detail button:focus-visible{outline:2px solid var(--blue2);outline-offset:3px}
 @media(min-width:720px){.discovery-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .discovery-source{display:block;color:var(--muted);font-size:.75rem;margin:8px 0 12px;text-underline-offset:3px}
-@media(max-width:359px){.discovery-card{grid-template-columns:64px minmax(0,1fr);gap:10px}.discovery-poster{width:64px}.bottom-tabs .tab-btn{font-size:.65rem}.tab-btn.active .tab-icon{padding:4px 12px}}
+@media(max-width:359px){.discovery-card{grid-template-columns:64px minmax(0,1fr);gap:10px}.discovery-poster{width:64px}}
 
 .discovery-section{margin:0 0 22px}.discovery-section>h3{font-size:1rem;margin:0 2px 12px}.discovery-global-button{display:block;width:100%;min-height:44px;margin-top:16px}
 
 .discovery-full-description{white-space:pre-line}
 
 html:has(#discovery-view:not(.hidden)),body:has(#discovery-view:not(.hidden)){overflow:hidden}
-/* A full page covers the home indicator; only results scroll above the dock. */
+/* Keep the search field in place while results scroll behind the shared dock. */
 .discovery-view{position:fixed;left:0;right:0;top:0;height:100dvh;display:flex;align-items:flex-start;justify-content:center;padding:0;overflow:hidden;background:var(--bg);z-index:90;overscroll-behavior:none}
-.search-sheet{display:flex;flex-direction:column;width:100%;height:var(--search-viewport-height,100dvh);max-height:calc(100% - var(--search-viewport-top,0px));margin-top:var(--search-viewport-top,0px);min-height:0;border:0;border-radius:0;background:var(--bg);overflow:hidden}
-.search-sheet-header{position:relative;flex:0 0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 12px;border-bottom:1px solid var(--border)}
-.search-sheet-header .discovery-heading{padding-right:48px;margin:0 0 14px}
-.search-sheet-header .discovery-heading h2{font-size:1.35rem}
+.search-sheet{display:flex;flex-direction:column;width:min(100%,760px);height:var(--search-viewport-height,100dvh);max-height:calc(100% - var(--search-viewport-top,0px));margin-top:var(--search-viewport-top,0px);min-height:0;border:0;border-radius:0;background:var(--bg);overflow:hidden}
+.search-sheet-header{position:relative;flex:0 0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--border)}
+.search-sheet-header .discovery-heading{margin:0 0 14px}
+.search-sheet-header .discovery-heading h2{font-size:clamp(1.8rem,6vw,2.35rem)}
 .search-sheet-header .discovery-heading p{font-size:.82rem}
-.search-sheet-results{min-height:0;flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 16px calc(110px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
-.search-sheet-close{position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);width:44px;height:44px}
-html:has(#discovery-view:not(.hidden)) .top-nav,
-html:has(#discovery-view:not(.hidden)) #library-view,
-html:has(#discovery-view:not(.hidden)) #settings-view{visibility:hidden}
+.search-sheet-results{min-height:0;flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(94px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));-webkit-overflow-scrolling:touch}
+html:has(#discovery-view:not(.hidden)) .top-nav{display:none}
 
 html.search-keyboard-open .search-sheet-results{padding-bottom:16px}

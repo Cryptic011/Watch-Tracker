@@ -124,7 +124,7 @@ const server=http.createServer((req,res)=>{
   };
   const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
   const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();await page.locator('[data-schedule-open="recurring"]').click();};
-  assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Settings']);
+  assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Search','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
   assert.equal(await page.locator('#home-view').isVisible(),true);
   await page.locator('[data-tab="collection"]').click();
@@ -192,7 +192,7 @@ const server=http.createServer((req,res)=>{
   const dashboard=page.locator('#library-dashboard');
   assert.equal(await dashboard.isVisible(),true);
   assert.equal(await page.locator('[data-home-section="recurring"]').isVisible(),false);
-  for(const selector of ['#add-btn','.top-nav .search-box'])assert.equal(await page.locator(selector).isVisible(),false,'Calendar has no Search controls');
+  assert.equal(await page.locator('#discovery-view').isVisible(),false,'Search content stays off Calendar');
   await openCategory('Series');
   assert.match(new URL(page.url()).hash,/^#\/collection\/series/);
   assert.equal(await page.getByRole('heading',{name:'Shows',exact:true}).isVisible(),true);
@@ -407,12 +407,11 @@ const server=http.createServer((req,res)=>{
   // Add and edit via the real form; external catalogue responses stay mocked.
   phase='search';
   await page.locator('[data-tab="collection"]').click();
-  assert.equal(await page.locator('.bottom-tabs [data-tab="search"]').isVisible(),false,'Search stays out of the island on Library');
+  const navTab=tab=>page.locator('.bottom-tabs [data-tab="'+tab+'"]');
+  const searchTab=navTab('search');
   const fixedDock=await page.evaluate(async()=>{
     const spacer=document.createElement('div');spacer.style.height='2400px';document.querySelector('main').append(spacer);
-    const bounds=()=>['.bottom-tabs','#add-btn'].map(selector=>{const box=document.querySelector(selector).getBoundingClientRect();return {x:box.x,y:box.y};});
-    // A preceding route restoration also scrolls on the next animation frame.
-    // Wait for the requested position rather than sampling that race after two frames.
+    const bounds=()=>{const {x,y}=document.querySelector('.bottom-tabs').getBoundingClientRect();return {x,y};};
     const before=bounds();
     for(let frame=0;frame<20&&window.scrollY<=800;frame++){
       window.scrollTo({top:900,behavior:'instant'});
@@ -421,34 +420,32 @@ const server=http.createServer((req,res)=>{
     const after=bounds(),scroll=window.scrollY;spacer.remove();window.scrollTo(0,0);return {before,after,scroll};
   });
   assert.ok(fixedDock.scroll>800,'the Library actually scrolled during the fixed-control test');
-  assert.deepEqual(fixedDock.after,fixedDock.before,'the island and Search button stay fixed while Library scrolls');
-  await page.locator('#search-input').click();
-  assert.equal(await page.locator('#discovery-view').isVisible(),true,'Library search opens the Search page');
-  assert.equal(await page.locator('.bottom-tabs [data-tab="search"]').count(),0,'Search keeps the same navigation tabs');
-  assert.equal(await page.locator('.bottom-tabs').getAttribute('data-active-tab'),'collection');
-  await page.locator('#discovery-query').fill('B');
-  assert.equal(await page.locator('#discovery-query').inputValue(),'B');
-  await page.locator('.bottom-tabs [data-tab="calendar"]').click();
-  assert.equal(await page.locator('.bottom-tabs [data-tab="search"]').isVisible(),false,'leaving Search removes its temporary tab');
-  await page.locator('[data-tab="collection"]').click();
+  assert.deepEqual(fixedDock.after,fixedDock.before,'the shared dock stays fixed while Library scrolls');
   const libraryScrollBeforeSearch=await page.evaluate(async()=>{window.scrollTo(0,160);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));return window.scrollY;});
-  await page.locator('#add-btn').click();
-  assert.equal(await page.locator('.bottom-tabs [data-tab="search"]').count(),0,'Search never expands the navigation capsule');
+  await searchTab.click();
   assert.equal(await page.locator('#discovery-view').getAttribute('role'),'region');
+  assert.equal(await searchTab.getAttribute('aria-current'),'page');
+  assert.equal(new URL(page.url()).hash,'#/search');
+  assert.equal(await page.locator('#discovery-query').evaluate(input=>input===document.activeElement),false,'opening Search does not force the keyboard open');
+  assert.equal(await page.locator("#discovery-heading").evaluate(node=>{const {x,y,width,height}=node.getBoundingClientRect();return node.contains(document.elementFromPoint(x+width/2,y+height/2));}),true,"the Search heading is not covered");
   const fullSearch=await page.locator('#discovery-view').boundingBox();
   assert.ok(fullSearch.x<=1&&fullSearch.y<=1&&fullSearch.width>=389&&fullSearch.height>=843,'Search covers the whole page');
-  assert.equal(await page.locator('#library-view').evaluate(node=>getComputedStyle(node).visibility),'hidden','Library artwork cannot show through Search');
+  assert.equal(await page.locator('#library-view').isVisible(),false,'Library artwork cannot show through Search');
   await page.waitForFunction(()=>{
     const cursor=document.querySelector('.tab-indicator').getBoundingClientRect(),active=document.querySelector('.bottom-tabs .tab-btn.active').getBoundingClientRect();
     return Math.abs(cursor.left-active.left)<1;
   });
   if(process.env.BROWSER_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.BROWSER_SCREENSHOT_DIR,engine.name()+'-search.png')});
-  await page.locator('#close-title-search').click();
-  assert.equal(await page.locator('#discovery-view').isVisible(),false,'closing search returns to Library');
-  await page.waitForFunction(expected=>Math.abs(window.scrollY-expected)<=2,libraryScrollBeforeSearch,{timeout:5000});
-  assert.ok(Math.abs(await page.evaluate(()=>window.scrollY)-libraryScrollBeforeSearch)<=2,'closing search restores the original Library scroll');
-  await page.locator('#add-btn').click();
-  assert.equal(await page.evaluate(()=>document.body.style.position),'fixed','the Library stays pinned behind search');
+  await page.locator('#discovery-query').fill('B');
+  assert.equal(await page.evaluate(()=>location.hash),'#/search?q=B');
+  await page.evaluate(()=>history.back());
+  await page.waitForFunction(expected=>document.querySelector('.bottom-tabs').dataset.activeTab==='collection'&&Math.abs(window.scrollY-expected)<=2,libraryScrollBeforeSearch);
+  assert.equal(await page.locator('#discovery-view').isVisible(),false,'Back returns directly to Library without a stop for each query');
+  await page.evaluate(()=>history.forward());
+  await page.waitForFunction(()=>document.querySelector('#discovery-query').value==='B');
+  assert.equal(await searchTab.getAttribute('aria-current'),'page','Forward restores the Search query and tab');
+  await searchTab.click();
+  assert.equal(await page.evaluate(()=>document.body.style.position),'fixed','Search controls its own scrolling');
   await page.evaluate(()=>{
     window._searchOriginalViewport=Object.getOwnPropertyDescriptor(window,'visualViewport');
     window._searchKeyboardViewport={height:380,offsetTop:40};
@@ -481,10 +478,12 @@ const server=http.createServer((req,res)=>{
     window.dispatchEvent(new Event('resize'));
   });
   await page.locator('#discovery-query').focus();await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#discovery-view').isVisible(),false,'Escape closes the sheet');
+  assert.equal(await page.locator('#discovery-view').isVisible(),true,'Escape leaves the Search page open');
   assert.equal(await page.locator('#discovery-query').evaluate(input=>input===document.activeElement),false,'closing search dismisses keyboard input');
-  assert.notEqual(await page.evaluate(()=>document.body.style.position),'fixed','closing releases the background scroll lock');
-  await page.locator('#add-btn').click();
+  await navTab('calendar').click();
+  assert.notEqual(await page.evaluate(()=>document.body.style.position),'fixed','leaving Search releases the background scroll lock');
+  assert.equal(await searchTab.isVisible(),true,'Search remains in the dock on Calendar');
+  await searchTab.click();
   assert.equal(await page.locator('[data-browse-format]').count(),0,'Search has no Movies/Series selection cards');
   assert.equal(await page.locator('#discovery-query').inputValue(),'');
   assert.equal(await page.locator('#discovery-format-filters').isVisible(),false,'the empty search page starts with just search');
@@ -548,11 +547,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#modal').isVisible(),false,'viewing a saved search result is not editing it');
   await page.locator('[data-gallery-close]').click();
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
-  if(await page.locator('#discovery-view').isVisible())await page.locator('#close-title-search').click();
-  await page.locator('[data-tab="collection"]').click();await page.locator('#add-btn').click();assert.equal(await page.locator('#discovery-query').inputValue(),'','Search control returns to Search home');
+  await page.waitForFunction(()=>document.querySelector('.bottom-tabs').dataset.activeTab==='search');
+  assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test','title details return to Search with the query intact');
+  await page.locator('[data-tab="collection"]').click();await searchTab.click();assert.equal(await page.locator('#discovery-query').inputValue(),'','Search control returns to Search home');
   await page.locator('#discovery-manual').click();await page.locator('#modal').waitFor({state:'visible'});await page.locator('#close-modal').click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
-  await page.locator('#close-title-search').click();
+  await navTab('collection').click();
   await page.locator('[data-tab="collection"]').click();
   phase='gallery';
   await page.locator('[data-tab="collection"]').click();
@@ -642,12 +642,12 @@ const server=http.createServer((req,res)=>{
    await page.setViewportSize({width,height:844});
    await page.locator('[data-gallery-manage]').scrollIntoViewIfNeeded();
    const layout=await page.locator('[data-gallery-manage]').evaluate(button=>{
-    const bounds=button.getBoundingClientRect(),add=document.querySelector('#add-btn')?.getBoundingClientRect();
-    return {position:getComputedStyle(button).position,width:bounds.width,height:bounds.height,right:bounds.right,overflow:document.documentElement.scrollWidth>innerWidth,overlap:add&&bounds.left<add.right&&bounds.right>add.left&&bounds.top<add.bottom&&bounds.bottom>add.top};
+    const bounds=button.getBoundingClientRect();
+    return {position:getComputedStyle(button).position,width:bounds.width,height:bounds.height,right:bounds.right,overflow:document.documentElement.scrollWidth>innerWidth};
    });
    assert.ok(!['fixed','sticky'].includes(layout.position));
    assert.ok(layout.width>=44&&layout.height>=44&&layout.right<=width);
-   assert.equal(layout.overflow,false);assert.ok(!layout.overlap);
+   assert.equal(layout.overflow,false);
   }
   await page.setViewportSize({width:390,height:844});
   await page.locator('[data-filter="Watched"]').click();
@@ -912,10 +912,10 @@ const server=http.createServer((req,res)=>{
   phase='instant navigation';
   await page.locator('.bottom-tabs [data-tab="calendar"]').click();
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs [data-tab="calendar"]').getAttribute('aria-current')==='page');
-  assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.style.transform),'translateX(200%)','Calendar indicator moves immediately');
+  assert.equal(await page.locator('.bottom-tabs').evaluate(node=>node.style.getPropertyValue('--tab-position')),'2','Calendar indicator moves immediately');
   await page.locator('.bottom-tabs [data-tab="collection"]').click();
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs [data-tab="collection"]').getAttribute('aria-current')==='page');
-  assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.style.transform),'translateX(100%)','Library indicator moves immediately');
+  assert.equal(await page.locator('.bottom-tabs').evaluate(node=>node.style.getPropertyValue('--tab-position')),'1','Library indicator moves immediately');
   assert.equal(await page.locator('.tab-indicator').evaluate(node=>node.getAnimations().some(animation=>animation.playState==='running')),false,'bottom navigation updates without an indicator animation');
   const dragStart=await page.locator('.bottom-tabs [data-tab="collection"]').boundingBox();
   const dragEnd=await page.locator('.bottom-tabs [data-tab="settings"]').boundingBox();
@@ -930,7 +930,7 @@ const server=http.createServer((req,res)=>{
   if(engine.name()==='chromium'){
     phase='touch navigation capture transfer';
     const touch=await context.newCDPSession(page);
-    for(const [from,to] of [['calendar','collection'],['collection','settings'],['settings','collection'],['collection','calendar']]){
+    for(const [from,to] of [['calendar','search'],['search','settings'],['settings','search'],['search','calendar']]){
       await page.locator('.bottom-tabs [data-tab="'+from+'"]').click();
       await page.waitForFunction(tab=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="'+tab+'"]').getBoundingClientRect().x)<1,from);
       const a=await page.locator('.bottom-tabs [data-tab="'+from+'"]').boundingBox(),b=await page.locator('.bottom-tabs [data-tab="'+to+'"]').boundingBox();
@@ -948,7 +948,7 @@ const server=http.createServer((req,res)=>{
   }
   phase='settings visibility';
   const assertSettingsOnly=async()=>{
-   for(const selector of ['.top-nav h1','.top-nav .search-box','.stats-row','#library-view','#discovery-view','#add-btn']){
+   for(const selector of ['.top-nav h1','.stats-row','#library-view','#discovery-view']){
     assert.equal(await page.locator(selector).isVisible(),false,selector+' must not be visible in Settings');
    }
   };
@@ -960,20 +960,33 @@ const server=http.createServer((req,res)=>{
   await assertSettingsOnly();
   phase='centred navigation';
   await page.emulateMedia({reducedMotion:'no-preference'});
-  for(const width of [320,390,768]){
+  for(const width of [320,390,768,1280]){
    await page.setViewportSize({width,height:844});
-   for(const tab of ['settings','collection']){
-    await page.locator('[data-tab="'+tab+'"]').click();
+   const tabs=['library','collection','calendar','search','settings'];
+   let baseline;
+   for(const tab of tabs){
+    await navTab(tab).click();
     const geometry=await page.evaluate(()=>{
-     const bar=document.querySelector('.bottom-tabs').getBoundingClientRect(),search=document.querySelector('#add-btn').getBoundingClientRect();
-     return {centre:bar.x+bar.width/2,viewport:innerWidth,barRight:bar.right,searchLeft:search.left,overflow:document.documentElement.scrollWidth>innerWidth};
+     const bar=document.querySelector('.bottom-tabs'),box=bar.getBoundingClientRect();
+     const pill=bar.querySelector('.tab-indicator').getBoundingClientRect(),active=bar.querySelector('[aria-current="page"]').getBoundingClientRect();
+     return {x:box.x,y:box.y,width:box.width,centre:box.x+box.width/2,overflow:document.documentElement.scrollWidth>innerWidth,
+      pillX:pill.left,pillWidth:pill.width,activeX:active.left,activeWidth:active.width,active:bar.dataset.activeTab,order:[...bar.querySelectorAll('.tab-btn')].map(button=>button.dataset.tab),pillAligned:Math.abs(pill.left-active.left)<1&&Math.abs(pill.width-active.width)<1,
+      tapTargets:[...bar.querySelectorAll('.tab-btn')].every(button=>button.offsetWidth>=44&&button.offsetHeight>=44&&button.scrollWidth<=button.clientWidth)};
     });
-    assert.ok(Math.abs(geometry.centre-(width/2-30))<1,'navigation is centred on '+tab+' at '+width+'px');
-    assert.equal(geometry.overflow,false,'navigation motion creates no horizontal page overflow');
+    assert.deepEqual(geometry.order,tabs,'the tab order does not depend on the page');
+    assert.ok(Math.abs(geometry.centre-width/2)<1,'navigation is centred on '+tab+' at '+width+'px');
+    assert.equal(geometry.overflow,false,'navigation fits without horizontal page overflow');
+    assert.equal(geometry.pillAligned,true,'the selected pill aligns with '+tab+' at '+width+'px: '+JSON.stringify(geometry));
+    assert.equal(geometry.tapTargets,true,'all five controls are comfortably tappable');
+    const dockBox=[geometry.x,geometry.y,geometry.width];
+    if(baseline)assert.deepEqual(dockBox,baseline,'the dock does not move between pages');
+    else baseline=dockBox;
     assert.equal(await page.locator('.bottom-tabs').getAttribute('data-active-tab'),tab);
-    assert.equal(await page.locator('[data-tab="'+tab+'"]').getAttribute('aria-current'),'page');
-    if(tab==='collection')assert.ok(geometry.searchLeft-geometry.barRight>=7,'search stays clear of the centred capsule');
-    else await assertSettingsOnly();
+    assert.equal(await navTab(tab).getAttribute('aria-current'),'page');
+    if(tab==='collection'){
+     const typeDock=await page.locator('.library-type-dock').boundingBox();
+     assert.ok(Math.abs(typeDock.x+typeDock.width/2-geometry.centre)<1,'Shows and Films are centred above the shared dock');
+    }else if(tab==='settings')await assertSettingsOnly();
    }
   }
   await page.setViewportSize({width:390,height:844});
@@ -1075,10 +1088,10 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.querySelector('#sync-now').disabled&&document.querySelector('#sync-status').textContent.includes('Synced.'),null,{timeout:10000});
   await assertSettingsOnly();
   await page.locator('[data-tab="collection"]').click();
-  await page.locator('#add-btn').click();
+  await searchTab.click();
   assert.equal(await page.locator('#discovery-view').isVisible(),true,'Search opens after leaving Settings');
   assert.equal(await page.evaluate(()=>document.body.style.position),'fixed','the Library remains anchored behind the modal search backdrop');
-  await page.locator('#close-title-search').click();
+  await navTab('collection').click();
   await page.locator('[data-tab="settings"]').click();
   await assertSettingsOnly();
   await page.locator('[data-tab="collection"]').click();
@@ -1118,7 +1131,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.getByRole('heading',{name:'Recurring shows',exact:true}).isVisible(),true);
   assert.equal(await recurring.isVisible(),true);
   assert.equal(await page.locator('#library-entry').isVisible(),false);
-  assert.equal(await page.locator('#add-btn').isVisible(),false);
+  assert.equal(await searchTab.isVisible(),true,'Search remains available from Recurring shows');
   await page.locator('[data-schedule-open="calendar"]').click();
   assert.equal(new URL(page.url()).hash,'#/calendar');
   await page.locator('[data-schedule-open="recurring"]').click();
@@ -1185,13 +1198,13 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-saved-shows]').click();
   await page.locator('[data-filter="Watched"]').click();
   await page.locator('#sort-mode').selectOption('platform');
-  await page.locator('#search-input').click();
+  await searchTab.click();
   await page.locator('#discovery-query').fill('No matching title at all');
   await page.waitForFunction(()=>discoveryQuery==='No matching title at all');
   assert.equal(await page.locator('#discovery-library').isVisible(),false,'searching from a category uses the full Search page');
   assert.equal(await recurring.isVisible(),false,'The search sheet hides the Library behind it');
   assert.equal(await recurring.textContent(),scheduleText,'Library status, search and sorting cannot remove recurring shows');
-  await page.locator('#close-title-search').click();
+  await page.evaluate(()=>history.back());
   await page.waitForFunction(()=>currentTab==='library'&&searchQuery==='');
   await page.locator('[data-filter="All"]').click();await page.locator('#sort-mode').selectOption('current');
   await page.locator('[data-tab="collection"]').click();
@@ -1238,11 +1251,11 @@ const server=http.createServer((req,res)=>{
   assert.equal(await recurringMarker().getAttribute('data-behind-level'),'green','opening the recurring page shows the saved progress immediately');
   await page.locator('[data-tab="collection"]').click();
   phase='duplicate prevention';
-  await page.locator('#add-btn').click();await page.locator('#discovery-query').fill('Browser Test Series');
+  await searchTab.click();await page.locator('#discovery-query').fill('Browser Test Series');
   await page.locator('[data-discovery-filter="Series"]').click();
   await page.locator('#discovery-library-results [data-library-result="show"]').waitFor();
   assert.equal(await page.locator('#discovery-results [data-discovery-add]').count(),0,'a shared TVMaze ID is saved even when the catalogue IMDb ID differs');
-  await page.locator('#close-title-search').click();
+  await navTab('collection').click();
   await page.locator('[data-tab="collection"]').click();
   const beforeDuplicate=await page.evaluate(()=>mediaItems.length),beforeDuplicateSaves=saves;
   await page.evaluate(()=>{openAdd();titleInput.value='Test Series';typeSelect.value='Series';$('tvmaze-id').value='12';$('imdb-id').value='tt7654321';$('release-year').value='2021';});
@@ -1298,7 +1311,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(loads,failedLoads);assert.equal(await page.evaluate(id=>mediaItems.find(item=>item.id===id)?.platform,refreshItemId),'Keep this change');
   phase='consistent release clock';
   const releaseClock=await page.evaluate(()=>{
-    const broadcast=new Date(Date.now()+86400000);broadcast.setUTCMinutes(0,0,0);
+    // Use an explicit UK airtime; midnight UTC denotes date-only data.
+    const broadcast=new Date(Date.now()+86400000);broadcast.setUTCHours(8,0,0,0);
     const raw=broadcast.toISOString(),fixture={type:'Series',title:'Release clock regression',airingSeason:2,nextEpisodeNum:3,nextEpisodeDate:raw,scheduledEpisodeReleases:[{season:2,number:3,raw}]};
     const event=regionalScheduleEvent(fixture,{raw,kind:'episode',season:2,number:3});
     const popup=document.createElement('div');popup.innerHTML=reminderMarkup(fixture,false);

@@ -19,14 +19,14 @@ function harness(){
   vm.runInContext(source,c);c.activateTitleSearch();
   return {c,$,calls,filters};
 }
-test('Search starts without format selection and Add opens the same clean search home',()=>{
+test('Search home has no filter selection until the user enters a query',()=>{
  const {c,$}=harness(),input=$('discovery-query');
  assert.equal($('discovery-format-filters').classList.hidden,true);
  input.value='A saved title';c.mediaItems=[{id:'saved',title:input.value,type:'Series'}];input.listeners.input();
  assert.equal($('discovery-format-filters').classList.hidden,false);
- let tab;c.switchTab=value=>{tab=value;c.renderTitleSearch();};
- c.openTitleSearch();assert.equal(tab,'search');assert.equal(input.value,'');assert.equal(input.placeholder,'Search movies and series');
- assert.equal(input.focused,true);assert.equal($('discovery-format-filters').classList.hidden,true);
+ c.resetTitleSearch();c.activateTitleSearch();
+ assert.equal(input.value,'');assert.equal(input.placeholder,'Search movies and series');
+ assert.equal($('discovery-format-filters').classList.hidden,true);
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
  assert.doesNotMatch(html,/data-browse-format|id="discovery-browse"/);
 });
@@ -51,11 +51,11 @@ test('Search pins the background once, resizes independently, and restores its o
  assert.equal(scrolls[0].top,280);assert.equal(properties.size,0);
  c.updateTitleSearchViewport();assert.equal(properties.size,0,'closed search cannot move the Library on a late keyboard resize');
 });
-test('Closing search ends keyboard input before returning focus without scrolling',()=>{
- const {c,$,calls}=harness(),input=$('discovery-query');let focused;
- c.document.activeElement=input;input.blur=()=>{c.document.activeElement=null;};
- c.searchReturnTab='library';c.addBtn={focus:options=>focused=options};c.closeTitleSearch();
- assert.equal(c.document.activeElement,null);assert.deepEqual(calls,['library']);assert.equal(focused.preventScroll,true);
+test('Escape dismisses the keyboard without leaving the Search page',()=>{
+ const {c,$,calls}=harness(),input=$('discovery-query');let prevented=false;
+ c.document.activeElement=input;input.blur=()=>{c.document.activeElement=null;};input.value='NCIS';
+ $('discovery-view').listeners.keydown({key:'Escape',preventDefault(){prevented=true;}});
+ assert.equal(c.document.activeElement,null);assert.equal(input.value,'NCIS');assert.deepEqual(calls,[]);assert.equal(prevented,true);
 });
 test('Newer queries win even when the cancelled provider replies late',async()=>{
   const {c,$}=harness(),requests=[];
@@ -147,9 +147,8 @@ test('Search errors expose a retry and clearing input removes results',async()=>
   await c.runTitleSearch();assert.equal($('discovery-retry').classList.hidden,false);assert.match($('discovery-status').textContent,/unavailable/);
   $('discovery-query').value='';await c.runTitleSearch();assert.equal($('discovery-retry').classList.hidden,true);assert.equal($('discovery-results').innerHTML,'');
 });
-test('Search is immediately after Library and artwork/update connections are allowed by CSP',()=>{
+test('Artwork and update connections are allowed by CSP',()=>{
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.deepEqual([...html.matchAll(/class="tab-btn[^"]*" data-tab="([^"]+)"/g)].map(m=>m[1]),['library','collection','calendar','settings']);
   assert.match(html,/connect-src[^;]*wss:\/\/okkwteywtgfsnlrjdyhv\.supabase\.co/);
   assert.match(html,/img-src[^;]*https:\/\/\*\.mzstatic\.com/);
   assert.doesNotMatch(html.match(/connect-src[^;]*/)[0],/(?:wikipedia|wikidata|wikimedia)/i);
@@ -177,10 +176,8 @@ test('Catalogue gateway includes TVMaze show summaries alongside film descriptio
 test('Retired History and Watchlist tabs are removed and cannot be activated',()=>{
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const library=fs.readFileSync(new URL('../assets/js/library.js',import.meta.url),'utf8');
-  assert.deepEqual([...html.matchAll(/class="tab-btn[^"]*" data-tab="([^"]+)"/g)].map(m=>m[1]),['library','collection','calendar','settings']);
-  assert.match(library,/const ALLOWED_BOTTOM_TABS=new Set\(\["library","collection","calendar","recurring","search","settings"\]\)/);
-  assert.match(library,/if\(!ALLOWED_BOTTOM_TABS\.has\(tab\)\)tab="library"/);
-  assert.match(library,/label==="history"\|\|label==="watchlist"/);
+  assert.doesNotMatch(html,/data-tab="(?:history|watchlist)"/);
+  assert.match(library,/if\(!PRIMARY_TAB_ORDER\.includes\(tab\)&&tab!=="recurring"\)tab="library"/);
 });
 
 test('Library matches render immediately on input without any global search',async()=>{
