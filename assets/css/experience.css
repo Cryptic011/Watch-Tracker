@@ -53,3 +53,33 @@ button.gallery-episode-copy{min-width:0;align-self:stretch;text-align:left;backg
   .home-poster,.gallery-tile{transition:opacity .15s ease}
   .home-poster:active,.gallery-tile:active{opacity:.72}
 }
+
+.watch-lead,.watch-switch,#viewer-options label,#viewer-order>div,.watch-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.watch-lead,.watch-summary,.watch-month{background:var(--inner);border-radius:16px;padding:12px;margin-bottom:14px}
+.watch-lead button,.watch-switch button,#viewer-order button,.watch-month button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:11px;font:inherit;font-size:.85rem;font-weight:700;min-height:40px;padding:8px;cursor:pointer}
+.watch-lead button:first-child{background:none;border:none;flex:1;text-align:left;min-width:100px;overflow-wrap:anywhere}
+.watch-lead .home-mark{width:auto;margin:0;color:var(--green)}
+.watch-meter{display:block;accent-color:var(--green);width:100%;height:6px;margin:8px 0 4px}
+.watch-copy,.watch-summary{color:var(--muted);font-size:.78rem}
+.watch-history[open]{width:100%}
+.watch-history summary{cursor:pointer;color:var(--text);font-weight:700;padding:8px 0}
+.watch-history>div{max-height:230px;overflow:auto}
+.watch-history p{padding:8px 0;border-top:1px solid var(--border)}
+.watch-history time{float:right}
+#viewer-options{display:block;margin-bottom:16px}
+#viewer-options label,#viewer-order>div{padding:7px 0;font-size:.9rem}
+#viewer-options h3{margin:12px 0}
+#viewer-options input{width:22px;height:22px}
+#viewer-options select{width:auto}
+#viewer-order button{width:42px;margin-left:6px}
+#viewer-order button:disabled{opacity:.35}
+.compact-library .gallery-grid{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:14px 7px}
+.compact-library .shows-poster-card{flex-basis:90px;width:90px}
+.watch-switch{margin:8px 0 14px}
+.watch-switch button{min-width:40px}
+.watch-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;padding:6px;font-size:.8rem}
+.watch-month button{padding:4px 0;min-width:0}
+.watch-month small{display:block;color:var(--green);min-height:13px}
+.watch-month button[aria-pressed=true]{outline:2px solid var(--green)}
+.calendar-agenda .calendar-period{flex-wrap:wrap;gap:6px}
+[data-countdown]{color:var(--green)}

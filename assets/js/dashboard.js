@@ -402,8 +402,9 @@ function renderWatchStatistics(){
   if(!statsTarget){const settings=document.getElementById('settings-view'),accountCard=settings?.querySelector('.profile-card');if(settings&&accountCard){statsTarget=document.createElement('div');statsTarget.id='settings-watch-statistics';accountCard.before(statsTarget);}}
   if(!statsTarget)return;
   const stats=watchStatistics(mediaItems);
+  const minutes=mediaItems.reduce((sum,item)=>sum+viewerProgress(item).done*viewingMinutes(item),0);
+  updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Estimates use 45 min per episode and 110 min per film when runtime is unknown.</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
   statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;settingsWatchStatsDirty=false;
-  updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Based on progress saved in your library</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
 }
 
 function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-dashboard-open',progressMarkers=new Map()){
@@ -435,7 +436,7 @@ function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-da
         const episodeCopy=group.events.some(event=>event.title)?group.events.map(event=>event.label+(event.title?' · '+event.title:'')).join(' / '):episodeLabel;
         return `<button type="button" class="release-card" ${openAttribute}="${esc(group.item.id)}" data-release-at="${esc(group.events[0].raw)}">
           <span class="calendar-poster"><span class="calendar-poster-fallback" aria-hidden="true">${esc(group.item.title.slice(0,1))}</span><img hidden alt="" data-art="${esc(`${group.item.type}:${group.item.imdbId||group.item.tvmazeShowId||group.item.id}`)}" decoding="async"></span>
-          <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${group.item.platform?' on '+platform:''}</span></span>
+          <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${group.item.platform?' on '+platform:''}${group.dateOnly?'':`<span data-countdown="${group.events[0].date.getTime()}"></span>`}</span></span>
         </button>`;
       }).join(''):'<p class="release-empty">Nothing listed for this day</p>'}
     </section>`;
@@ -450,6 +451,40 @@ function releaseAgendaDateOnly(events){
   const rows=events.map(event=>`<button type="button" class="release-tba-item" data-dashboard-open="${esc(event.item.id)}"><strong class="release-show-title">${esc(event.item.title)}</strong><span>${esc(event.label)} · ${esc(DASHBOARD_PRIOR_DATE_FORMATTER.format(event.date))}</span></button>`).join('');
   return `<details class="release-tba" data-dashboard-section="date-only"><summary><span>Dates without a confirmed time</span><span class="release-tba-count">${events.length}</span></summary><div class="release-tba-list">${rows}</div></details>`;
 }
+let monthStart=null,monthDay=0,countdownTimer=null;
+function renderReleaseMonth(now){
+  const start=monthStart,year=start.getUTCFullYear(),month=start.getUTCMonth();
+  const days=new Date(Date.UTC(year,month+1,0)).getUTCDate(),offset=(start.getUTCDay()+6)%7;
+  const {events}=calendarEvents(mediaItems,start,days,now);
+  const counts=new Map();
+  for(const event of events){
+    const day=event.date.getUTCDate();counts.set(day,(counts.get(day)||0)+1);
+  }
+  const label=start.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+  const cells=Array.from({length:days},(_,i)=>{
+    const day=i+1,count=counts.get(day)||0;
+    return `<button type="button" data-month-day="${day}" aria-pressed="${day===monthDay}" aria-label="${day} ${label}, ${count} releases" ${day===1?'style="grid-column:'+(offset+1)+'"':''}>${day}<small>${count||''}</small></button>`;
+  }).join('');
+  const rows=monthDay?events.filter(event=>event.date.getUTCDate()===monthDay):events;
+  return `<section class="dashboard-section calendar-agenda weekly-releases">
+    <div class="watch-switch"><button data-month-step="-1" aria-label="Previous month">‹</button><strong>${label}</strong><button data-month-step="1" aria-label="Next month">›</button><button data-calendar-mode>Agenda</button></div>
+    <div class="watch-month">${['M','T','W','T','F','S','S'].map(d=>'<span>'+d+'</span>').join('')}${cells}</div>
+    <div class="release-week-list">${releaseAgendaDays({events:rows,start,days})}</div></section>`;
+}
+function tickReleaseCountdowns(){
+  clearTimeout(countdownTimer);
+  const root=document.getElementById('library-dashboard');
+  if(document.visibilityState==='hidden'||!root||root.classList.contains('hidden')||currentTab!=='library'||!calendarOnlyPage)return;
+  let delay=Infinity;
+  for(const node of root.querySelectorAll('[data-countdown]')){
+    const left=Number(node.dataset.countdown)-Date.now(),minutes=Math.ceil(left/60000);
+    const label=left>0&&left<=86400000?' · in '+durationLabel(minutes):'';
+    if(node.textContent!==label)node.textContent=label;
+    if(left>0)delay=Math.min(delay,left>86400000?left-86400000:left-(minutes-1)*60000);
+  }
+  if(Number.isFinite(delay))countdownTimer=setTimeout(tickReleaseCountdowns,Math.min(delay+20,2147483647));
+}
+document.addEventListener('visibilitychange',tickReleaseCountdowns);
 function renderDashboard(){
   // Schedule pages must not rebuild Home's feature shelves during navigation.
   renderScheduleNavigation();
@@ -459,12 +494,26 @@ function renderDashboard(){
   const visible=Boolean(currentUser&&currentTab==='library'&&calendarOnlyPage&&selectedScheduleView!=='recurring');
   root.classList.toggle('hidden',!visible);if(!visible){if(!currentUser){root.replaceChildren();root._dashboardMarkup=null;}return;}
   const now=new Date(),progressMarkers=new Map();
+  if(monthStart)updateDashboardMarkup(root,renderReleaseMonth(now));
+  else{
   const schedule=calendarWindowEvents(mediaItems,'upcoming',now);
-  updateDashboardMarkup(root,`<section class="dashboard-section weekly-releases calendar-agenda" aria-label="Release calendar"><p class="calendar-period"><span>Next 14 days · GMT</span><button type="button" class="schedule-status-button" data-schedule-open="recurring">Recurring shows</button></p><div class="release-week-list">${releaseAgendaDays(schedule,'data-dashboard-open',progressMarkers)}</div>${releaseAgendaDateOnly(schedule.unconfirmedTimes)}${releaseAgendaPrior(schedule.priorEvents,'data-dashboard-open',progressMarkers)}</section>`);
-  window.WatchLogGallery?.observeScheduleArtwork?.(root,mediaItems);
+  updateDashboardMarkup(root,`<section class="dashboard-section weekly-releases calendar-agenda" aria-label="Release calendar"><p class="calendar-period"><span>Next 14 days · GMT</span><button type="button" class="schedule-status-button" data-calendar-mode>Month</button><button type="button" class="schedule-status-button" data-schedule-open="recurring">Recurring shows</button></p><div class="release-week-list">${releaseAgendaDays(schedule,'data-dashboard-open',progressMarkers)}</div>${releaseAgendaDateOnly(schedule.unconfirmedTimes)}${releaseAgendaPrior(schedule.priorEvents,'data-dashboard-open',progressMarkers)}</section>`);
   if(!recurringWeeklyTimer&&document.visibilityState==='visible')recurringWeeklyTimer=setTimeout(renderDashboard,recurringScheduleDelay([],now,[],schedule.nextRefreshAt));
+  }
+  window.WatchLogGallery?.observeScheduleArtwork?.(root,mediaItems);
+  tickReleaseCountdowns();
 }
 document.getElementById('library-dashboard').addEventListener('click',event=>{
+  const action=event.target.closest('[data-calendar-mode],[data-month-step],[data-month-day]');
+  if(action){
+    const now=new Date();
+    if(action.hasAttribute('data-calendar-mode')){
+      monthStart=monthStart?null:new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));monthDay=0;
+    }else if(action.dataset.monthStep){
+      monthStart=new Date(Date.UTC(monthStart.getUTCFullYear(),monthStart.getUTCMonth()+Number(action.dataset.monthStep),1));monthDay=0;
+    }else monthDay=monthDay===Number(action.dataset.monthDay)?0:Number(action.dataset.monthDay);
+    renderDashboard();return;
+  }
   const watch=event.target.closest('[data-dashboard-watch]');
   if(watch){
     const item=mediaItems.find(row=>String(row.id)===watch.dataset.dashboardWatch),next=item&&nextWatchEpisode(item);

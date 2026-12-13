@@ -167,7 +167,9 @@
         const current=mediaItems.find(row=>String(row.id)===key);
         const latest=current?.episodeHistory?.filter(row=>row.season===season).at(-1);
         if(!current||latest?.id!==event.id){showAppToast("This episode has changed since. Open it to update its progress.","warn");return;}
-        if(await toggleEpisodeWatched(id,season,episode,{offerUndo:false,restoreSeasonEpisodes:watchedEpisodeMap(original,releases)[season]||[]}))showAppToast("Episode change undone.");
+        if(await toggleEpisodeWatched(id,season,episode,{offerUndo:false,restoreSeasonEpisodes:watchedEpisodeMap(original,releases)[season]||[]})){
+          window.WatchLogGallery?.refreshCurrent?.();showAppToast("Episode change undone.");
+        }
       });
       if(saved)setTimeout(()=>{if(episodeLogFeedback?.eventId===event.id){episodeLogFeedback=null;render();}},1500);
     }
@@ -258,6 +260,11 @@
       const added=new Map(list.map(item=>[item,recentAdditionTime(item)]));
       list.sort((a,b)=>added.get(b)-added.get(a)||titleCollator.compare(a.title||'',b.title||''));
       return{rows:list,groups};
+    }
+    if(['latest','lastViewed','completion'].includes(activeSort)){
+      const ranks=new Map(list.map(item=>[item,viewerRank(item,activeSort)]));
+      list.sort((a,b)=>ranks.get(b)-ranks.get(a)||titleCollator.compare(a.title||'',b.title||''));
+      return {rows:list,groups};
     }
     // Keys live for this sort only: progress edits and release rollovers must
     // always be reflected on the next render, including in-place edits.

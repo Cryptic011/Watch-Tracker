@@ -577,6 +577,8 @@
   function showMessage(text,type="error"){authMessage.textContent=text;authMessage.className=`message ${type}`;}
   function hideMessage(){authMessage.textContent="";authMessage.className="message hidden";}
   function showAppToast(text,type="success",duration=4200,undo=null){
+    const owner=document.querySelector('.gallery-detail[open]')||document.body;
+    if(appToast.parentElement!==owner)owner.append(appToast);
     clearTimeout(appToastTimer);appToast.textContent=text;appToast.className=`app-toast ${type}`;
     if(undo){
       const button=document.createElement("button");button.type="button";button.textContent="Undo";

@@ -276,14 +276,15 @@ test('Recent Library ordering parses each visible date once',()=>{
 });
 
 test('Settings can reuse fresh statistics only for the same account and dataset',()=>{
- let reads=0,now=100000;
+ let reads=0,progressReads=0,now=100000,markup="";
  const node={},c=functions(['renderWatchStatistics'],{
   currentUser:{id:'a'},currentTab:'settings',settingsWatchStatsDirty:true,
-  document:{getElementById:()=>node},Date:{now:()=>now},mediaItems:[],
-  watchStatistics(){reads++;return{};},updateDashboardMarkup(){},
+  document:{getElementById:()=>node},Date:{now:()=>now},mediaItems:[{}],
+  watchStatistics(){reads++;return{};},viewerProgress(){progressReads++;return{done:2};},
+  viewingMinutes:()=>45,durationLabel:minutes=>minutes+" minutes",updateDashboardMarkup(_node,html){markup=html;},
  });
  c.renderWatchStatistics();c.renderWatchStatistics();
- assert.equal(reads,1);
+ assert.equal(reads,1);assert.equal(progressReads,1);assert.match(markup,/90 minutes/);
  c.settingsWatchStatsDirty=true;c.renderWatchStatistics();
  assert.equal(reads,2);
  c.currentUser={id:'b'};c.renderWatchStatistics();
