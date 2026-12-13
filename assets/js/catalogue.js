@@ -395,6 +395,7 @@
     return {
       highest:schedule.highest,latestAired:schedule.latestAired,currentEpisode:schedule.currentEpisode,
       latestEpisodeDate:episodeReleaseTimestamp(schedule.currentEpisodeRow),latestEpisodeTimeConfirmed:Boolean(schedule.currentEpisodeRow?.airstamp),
+      genres:Array.isArray(show?.genres)?show.genres:[],runtime:Number(show?.averageRuntime||show?.runtime)||null,
       seriesReleaseDate:show?.premiered||"",
       completedSeasons:schedule.completedSeasons,upcoming,nextEpisode:schedule.nextEpisode,
       nextEpisodeTimeConfirmed:Boolean(schedule.nextEpisode?.airstamp),nextSeasonTimeConfirmed:upcoming?.timeConfirmed===true,
@@ -461,6 +462,7 @@
     const resolvedImdbId=imdb?.imdbId||expectedImdbId||"";
     return {
       highest,latestAired,currentEpisode,latestEpisodeDate:episodeReleaseTimestamp(schedule.currentEpisodeRow),latestEpisodeTimeConfirmed:Boolean(schedule.currentEpisodeRow?.airstamp),
+      genres:Array.isArray(show?.genres)?show.genres:[],runtime:Number(show?.averageRuntime||show?.runtime)||null,
       seriesReleaseDate:show?.premiered||"",completedSeasons:schedule.completedSeasons,upcoming,nextEpisode:schedule.nextEpisode,
       nextEpisodeTimeConfirmed:Boolean(schedule.nextEpisode?.airstamp),nextSeasonTimeConfirmed:upcoming?.timeConfirmed===true,
       airing:schedule.airing,episodeImages:officialEpisodeImageMap(schedule.episodes,show?.image),episodeImagesSource:"TVMaze",seasonImages:officialSeasonImageMap(schedule.seasons),seasonImagesSource:"TVMaze",

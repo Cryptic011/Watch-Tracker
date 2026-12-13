@@ -224,7 +224,11 @@ window.WatchLogGallery=(()=>{
     let watched;
     const progress=()=>watched??=(api.watched?.(item,released)||item.watchedEpisodes||{});
     for(const season of groups.keys()){
-      if(!existing.has(season))section.insertAdjacentHTML('beforeend',seasonRow(item,season,released,progress()));
+      if(existing.has(season))continue;
+      const reverse=typeof viewerPrefs!=='undefined'&&viewerPrefs.reverse;
+      const anchor=[...section.querySelectorAll('.gallery-season')].find(node=>reverse?Number(node.dataset.season)<season:Number(node.dataset.season)>season);
+      if(anchor)anchor.insertAdjacentHTML('beforebegin',seasonRow(item,season,released,progress()));
+      else section.insertAdjacentHTML('beforeend',seasonRow(item,season,released,progress()));
     }
     for(const node of section.querySelectorAll('.gallery-season')){
       const season=Number(node.dataset.season),container=node.querySelector('.gallery-season-episodes');

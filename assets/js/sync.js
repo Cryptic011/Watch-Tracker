@@ -737,6 +737,8 @@
         const airing=scheduleVerified?(result?.airing||null):null,next=airing?.nextEpisode||null,upcoming=result?.upcoming||null;
         refreshed={
           ...current,
+          ...(result?.genres?.length?{genres:result.genres}:{}),
+          ...(result?.runtime>0?{runtime:result.runtime}:{}),
           tvmazeShowId:result?.resolvedShowId||current.tvmazeShowId||"",
           imdbId:result?.imdbId||current.imdbId||"",
           totalSeasons:result?.highest!==null&&result?.highest!==undefined&&result?.highest!==""&&Number.isFinite(Number(result.highest))?Number(result.highest):current.totalSeasons,
