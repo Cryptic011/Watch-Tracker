@@ -12,6 +12,7 @@ function collectionNames(items=mediaItems){return [...new Set(items.flatMap(item
 function libraryScopeIncludes(item){
   if(libraryScope==='archived')return item.archived===true;
   if(item.archived===true)return false;
+  if(libraryScope==='viewed'){const time=lastViewed(item);return time>0&&time>=Date.now()-30*86400000&&time<=Date.now();}
   if(libraryScope.startsWith('smart:'))return smartGroups(item).includes(libraryScope.slice(6));
   if(libraryScope==='favourites')return item.favorite===true;
   if(libraryScope.startsWith('list:'))return (Array.isArray(item.lists)?item.lists:[]).includes(libraryScope.slice(5));
@@ -56,7 +57,7 @@ function renderLibraryFeatures(){
   root.classList.add('hidden');
   if(!visible){if(currentTab==='library'&&!category)libraryScope='';return;}
   const categoryItems=mediaItems.filter(item=>!category||category==='All'|| (category==='Film'?item.type==='Film':item.type!=='Film'));
-  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],['archived','Archived'],...[...new Set(categoryItems.filter(item=>!item.archived).flatMap(smartGroups))].sort().map(name=>['smart:'+name,name]),...collectionNames(categoryItems).map(name=>['list:'+name,name])];
+  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],['viewed','Recently watched · 30 days'],['archived','Archived'],...[...new Set(categoryItems.filter(item=>!item.archived).flatMap(smartGroups))].sort().map(name=>['smart:'+name,name]),...collectionNames(categoryItems).map(name=>['list:'+name,name])];
   if(!options.some(([value])=>value===libraryScope))libraryScope='';
   const select=$('library-collection-select'),markup=options.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('');
   if(select._options!==markup){select.innerHTML=markup;select._options=markup;}select.value=libraryScope;
