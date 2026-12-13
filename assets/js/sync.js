@@ -101,6 +101,7 @@
     if(Array.isArray(snap.items)&&snap.items.length)showMessage(`Found ${snap.items.length} title(s) from the previous on-device Watch Tracker account. Creating a PIN account with this email will carry them into cloud sync.`,"info");
   }
 
+  const LOCAL_WRITER_ID=uuid();
   const confirmedLibraryDeletes=new Set();
   function cloneLibrarySnapshot(items){
     try{if(typeof structuredClone==="function")return structuredClone(Array.isArray(items)?items:[]);}catch(_){}
@@ -117,6 +118,10 @@
       generation:Number(overrides.generation??persistenceGeneration),
       db:overrides.db??cacheDB,
       sequence:Number(overrides.sequence??++localSaveSequence),
+      writerId:overrides.writerId||LOCAL_WRITER_ID,
+      cacheRevision:Number(overrides.cacheRevision)||0,
+      localBaseItems:cloneLibrarySnapshot(Array.isArray(overrides.localBaseItems)?overrides.localBaseItems:
+        activePersistenceContext(latestLocalSnapshot)?latestLocalSnapshot.items:(overrides.baseItems||cloudBaseItems)),
       baseItems:Array.isArray(overrides.baseItems)?overrides.baseItems:cloudBaseItems,
       expectedRevision:Math.max(0,Number(overrides.expectedRevision??cloudRevision)||0),
       confirmedDeletes:overrides.confirmedDeletes||(typeof confirmedLibraryDeletes==='undefined'?[]:[...confirmedLibraryDeletes])
@@ -254,21 +259,38 @@
       if(typeof confirmedLibraryDeletes!=='undefined')for(const id of originalSnapshot.confirmedDeletes||[])if(!savedSnapshot.items.some(item=>String(item.id)===id)&&!(latestLocalSnapshot?.sequence>originalSnapshot.sequence&&latestLocalSnapshot.confirmedDeletes?.includes(id)))confirmedLibraryDeletes.delete(id);
       if(libraryChanged){render();window.WatchLogGallery?.refreshCurrent?.();}
     }
-    await acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts);
+    const cached=await acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts);
+    if(cached&&activePersistenceContext(originalSnapshot)){
+      // Reconcile this tab with edits committed by another tab while the
+      // cloud request was in flight. IndexedDB is the shared durable source.
+      mediaItems=replayLocalChanges(savedSnapshot.items,mediaItems,cached.items,keepDraft);
+      for(const pending of new Set([latestLocalSnapshot,queuedLocalSnapshot,queuedCloudSnapshot])){
+        if(!pending||!activePersistenceContext(pending)||pending.sequence<=originalSnapshot.sequence)continue;
+        pending.items=replayLocalChanges(savedSnapshot.items,pending.items,cached.items,keepDraft);
+        pending.localBaseItems=cloneLibrarySnapshot(cached.items);
+        pending.json=JSON.stringify(pending.items);pending.baseItems=cached.cloudItems;pending.expectedRevision=cached.cloudRevision;
+      }
+      if(cached.dirty){
+        const pending=latestLocalSnapshot&&latestLocalSnapshot.sequence>originalSnapshot.sequence?latestLocalSnapshot:
+          createLibrarySnapshot(mediaItems,{baseItems:cached.cloudItems,expectedRevision:cached.cloudRevision,localBaseItems:cached.items,cacheRevision:cached.localRevision});
+        latestLocalSnapshot=pending;queuedCloudSnapshot=pending;markPending(true,originalSnapshot.accountId);
+      }
+      render();
+    }
     if(drafts.length&&activePersistenceContext(originalSnapshot)&&typeof document!=="undefined")notifyRemovedEdits();
     /* A delayed callback can enqueue this same snapshot again. Its accepted
        baseline must now describe the accepted revision, including remote edits. */
     originalSnapshot.items=cloneLibrarySnapshot(savedSnapshot.items);
     originalSnapshot.json=JSON.stringify(originalSnapshot.items);
     originalSnapshot.baseItems=originalSnapshot.items;originalSnapshot.expectedRevision=revision;
+    originalSnapshot.localBaseItems=cloneLibrarySnapshot(cached?.items||savedSnapshot.items);
+    if(cached)originalSnapshot.cacheRevision=cached.localRevision;
   }
 
   function acknowledgeCachedSnapshot(originalSnapshot,savedSnapshot,revision,drafts=[]){
     const db=originalSnapshot.db;
     if(!db)return drafts.length?Promise.reject(new Error("Could not save edits to removed titles on this device.")):Promise.resolve(false);
     return new Promise((resolve,reject)=>{
-      /* Read and update in one transaction: a newer device save cannot land
-         between the sequence check and the acknowledgement. */
       const tx=db.transaction("data","readwrite"),store=tx.objectStore("data"),request=store.get("library");
       let acknowledged=null;
       request.onsuccess=()=>{
@@ -278,12 +300,11 @@
           return;
         }
         const sequence=Math.max(Number(record.localSequence)||0,originalSnapshot.sequence);
-        const items=Number(record.localSequence||0)>originalSnapshot.sequence
-          ? replayLocalChanges(originalSnapshot.items,record.items,savedSnapshot.items,item=>drafts.push(item))
-          : savedSnapshot.items;
+        const items=replayLocalChanges(originalSnapshot.items,record.items,savedSnapshot.items,item=>drafts.push(item));
         const json=JSON.stringify(items);
         const acceptedDeletes=new Set(Number(record.localSequence||0)>originalSnapshot.sequence?[]:originalSnapshot.confirmedDeletes||[]);
-        acknowledged={...record,items,json,dirty:json!==savedSnapshot.json,cloudItems:savedSnapshot.items,cloudRevision:revision,localSequence:sequence,confirmedDeletes:(record.confirmedDeletes||[]).filter(id=>!acceptedDeletes.has(id)),updatedAt:nowISO()};
+        acknowledged={...record,items,json,dirty:json!==savedSnapshot.json,cloudItems:savedSnapshot.items,cloudRevision:revision,localSequence:sequence,
+          localRevision:(Number(record.localRevision)||0)+1,confirmedDeletes:(record.confirmedDeletes||[]).filter(id=>!acceptedDeletes.has(id)),updatedAt:nowISO()};
         storeRemovedEdits(store,originalSnapshot.accountId,drafts);
         store.put(acknowledged);
       };
@@ -291,7 +312,7 @@
         if(acknowledged&&activePersistenceContext(originalSnapshot)){
           lastLocalLibraryJSON=acknowledged.json;lastLocalAccountId=originalSnapshot.accountId;
         }
-        resolve(Boolean(acknowledged));
+        resolve(acknowledged);
       };
       tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("On-device sync acknowledgement was interrupted."));
     });
@@ -356,14 +377,28 @@
     if(activePersistenceContext(snapshot)&&(!latestLocalSnapshot||snapshot.sequence>=latestLocalSnapshot.sequence))latestLocalSnapshot=snapshot;
     /* IndexedDB writes are serialized and coalesced. If five episode ticks or
        edits happen quickly, only the newest waiting snapshot is written. */
-    if(!queuedLocalSnapshot||queuedLocalSnapshot.accountId!==snapshot.accountId||snapshot.sequence>=queuedLocalSnapshot.sequence)queuedLocalSnapshot=snapshot;
+    if(!queuedLocalSnapshot||queuedLocalSnapshot.accountId!==snapshot.accountId||snapshot.sequence>=queuedLocalSnapshot.sequence){
+      if(queuedLocalSnapshot?.accountId===snapshot.accountId){
+        snapshot.localBaseItems=cloneLibrarySnapshot(queuedLocalSnapshot.localBaseItems||queuedLocalSnapshot.baseItems);
+      }
+      queuedLocalSnapshot=snapshot;
+    }
     if(localSaveInFlight)return localSaveInFlight;
     localSaveInFlight=(async()=>{
       while(queuedLocalSnapshot){
         const snapshot=queuedLocalSnapshot;
         queuedLocalSnapshot=null;
         if(snapshot.accountId===lastLocalAccountId&&snapshot.json===lastLocalLibraryJSON)continue;
-        await saveCache(snapshot.items,snapshot.json,{dirty:true,baseItems:snapshot.baseItems,baseRevision:snapshot.expectedRevision,sequence:snapshot.sequence,accountId:snapshot.accountId,db:snapshot.db,confirmedDeletes:snapshot.confirmedDeletes});
+        const before=snapshot.items;
+        const saved=await saveCache(snapshot.items,snapshot.json,{dirty:true,baseItems:snapshot.baseItems,baseRevision:snapshot.expectedRevision,localBaseItems:snapshot.localBaseItems,
+          sequence:snapshot.sequence,writerId:snapshot.writerId,accountId:snapshot.accountId,db:snapshot.db,confirmedDeletes:snapshot.confirmedDeletes});
+        if(saved){
+          snapshot.items=cloneLibrarySnapshot(saved.items);snapshot.json=saved.json;snapshot.baseItems=saved.cloudItems;snapshot.expectedRevision=saved.cloudRevision;snapshot.cacheRevision=saved.localRevision;
+          if(activePersistenceContext(snapshot)){
+            mediaItems=localSaveSequence>snapshot.sequence?replayLocalChanges(before,mediaItems,saved.items):cloneLibrarySnapshot(saved.items);
+            render();
+          }
+        }
       }
       return true;
     })().finally(()=>{
@@ -421,7 +456,7 @@
     return cloudSaveInFlight;
   }
 
-  function persistLibrary(items,{background=false,precleaned=false}={}){
+  function persistLibrary(items,{background=false,precleaned=false,localBaseItems}={}){
     const source=Array.isArray(items)?items:[];
     // Undo/re-adding a title cancels its old deletion intent. A later cleanup
     // must never inherit permission from an earlier, reversed user action.
@@ -438,7 +473,7 @@
     /* Start the on-device and cloud writes together. The UI can close
        immediately, while both queues retain only the newest safe snapshot.
        Clone once: IndexedDB and fetch both treat this snapshot as read-only. */
-    const snapshot=createLibrarySnapshot(items);
+    const snapshot=createLibrarySnapshot(items,{localBaseItems});
     if(activePersistenceContext(snapshot))setSync("Saving on this device…","warn");
     const localSave=queueLocalLibrarySave(snapshot);
     const cloudSave=localSave.then(()=>queueCloudLibrarySave(snapshot));
@@ -468,7 +503,13 @@
       const cached=await loadCacheRecord();
       if(!activePersistenceContext(context))return;
       if(typeof confirmedLibraryDeletes!=='undefined')for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
-      if(cached?.items)await queueCloudLibrarySave(createLibrarySnapshot(cached.items,{baseItems:Array.isArray(cached.cloudItems)?cached.cloudItems:cloudBaseItems,expectedRevision:Number(cached.cloudRevision??cloudRevision),sequence:Number(cached.localSequence||++localSaveSequence)}));
+      if(cached?.items){
+        // A fresh per-tab sequence is required; another tab's counter is not
+        // comparable with this tab's sequence.
+        const snapshot=createLibrarySnapshot(cached.items,{baseItems:Array.isArray(cached.cloudItems)?cached.cloudItems:cloudBaseItems,
+          expectedRevision:Number(cached.cloudRevision??cloudRevision),localBaseItems:cached.items,cacheRevision:cached.localRevision});
+        latestLocalSnapshot=snapshot;await queueCloudLibrarySave(snapshot);
+      }
     }catch(error){console.warn("Automatic cloud retry postponed",error);}
   }
   function localSyncPending(){return Boolean(latestLocalSnapshot&&activePersistenceContext(latestLocalSnapshot)&&latestLocalSnapshot.json!==lastCloudLibraryJSON);}
@@ -530,6 +571,9 @@
         if(localSaveInFlight)await localSaveInFlight;
         if(cloudSaveInFlight)await cloudSaveInFlight;
         if(!activePersistenceContext(context))return false;
+        // IndexedDB is authoritative even if the advisory localStorage marker
+        // was not written before another tab closed.
+        if(cacheDB){const cached=await loadCacheRecord();if(!activePersistenceContext(context))return false;if(cached?.dirty)markPending(true,context.accountId);}
         if(hasPending()||queuedCloudSnapshot||localSyncPending())await retryPendingCloudSave();
         if(!activePersistenceContext(context))return false;
         if(hasPending()||queuedCloudSnapshot||localSyncPending()){cloudSyncFailures++;return false;}
@@ -562,7 +606,7 @@
         const migration=migratePlannedStatuses(merged),cleanup=cleanLibraryRecords(migration.rows);
         applyAccount(result.account);setCloudBaseline(result.items,result.revision,context.accountId);
         mediaItems=cleanup.items;render();window.WatchLogGallery?.refreshCurrent?.();
-        const saved=await persistLibrary(mediaItems,{precleaned:true});
+        const saved=await persistLibrary(mediaItems,{precleaned:true,localBaseItems:result.items});
         if(!activePersistenceContext(context))return false;
         if(!saved){cloudSyncFailures++;return false;}
         cloudSyncFailures=0;
@@ -813,15 +857,21 @@
     for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
     mediaItems=await mergePendingCache(cached,Array.isArray(items)?items:[]);
     await saveProfile(currentProfile);
-    const pending=JSON.stringify(mediaItems)!==lastCloudLibraryJSON;
+    let pending=JSON.stringify(mediaItems)!==lastCloudLibraryJSON;
     if(pending){
-      const snapshot=createLibrarySnapshot(mediaItems);
+      const snapshot=createLibrarySnapshot(mediaItems,{localBaseItems:cached?.items||cloudItems});
       markPending(true,snapshot.accountId);
       await queueLocalLibrarySave(snapshot);
       void queueCloudLibrarySave(snapshot).catch(error=>console.warn("Cloud sync postponed",error));
     }else{
-      await saveCache(mediaItems,"",{dirty:false,baseItems:cloudBaseItems,baseRevision:cloudRevision});
-      markPending(false);
+      const saved=await saveCache(mediaItems,"",{dirty:false,baseItems:cloudBaseItems,baseRevision:cloudRevision,localBaseItems:cached?.items||cloudItems});
+      if(saved)mediaItems=saved.items;
+      if(saved?.cloudRevision>cloudRevision)setCloudBaseline(saved.cloudItems,saved.cloudRevision,currentUser.id);
+      pending=Boolean(saved?.dirty);markPending(pending);
+      if(pending){
+        const snapshot=createLibrarySnapshot(mediaItems,{baseItems:saved.cloudItems,expectedRevision:saved.cloudRevision,localBaseItems:saved.items,cacheRevision:saved.localRevision});
+        latestLocalSnapshot=snapshot;void queueCloudLibrarySave(snapshot).catch(error=>console.warn("Cloud sync postponed",error));
+      }
     }
     storePinSession({id:currentUser.id,email:currentProfile.email,displayName:currentProfile.display_name},cloudSessionToken,result.expiresAt||null,cloudRevision);
     await enterAccount(mediaItems,{syncText:pending?"Saved on this device. Syncing your latest changes…":"Synced. This library is available on your other devices.",syncState:pending?"warn":"ok"});
@@ -871,7 +921,15 @@
       if(pending){
         const snapshot=createLibrarySnapshot(mediaItems,{baseItems:remoteItems,expectedRevision:cloudRevision});
         await queueLocalLibrarySave(snapshot);await queueCloudLibrarySave(snapshot);
-      }else await saveCache(mediaItems,"",{dirty:false,baseItems:remoteItems,baseRevision:cloudRevision});
+      }else{
+        const cachedSaved=await saveCache(mediaItems,"",{dirty:false,baseItems:remoteItems,baseRevision:cloudRevision,localBaseItems:cached?.items||remoteItems});
+        if(cachedSaved)mediaItems=cachedSaved.items;
+        if(cachedSaved?.cloudRevision>cloudRevision)setCloudBaseline(cachedSaved.cloudItems,cachedSaved.cloudRevision,currentUser.id);
+        if(cachedSaved?.dirty){
+          const snapshot=createLibrarySnapshot(mediaItems,{baseItems:cachedSaved.cloudItems,expectedRevision:cachedSaved.cloudRevision,localBaseItems:cachedSaved.items,cacheRevision:cachedSaved.localRevision});
+          latestLocalSnapshot=snapshot;markPending(true);await queueCloudLibrarySave(snapshot);
+        }
+      }
       const stillPending=hasPending()||Boolean(queuedCloudSnapshot);
       storePinSession({id:currentUser.id,email:currentProfile.email,displayName:currentProfile.display_name},cloudSessionToken,saved.expiresAt||null,cloudRevision);await enterAccount(mediaItems,stillPending?{syncText:"Saved on this device. Cloud sync is pending; retrying automatically.",syncState:"warn"}:{});return true;
     }catch(e){

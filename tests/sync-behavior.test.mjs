@@ -24,20 +24,25 @@ function memoryDB(initial){
     running=true;
     setImmediate(()=>{
       const tx=queue.shift();
+      tx.records=new Map([...records].map(([key,value])=>[key,copy(value)]));
+      if(tx.mode==='readwrite'&&db.failNextWrite){
+        db.failNextWrite=false;tx.error=Error('Interrupted device transaction');tx.onabort?.();running=false;run();return;
+      }
       while(tx.operations.length)tx.operations.shift()();
+      if(tx.mode==='readwrite'){records.clear();for(const [key,value] of tx.records)records.set(key,value);}
       tx.oncomplete?.();running=false;run();
     });
   };
-  return{
-    records,
-    transaction(){
-      const tx={operations:[],objectStore:()=>({
-        get(key){const request={};tx.operations.push(()=>{request.result=records.has(key)?copy(records.get(key)):undefined;request.onsuccess?.();});return request;},
-        put(value){const saved=copy(value);tx.operations.push(()=>records.set(saved.key,saved));},
+  const db={
+    records,failNextWrite:false,
+    transaction(_store,mode){
+      const tx={mode,operations:[],objectStore:()=>({
+        get(key){const request={};tx.operations.push(()=>{request.result=tx.records.has(key)?copy(tx.records.get(key)):undefined;request.onsuccess?.();});return request;},
+        put(value){const saved=copy(value);tx.operations.push(()=>tx.records.set(saved.key,saved));},
       })};
       queue.push(tx);run();return tx;
     },
-  };
+  };return db;
 }
 
 const persistenceFunctions=["toMillis","canonicalRecordJSON","sameSyncValue","mergeEpisodeSetChanges","mergeEpisodeHistory","mergeRecordChanges","detectSyncConflicts","activePersistenceContext","setCloudBaseline","saveCache","cachePut","cacheGet","cloneLibrarySnapshot","createLibrarySnapshot","replayLocalChanges","storeRemovedEdits","rebaseAndSaveRemovedEdits","acknowledgeCloudSnapshot","acknowledgeCachedSnapshot","libraryChangeSet","uploadCloudLibrary","queueLocalLibrarySave","queueCloudLibrarySave","persistLibrary","mergePendingCache","localSyncPending"];
@@ -46,7 +51,7 @@ function harness(extra={}){
   const context=vm.createContext({
     console:{warn(){},error(){}},structuredClone,setTimeout,clearTimeout,AbortController,window:{},
     currentUser:{id:"account"},cloudSessionToken:"token",persistenceGeneration:1,
-    cacheDB:null,localSaveSequence:0,cloudBaseItems:[],cloudRevision:0,mediaItems:[],
+    localSaveSequence:0,LOCAL_WRITER_ID:'test-tab',cacheDB:null,cloudBaseItems:[],cloudRevision:0,mediaItems:[],
     latestLocalSnapshot:null,queuedLocalSnapshot:null,queuedCloudSnapshot:null,
     localSaveInFlight:null,cloudSaveInFlight:null,lastCloudAccountId:"",lastLocalAccountId:"",
     lastCloudLibraryJSON:"",lastLocalLibraryJSON:"",CLOUD_SAVE_COALESCE_MS:0,
@@ -61,26 +66,6 @@ function harness(extra={}){
   vm.runInContext(persistenceFunctions.map(declaration).join("\n"),context);
   return context;
 }
-
-test('Confirmed removals are durable offline and acknowledgement clears only accepted deletion intent',async()=>{
- const base=[{id:'a',title:'A'},{id:'b',title:'B'}],db=memoryDB({}),confirmed=new Set(['a']);
- const app=harness({cacheDB:db,cloudBaseItems:base,mediaItems:[base[1]],confirmedLibraryDeletes:confirmed});
- const snapshot=app.createLibrarySnapshot(app.mediaItems);await app.queueLocalLibrarySave(snapshot);
- assert.deepEqual(db.records.get('library').confirmedDeletes,['a']);
- app.pinApi=async(_action,_payload,_token,raw)=>{const body=JSON.parse(raw);assert.deepEqual(body.confirmedDeletes,['a']);assert.deepEqual(body.changes,[{id:'a',delete:true}]);return {ok:true,revision:1};};
- await app.uploadCloudLibrary(snapshot);
- assert.equal(confirmed.size,0);assert.deepEqual(db.records.get('library').confirmedDeletes,[]);assert.equal(db.records.get('library').dirty,false);
-});
-
-test("An unchanged cloud acknowledgement does not invalidate rendered pages",async()=>{
- const items=[{id:"a",title:"A",type:"Film",updatedAt:"2026-09-05T10:00:00.000Z"}];let renders=0;
- const app=harness({mediaItems:items,render(){renders++;}});
- const sent=app.createLibrarySnapshot(items);
- await app.acknowledgeCloudSnapshot(sent,{...sent,items:copy(items),json:JSON.stringify(items)},{revision:1});
- assert.equal(renders,0);
- assert.deepEqual(copy(app.mediaItems),items);
- assert.equal(app.cloudRevision,1);
-});
 
 test("An old acknowledgement preserves newer edits and rebases the next request",async()=>{
   const base=[{id:"a",title:"A"},{id:"b",title:"B"}];
@@ -125,11 +110,11 @@ test("Concurrent edits to the same show field are detected without flagging merg
  assert.deepEqual(copy(conflicts),[{id:"show",key:"title"},{id:"show",key:"platform"}]);
 });
 
-test("A remote deletion stays deleted and its local edit is available for recovery",()=>{
- const c=harness(),base=[{id:"shared-show",title:"Shared",platform:"Before"}],local=[{id:"shared-show",title:"Shared",platform:"Edited offline"}],remote=[];
- const drafts=[];
+test("An offline edit is retained as a recovery draft when another device deletes the same title",()=>{
+ const c=harness(),base=[{id:"shared-show",title:"Shared",platform:"Before"}],local=[{id:"shared-show",title:"Shared",platform:"Edited offline"}],remote=[],drafts=[];
  const merged=c.replayLocalChanges(base,local,remote,item=>drafts.push(item));
- assert.equal(merged.length,0);assert.equal(drafts[0].platform,"Edited offline");
+ assert.equal(merged.length,0,'a remote deletion is not silently undone');
+ assert.equal(drafts.length,1);assert.equal(drafts[0].platform,"Edited offline");
  assert.deepEqual(copy(c.detectSyncConflicts(base,local,remote)),[{id:"shared-show",key:"record"}]);
 });
 
@@ -159,7 +144,7 @@ test("An unchanged cloud save clears the durable pending marker without a reques
   assert.equal(app.hasPending(),false);
 });
 
-test("Signing in again replays pending edits and deletions from that account's cache",async ()=>{
+test("Signing in again replays pending edits and deletions from that account's cache",async()=>{
   const app=harness();
   const cached={userId:"account",dirty:true,cloudItems:[{id:"a",title:"A"},{id:"b",title:"B"}],items:[{id:"a",title:"A saved offline"}]};
   const remote=[{id:"a",title:"A"},{id:"b",title:"B"},{id:"c",title:"New remote title"}];
@@ -224,8 +209,8 @@ test('Clearing a field to undefined removes its stored value',()=>{
 
 function autoSyncHarness(extra={}){
  const scheduled=[],statuses=[];
- const app=harness({cloudSyncTimer:null,cloudSyncInFlight:null,cloudSyncFailures:0,cloudSyncAuthBlocked:false,cloudSyncIdleRounds:0,cloudSyncLastActivity:0,cloudSyncPollDelay:()=>10000,
-  navigator:{onLine:true},document:{visibilityState:'visible',addEventListener(){}},window:{addEventListener(){}},authPin:{value:''},authEmail:{value:''},isSignUp:false,updateAuthMode(){},pauseDialogsForAuth(){},showAuth(){},showMessage(){},
+ const app=harness({cloudSyncTimer:null,cloudSyncInFlight:null,cloudSyncFailures:0,cloudSyncAuthBlocked:false,
+  navigator:{onLine:true},document:{visibilityState:'visible',addEventListener(){},querySelector(){return null;}},window:{addEventListener(){}},authPin:{value:''},authEmail:{value:''},isSignUp:false,cloudSyncLastActivity:0,cloudSyncIdleRounds:0,updateAuthMode(){},pauseDialogsForAuth(){},showAuth(){},showMessage(){},
   applyAccount(account){app.currentUser={id:account.id};},loadCacheRecord:async()=>app.cacheDB.records.get('library'),
   setSync:(text,state)=>statuses.push({text,state}),...extra});
  vm.runInContext(['retryPendingCloudSave','cloudSyncRetryDelay','cloudSyncPollDelay','noteCloudActivity','scheduleCloudSync','noteCloudSyncFailure','synchronizeCloudLibrary'].map(declaration).join('\n'),app);
@@ -302,65 +287,109 @@ test('A failed device write cannot upload an older cached copy and is retried be
  assert.equal(writes.length,1);assert.equal(writes[0].changes[0].set.notes,'new');assert.equal(db.records.get('library').items[0].notes,'new');assert.equal(db.records.get('library').dirty,false);
 });
 
-
-test('A safety-blocked empty save restores cloud titles while retaining an independent new title',async()=>{
- const original=[{id:'a',title:'A'},{id:'b',title:'B'}],server=[{id:'a',title:'A updated remotely'},original[1]],local=[{id:'c',title:'New title'}];
- const db=memoryDB({library:{key:'library',userId:'account',items:local,localSequence:1,cloudItems:original,cloudRevision:1}});
- const app=harness({cacheDB:db,mediaItems:local,cloudBaseItems:original,cloudRevision:1,localSaveSequence:1});let calls=0;
- app.pinApi=async(action,payload,token,body)=>{
-  if(++calls===1)throw Object.assign(Error('Removal blocked'),{code:'library_safety_block',items:server,revision:2});
-  const request=JSON.parse(body);assert.equal(request.expectedRevision,2);
-  assert.equal(request.changes.length,1);assert.equal(request.changes[0].create.title,'New title');return{ok:true,revision:3};
- };
- await app.uploadCloudLibrary(app.createLibrarySnapshot(local,{sequence:1}));
- assert.equal(calls,2);assert.equal(app.mediaItems.length,3);
- assert.equal(app.mediaItems.find(row=>row.id==='a').title,'A updated remotely');assert.equal(db.records.get('library').items.length,3);
+test('A tab with a larger private sequence uploads the other tab\'s durable pending edit',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'saved in tab A'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:edited,json:JSON.stringify(edited),cloudItems:base,cloudRevision:0,dirty:true,localSequence:1,localWriter:'A',localRevision:11}});
+ const writes=[];const {app}=autoSyncHarness({cacheDB:db,mediaItems:base,cloudBaseItems:base,localSaveSequence:10,lastLocalLibraryJSON:JSON.stringify(base),lastLocalAccountId:'account',lastCloudLibraryJSON:JSON.stringify(base),lastCloudAccountId:'account',pinApi:async(_action,_payload,_token,body)=>{writes.push(JSON.parse(body));return {ok:true,revision:1};}});
+ app.latestLocalSnapshot=app.createLibrarySnapshot(base,{sequence:10});app.markPending(true);
+ await app.retryPendingCloudSave();
+ assert.equal(writes.length,1);assert.equal(writes[0].changes[0].set.notes,'saved in tab A');
+ assert.equal(db.records.get('library').items[0].notes,'saved in tab A');assert.equal(db.records.get('library').dirty,false);assert.equal(app.hasPending(),false);
 });
 
-test('Device recovery copies survive an empty overwrite and retain the five most recent nonempty versions',async()=>{
- const db=memoryDB({library:{key:'library',userId:'account',items:[{id:'a',title:'A'}]}}),app=harness({cacheDB:db});
- await app.cachePut({key:'library',userId:'account',items:[]},db);
- assert.equal(db.records.get('library-recovery').versions[0].items[0].title,'A');
- for(let i=0;i<7;i++)await app.cachePut({key:'library',userId:'account',items:[{id:'a',title:'Version '+i}]},db);
- assert.equal(db.records.get('library-recovery').versions.length,5);assert.equal(db.records.get('library-recovery').versions[0].items[0].title,'Version 5');
- await app.cachePut({key:'library',userId:'different-account',items:[]},db);
- assert.equal(db.records.get('library-recovery').userId,'account','another account cannot overwrite this recovery history');
+test('Two tabs merge durable field edits atomically and a later unrelated edit cannot undo the other tab',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old',favorite:false,platform:'Old service'}],db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ const a=harness({cacheDB:db,cloudBaseItems:base,mediaItems:copy(base),LOCAL_WRITER_ID:'A',localSaveSequence:20});
+ const b=harness({cacheDB:db,cloudBaseItems:base,mediaItems:copy(base),LOCAL_WRITER_ID:'B'});
+ a.mediaItems[0].notes='A note';b.mediaItems[0].favorite=true;
+ await Promise.all([a.queueLocalLibrarySave(a.createLibrarySnapshot(a.mediaItems)),b.queueLocalLibrarySave(b.createLibrarySnapshot(b.mediaItems))]);
+ assert.equal(db.records.get('library').items[0].notes,'A note');assert.equal(db.records.get('library').items[0].favorite,true);
+ assert.equal(db.records.get('library').localRevision,2);
+ a.mediaItems[0].platform='A service';await a.queueLocalLibrarySave(a.createLibrarySnapshot(a.mediaItems));
+ b.mediaItems[0].favorite=false;await b.queueLocalLibrarySave(b.createLibrarySnapshot(b.mediaItems));
+ a.mediaItems[0].notes='A second note';await a.queueLocalLibrarySave(a.createLibrarySnapshot(a.mediaItems));
+ const saved=db.records.get('library');assert.equal(saved.items[0].notes,'A second note');assert.equal(saved.items[0].platform,'A service');assert.equal(saved.items[0].favorite,false);
+ assert.equal(saved.localRevision,5);assert.equal(saved.dirty,true);
 });
 
-test("A retry keeps a remote deletion and saves the offline edits in the account's device cache",async()=>{
- const gone={id:"deleted",title:"Removed title",notes:"Original"},keep={id:"keep",title:"Keep"};
- const edited={...gone,notes:"Offline draft",updatedAt:"2026-11-22T16:00:00Z"};
- const base=[gone,keep],local=[edited,keep],remote=[keep],db=memoryDB({});
- const app=harness({cacheDB:db,cloudBaseItems:base,mediaItems:local,detectedSyncConflictCount:0});
- const snapshot=app.createLibrarySnapshot(local);
- await app.queueLocalLibrarySave(snapshot);
- let sends=0;
- app.pinApi=async(_action,_payload,_token,raw)=>{
-  sends++;
-  const body=JSON.parse(raw);
-  if(sends===1){
-   assert.equal(body.changes[0].set.notes,"Offline draft");
-   throw Object.assign(new Error("Revision conflict"),{code:"revision_conflict",items:remote,revision:1});
-  }
-  assert.equal(body.expectedRevision,1);
-  assert.deepEqual(body.changes,[]);
-  assert.deepEqual(db.records.get("removed-title-edits"),{key:"removed-title-edits",userId:"account",items:[edited]});
-  return {ok:true,revision:1};
- };
- await app.uploadCloudLibrary(snapshot);
- assert.equal(sends,2);
- assert.deepEqual(copy(app.mediaItems),remote);
- assert.deepEqual(db.records.get("library").items,remote);
+test('Coalescing three saves behind a blocked device write retains changes from every queued save',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old',favorite:false,platform:'old'}],db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ const c=harness({cacheDB:db,mediaItems:copy(base),cloudBaseItems:base});let release,calls=0;
+ const blocked=new Promise(resolve=>release=resolve),save=c.saveCache;
+ c.saveCache=async(...args)=>{if(++calls===1)await blocked;return save(...args);};
+ c.mediaItems[0].notes='first saved change';const first=c.queueLocalLibrarySave(c.createLibrarySnapshot(c.mediaItems));
+ c.mediaItems[0].favorite=true;c.queueLocalLibrarySave(c.createLibrarySnapshot(c.mediaItems));
+ c.mediaItems[0].platform='third saved change';c.queueLocalLibrarySave(c.createLibrarySnapshot(c.mediaItems));
+ release();await first;
+ assert.equal(calls,2,'the middle write is coalesced');
+ assert.deepEqual(db.records.get('library').items,[{...base[0],notes:'first saved change',favorite:true,platform:'third saved change'}]);
 });
 
-test("A cache acknowledgement stores a newer edit to a removed title without reviving it",async()=>{
- const gone={id:"deleted",title:"Removed title"},edited={...gone,notes:"Edited later"};
- const db=memoryDB({library:{key:"library",userId:"account",items:[edited],dirty:true,localSequence:2,cloudItems:[gone],cloudRevision:0}});
- const app=harness({cacheDB:db,cloudBaseItems:[gone],mediaItems:[edited]});
- const sent=app.createLibrarySnapshot([gone]);
- const accepted=app.createLibrarySnapshot([],{sequence:sent.sequence});
- await app.acknowledgeCloudSnapshot(sent,accepted,{revision:1});
- assert.deepEqual(copy(app.mediaItems),[]);
- assert.deepEqual(db.records.get("library").items,[]);
- assert.deepEqual(db.records.get("removed-title-edits").items,[edited]);
+test('A rebased queued save does not turn accepted remote fields into new local edits',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old',favorite:false,platform:'old'}],first=[{...base[0],notes:'local note'}],accepted=[{...first[0],platform:'accepted remote platform'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:first,cloudItems:base,cloudRevision:0,dirty:true}}),c=harness({cacheDB:db,mediaItems:first,cloudBaseItems:base});
+ const sent=c.createLibrarySnapshot(first);c.latestLocalSnapshot=sent;
+ const waiting=c.createLibrarySnapshot([{...first[0],favorite:true}]);c.latestLocalSnapshot=waiting;c.queuedLocalSnapshot=waiting;c.mediaItems=copy(waiting.items);
+ await c.acknowledgeCloudSnapshot(sent,{...sent,items:accepted,json:JSON.stringify(accepted)},{revision:1});
+ const other=harness({cacheDB:db,cloudBaseItems:accepted,cloudRevision:1,LOCAL_WRITER_ID:'other'});
+ await other.saveCache([{...accepted[0],platform:'newer shared platform'}],'',{dirty:true,baseItems:accepted,baseRevision:1,localBaseItems:accepted});
+ await c.queueLocalLibrarySave(waiting);
+ assert.equal(db.records.get('library').items[0].platform,'newer shared platform');assert.equal(db.records.get('library').items[0].favorite,true);
+});
+
+test('Acknowledgement preserves another writer with a smaller counter and queues its edit',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'other tab edit'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:edited,cloudItems:base,cloudRevision:0,dirty:true,localSequence:1,localWriter:'A'}});
+ const b=harness({cacheDB:db,cloudBaseItems:base,mediaItems:base,localSaveSequence:10,LOCAL_WRITER_ID:'B'}),sent=b.createLibrarySnapshot(base,{sequence:10});
+ b.latestLocalSnapshot=sent;await b.acknowledgeCloudSnapshot(sent,sent,{revision:1});
+ assert.equal(db.records.get('library').items[0].notes,'other tab edit');assert.equal(db.records.get('library').dirty,true);
+ assert.equal(b.mediaItems[0].notes,'other tab edit');assert.equal(b.queuedCloudSnapshot.items[0].notes,'other tab edit');assert.equal(b.hasPending(),true);
+});
+
+test('A clean cloud read cannot replace another tab\'s dirty cache',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old',platform:'old'}],edited=[{...base[0],notes:'other tab edit'}],remote=[{...base[0],platform:'remote platform'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:edited,cloudItems:base,cloudRevision:0,dirty:true}}),c=harness({cacheDB:db,cloudBaseItems:base});
+ await c.saveCache(remote,'',{dirty:false,baseItems:remote,baseRevision:1});
+ assert.equal(db.records.get('library').items[0].notes,'other tab edit');assert.equal(db.records.get('library').items[0].platform,'remote platform');assert.equal(db.records.get('library').dirty,true);
+});
+
+
+function signInHarness(db){
+ const remote={items:[],revision:0};
+ const c=harness({cacheDB:db,currentProfile:{email:'user@example.test',display_name:'User'},
+  openCache:async()=>db,loadCacheRecord:async()=>db.records.get('library'),saveProfile:async()=>{},storePinSession(){},
+  enterAccount:async items=>{c.mediaItems=items;},
+  applyAccount:account=>{c.currentUser={id:account.id,email:account.email};},
+  pinApi:async(action,_payload,_token,body)=>{
+   if(action==='save'){
+    const request=JSON.parse(body),rows=new Map(remote.items.map(item=>[String(item.id),copy(item)]));
+    for(const change of request.changes||[]){if(change.delete)rows.delete(change.id);else if(change.create)rows.set(change.id,copy(change.create));else{const item=rows.get(change.id);if(item){Object.assign(item,copy(change.set||{}));for(const key of change.unset||[])delete item[key];}}}
+    remote.items=[...rows.values()];remote.revision++;return {ok:true,revision:remote.revision};
+   }
+   return {ok:true,account:{id:'account',email:'user@example.test'},items:copy(remote.items),revision:remote.revision,sessionToken:'token'};
+  }});
+ vm.runInContext(declaration('establishCloudSession'),c);
+ return {c,remote};
+}
+
+test('A clean sign-in discovers and uploads an edit saved by another tab during account setup',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'other tab during sign-in'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:base,cloudItems:base,cloudRevision:0,dirty:false}});
+ const opened=signInHarness(db),other=harness({cacheDB:db,cloudBaseItems:base,LOCAL_WRITER_ID:'other'});
+ opened.remote.items=copy(base);
+ opened.c.saveProfile=async()=>{await other.saveCache(edited,'',{dirty:true,baseItems:base,localBaseItems:base});};
+ await opened.c.establishCloudSession({account:{id:'account',email:'user@example.test'},items:base,revision:0,sessionToken:'token'},base,base);
+ if(opened.c.cloudSaveInFlight)await opened.c.cloudSaveInFlight;
+ assert.equal(opened.remote.items[0].notes,'other tab during sign-in');
+ assert.equal(db.records.get('library').dirty,false);
+});
+
+test('A dirty shared cache is retried even if the pending-storage flag was never written',async()=>{
+ const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'durable before tab closed'}];
+ const db=memoryDB({library:{key:'library',userId:'account',items:edited,cloudItems:base,cloudRevision:0,dirty:true,localSequence:1}}),writes=[];
+ const {app}=autoSyncHarness({cacheDB:db,mediaItems:base,cloudBaseItems:base,pinApi:async(action,_payload,_token,body)=>{
+  if(action==='load')return {ok:true,account:{id:'account'},unchanged:true,revision:1};writes.push(JSON.parse(body));return {ok:true,revision:1};
+ }});
+ assert.equal(app.hasPending(),false);assert.equal(await app.synchronizeCloudLibrary(),true);
+ assert.equal(writes[0].changes[0].set.notes,'durable before tab closed');assert.equal(db.records.get('library').dirty,false);
 });

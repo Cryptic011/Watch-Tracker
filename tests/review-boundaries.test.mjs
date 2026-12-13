@@ -81,11 +81,11 @@ function workerHarness(episodes,options={}){
     sendPush:async(_sub,_config,payload)=>deliveries.push(payload),finishDelivery:async()=>{},sha256:async value=>value});
   if(options.regional)vm.runInContext(fs.readFileSync(new URL('../supabase/functions/watchlog-reminders/regional-releases.js',import.meta.url),'utf8'),context);
   const asyncNames=["readLibraries","refreshServerEpisodeSchedules","processPlannedReminders"];
-  const names=["episodeUtcValue","episodeReleaseTime","buildServerEpisodeSchedule","zonedLocalToUtc","scheduledEventTime","serverScheduleRefreshDue",...asyncNames,"plannedEvent","reminderEvents","reminderCopy","reminderStageIsDue"];
+  const names=["episodeUtcValue","episodeReleaseTime","buildServerEpisodeSchedule","zonedLocalToUtc","scheduledEventTime","serverScheduleRefreshDue","rotateServerScheduleRefreshQueue",...asyncNames,"plannedEvent","reminderEvents","reminderCopy","reminderStageIsDue"];
   // extractFunction retains the declaration's own async keyword. Do not
   // prepend it again: "async async function" fails to parse before any
   // reminder-worker regression tests can execute.
-  vm.runInContext("const EPISODE_SCHEDULE_REFRESH_MS=21600000;\n"+names.map(name=>extractFunction(backend,name)).join("\n"),context);
+  vm.runInContext("const EPISODE_SCHEDULE_REFRESH_MS=21600000,EPISODE_SCHEDULE_RETRY_MS=900000;\n"+names.map(name=>extractFunction(backend,name)).join("\n"),context);
   return{context,deliveries,setTime:value=>clock=Date.parse(value),setStatus:value=>library.items[0].status=value,getLibrary:()=>library,getCalls:()=>calls,getRegionalCalls:()=>regionalCalls,
     run:()=>context.processPlannedReminders([{account_id:"a",time_zone:"Europe/London"}],{})};
 }
@@ -149,7 +149,7 @@ test('Background scans catch up only the current reminder stage',async()=>{
 test("Provider failure preserves saved progress and a concurrent deletion suppresses stale alerts",async()=>{
   const offline=workerHarness([],{fail:true});await offline.run();
   assert.deepEqual(offline.getLibrary().items[0].watchedEpisodes,{1:[1,2,3,4,5]});
-  assert.equal(offline.getLibrary().revision,0);
+  assert.equal(offline.getLibrary().revision,1,'the failed refresh stores its retry cooldown');assert.ok(offline.getLibrary().items[0].serverScheduleRetryAfter);
   const conflict=workerHarness([{season:1,number:6,airstamp:"2026-09-06T12:00:00Z"}],{conflict:true});
   assert.equal((await conflict.run()).sent,0);
   assert.deepEqual(conflict.getLibrary().items,[]);

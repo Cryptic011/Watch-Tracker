@@ -26,3 +26,5 @@ begin
 end;
 $$;
 revoke all on function public.watchlog_trigger_reminder_scan() from public, anon, authenticated;
+
+update public.watchlog_push_config set reminder_project_url='https://okkwteywtgfsnlrjdyhv.supabase.co' where singleton=true;

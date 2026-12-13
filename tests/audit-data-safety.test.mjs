@@ -65,7 +65,9 @@ test('The reminder backend rejects a schedule that drops previously released epi
  const block=worker.slice(worker.indexOf('function episodeUtcValue('),worker.indexOf('function serverScheduleRefreshDue('));
  const c=vm.createContext({});vm.runInContext(block,c);
  const item={id:'show',releasedEpisodes:{1:[1,2,3]},watchedEpisodes:{1:[1,2,3]},curSeason:1,curEp:3};
- assert.equal(c.buildServerEpisodeSchedule(item,[{season:1,number:1,airdate:'2020-01-01'}]),item);
+ const preserved=c.buildServerEpisodeSchedule(item,[{season:1,number:1,airdate:'2020-01-01'}]);
+ assert.deepEqual(copy({...preserved,serverScheduleUpdatedAt:undefined}),item,'an upstream schedule regression must preserve all saved progress');
+ assert.ok(preserved.serverScheduleUpdatedAt,'a rejected provider response still records the successful check time');
  const complete=[1,2,3,4].map(number=>({season:1,number,airdate:'2020-01-01'}));
  const updated=c.buildServerEpisodeSchedule(item,complete);
  assert.deepEqual(copy(updated.releasedEpisodes),{1:[1,2,3,4]});assert.deepEqual(copy(updated.watchedEpisodes),item.watchedEpisodes);

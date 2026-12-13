@@ -1,0 +1,1 @@
+create index if not exists watchlog_passkey_challenges_account_id on public.watchlog_passkey_challenges (account_id);
