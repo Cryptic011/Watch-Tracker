@@ -43,7 +43,7 @@
   </div>
 
   <main class="container" inert>
-    <div id="library-view"><div id="home-view" class="home-links hidden"><button type="button" class="btn btn-secondary" data-home-link="collection">Open Library</button><button type="button" class="btn btn-secondary" data-home-link="calendar">Open Calendar</button></div>
+    <div id="library-view"><div id="home-view" class="home-links hidden"></div>
       <div id="library-category-header" class="gallery-nav hidden"><button type="button" class="gallery-back" data-library-back aria-label="Back to Library">‹</button><h2 id="library-category-title" tabindex="-1"></h2><button type="button" class="shows-saved-link hidden" data-saved-shows>Saved shows</button></div>
       <div id="library-entry" class="library-page-links library-type-dock hidden" role="group" aria-label="Browse by type"><span class="library-type-indicator" aria-hidden="true"></span><button type="button" data-gallery-category="Series">Shows <span aria-hidden="true">›</span></button><button type="button" data-gallery-category="Film">Films <span aria-hidden="true">›</span></button></div>
       <div id="library-shows" class="hidden"></div><div id="list-toolbar" class="list-toolbar hidden"><div class="list-toolbar-row"><h2 id="list-label" class="section-label">Saved titles</h2><label class="sort-control" for="sort-mode"><span>Sort</span><select id="sort-mode" aria-label="Sort titles"><option value="current">Current</option><option value="recent">Recent activity</option><option value="lastViewed">Last watched</option><option value="latest">Latest release</option><option value="completion">Completion %</option><option value="release">Upcoming release</option><option value="title">Title A–Z</option><option value="platform">Platform watched on</option><option value="watched">Date watched</option></select></label></div>
@@ -98,20 +98,20 @@
   <dialog id="recover-account-dialog" class="changelog-dialog feature-dialog" data-block-refresh><header class="changelog-heading"><h2>Reset your PIN</h2><button type="button" id="close-recover-account" class="close-btn" aria-label="Close recovery">×</button></header><form id="recover-account-form" class="changelog-body"><p>Use the recovery code you previously saved. Without it, a forgotten PIN cannot be reset.</p><label for="recover-email">Account email</label><input id="recover-email" type="email" autocomplete="email" required><label for="recover-code">Recovery code</label><input id="recover-code" type="password" autocomplete="off" required><label for="recover-pin">New 4-digit PIN</label><input id="recover-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" required><p id="recover-status" role="status" aria-live="polite"></p><button id="recover-submit" type="submit" class="btn btn-primary">Reset PIN</button></form></dialog>
 
   <script defer src="build-info.js"></script>
-  <script defer src="library-gallery.js?v=40"></script>
+  <script defer src="library-gallery.js?v=41"></script>
   <script defer src="assets/js/deployment-channel.js"></script>
   <script defer src="assets/js/regional-releases.js"></script>
   <script defer src="assets/js/app-core.js?v=34"></script>
   <script defer src="assets/js/reminders.js?v=25"></script>
   <script defer src="assets/js/sync.js?v=32"></script>
-  <script defer src="assets/js/library.js?v=42"></script>
+  <script defer src="assets/js/library.js?v=43"></script>
   <script defer src="assets/js/catalogue.js?v=29"></script>
   <script defer src="assets/js/dashboard.js?v=40"></script>
   <script defer src="assets/js/discovery.js?v=2"></script>
   <script defer src="assets/js/navigation.js?v=1"></script>
-  <script defer src="assets/js/features.js?v=2"></script>
+  <script defer src="assets/js/features.js?v=3"></script>
   <script defer src="assets/js/region-settings.js"></script>
-  <script defer src="assets/js/experience.js?v=2"></script>
+  <script defer src="assets/js/experience.js?v=3"></script>
   <script defer src="assets/js/library-import.js"></script>
   <script defer src="assets/js/passkeys.js"></script>
   <script defer src="assets/js/continuity.js"></script>

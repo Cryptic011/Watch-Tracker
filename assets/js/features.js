@@ -217,7 +217,9 @@ function lastViewed(item){
   const seen=new Set();
   let time=0;
   for(let i=history.length-1;i>=0;i--){
-    const row=history[i],key=row.season+':'+row.episode;
+    const row=history[i];
+    if(!row||!Number.isInteger(Number(row.season))||!Number.isInteger(Number(row.episode)))continue;
+    const key=row.season+':'+row.episode;
     if(seen.has(key))continue;
     seen.add(key);
     if(row.kind==='mark')time=Math.max(time,toMillis(row.watchedAt));

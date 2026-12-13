@@ -315,7 +315,7 @@ window.WatchLogGallery=(()=>{
     if(!history)return;
     history.ontoggle=()=>{
       if(!history.open||history.lastElementChild.childElementCount)return;
-      const rows=(Array.isArray(item.episodeHistory)?item.episodeHistory:[]).slice().reverse();
+      const rows=(Array.isArray(item.episodeHistory)?item.episodeHistory:[]).filter(row=>row&&Number(row.season)>0&&Number(row.episode)>0).reverse();
       history.lastElementChild.innerHTML=rows.map(row=>{
         const time=new Date(row.watchedAt);
         return `<p>S${Number(row.season)} E${Number(row.episode)} · ${row.kind==='unmark'?'Unmarked':'Watched'} <time>${Number.isFinite(time.getTime())?time.toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short',timeZone:'UTC'}):'Date unknown'}</time></p>`;
@@ -706,7 +706,17 @@ window.WatchLogGallery=(()=>{
           api.render();
         });
       }
-      if(showsVisible)mountShows(showsRoot,api.items());
+      if(showsVisible){
+        const library=api.items();
+        try{mountShows(showsRoot,library);}
+        catch(error){
+          console.warn('Shows overview unavailable',error);
+          const available=library.filter(item=>item?.title&&!isFilm(item)&&(!api.includes||api.includes(item)));
+          showsRoot._galleryMarkup=null;
+          showsRoot.innerHTML='<p class="dashboard-note" role="status">Showing saved titles while the overview is unavailable.</p><div class="gallery-grid">'+available.map(item=>`<button type="button" class="gallery-tile" data-shows-item="${item.id==null?'':esc(item.id)}">${art(item)}<strong>${esc(item.title)}</strong></button>`).join('')+'</div>';
+          observe(showsRoot,available);
+        }
+      }
       else if(showsRoot.firstChild)showsRoot.replaceChildren();
     }
     if(api.dashboardOnly){

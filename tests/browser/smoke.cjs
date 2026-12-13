@@ -127,12 +127,18 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Search','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
   assert.equal(await page.locator('#home-view').isVisible(),true);
+  assert.equal(await page.locator('#home-view [data-home-link]').count(),0);
+  assert.equal(await page.locator('.bottom-tabs [data-tab="collection"],.bottom-tabs [data-tab="calendar"]').count(),2);
   await page.locator('[data-tab="collection"]').click();
   await page.waitForFunction(()=>currentTab==='library'&&libraryOnlyPage&&window.WatchLogGallery?.getCategory?.()==='Series');
   assert.equal(await page.getByRole('heading',{name:'Shows',exact:true}).isVisible(),true,'Library opens directly to Series');
   assert.equal(await page.locator('[data-gallery-category="Series"]').getAttribute('aria-current'),'page','Series is selected by default');
   assert.equal(await page.locator('.bottom-tabs').isVisible(),true,'the bottom navigation remains available in Series');
   await page.locator('[data-tab="library"]').click();
+  await page.evaluate(()=>document.querySelector('#library-shows').replaceChildren());
+  await page.locator('.bottom-tabs [data-tab="collection"]').click();
+  await page.locator('#library-shows [data-shows-section="Recents"]').waitFor({state:'visible',timeout:5000});
+  await page.locator('.bottom-tabs [data-tab="library"]').click();
   const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('#home-view [data-home-item="home-known"] img,#home-view [data-home-item="home-legacy"] img')];return images.length>=2&&images.every(img=>!img.hidden&&img.naturalWidth>0);});
   await page.waitForFunction(()=>document.querySelector('#home-view [data-home-recommend] img')?.naturalWidth>0);

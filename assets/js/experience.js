@@ -28,7 +28,7 @@ function homeActivityTime(item){
   const history=Array.isArray(item.episodeHistory)?item.episodeHistory:[];
   let hasMarked=false,latest=0;
   for(const event of history){
-    if(event?.kind==='unmark')continue;
+    if(!event||event.kind==='unmark')continue;
     hasMarked=true;
     const time=toMillis(event?.watchedAt);
     if(time>latest)latest=time;
@@ -81,7 +81,7 @@ function renderHomeDashboard(){
   }
   const released=fresh.size?homeSection('Recently released',carousel([...fresh.values()].map(({item,label,date})=>homePoster(item,`data-home-item="${esc(item.id)}"`,label+' · '+formatLocalDate(date))).join(''))):'';
   const markup=upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
-  if(root._homeMarkup!==markup){root.innerHTML=markup;root._homeMarkup=markup;}
+  if(root._homeMarkup!==markup||!root.firstElementChild){root.innerHTML=markup;root._homeMarkup=markup;}
   root._recommendations=recommendations;
   root._artItems=[...items,...recommendations.map(homeArtworkItem)];
   window.WatchLogGallery?.observeScheduleArtwork?.(root,root._artItems);
