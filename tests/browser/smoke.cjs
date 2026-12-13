@@ -1277,8 +1277,17 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-gallery-close]').click();
   phase='refresh';
   const refreshItemId=await page.evaluate(()=>{const item=mediaItems.find(item=>item.id==='show');item.platform='Saved before refresh';item.broadcastPlatform=item.platform;return item.id;});
-  const before=loads,refreshDocument=await page.evaluate(()=>window.__refreshTestDocument=crypto.randomUUID());await page.locator('#refresh-app').click();
-  await page.waitForFunction(()=>{const button=document.querySelector('#refresh-app');return !button.disabled&&button.textContent==='Refresh';},{timeout:10000});
+  const before=loads;
+  async function forceRefresh(){
+    const previous=await page.evaluate(()=>window.__refreshTestDocument=crypto.randomUUID());
+    const oldRefresh=new URL(page.url()).searchParams.get('refresh');
+    await Promise.all([
+      page.waitForURL(url=>url.searchParams.has('refresh')&&url.searchParams.get('refresh')!==oldRefresh,{timeout:15000}),
+      page.locator('#refresh-app').click()
+    ]);
+    assert.notEqual(await page.evaluate(()=>window.__refreshTestDocument),previous,'Refresh replaces the entire document');
+  }
+  await forceRefresh();
   await page.waitForFunction(id=>mediaItems.find(item=>item.id===id)?.platform==='Saved before refresh',refreshItemId,{timeout:10000});
   assert.equal(items.find(item=>item.id===refreshItemId)?.platform,'Saved before refresh');
   assert.equal(await page.locator('[data-gallery-category]').count(),2,'Library restores both page shortcuts');
@@ -1290,7 +1299,7 @@ const server=http.createServer((req,res)=>{
   await openRecurring();
   assert.equal(await recurring.isVisible(),true);assert.equal(await calendarView.isVisible(),false);
   assert.equal(await page.evaluate(()=>window.__refreshTestDocument),refreshDocument,'manual refresh keeps the active document mounted');
-  assert.ok(loads>before,'manual refresh performs an in-place cloud sync');
+  assert.ok(loads>before,'app reload loads the account again');
   phase='quick add and Recent';
   const quickAdded=await page.evaluate(async()=>{
     await addDiscoveryTitle({title:'New Planned Series',format:'Series',tvmazeId:'9988',imdbId:'tt9999888',year:'2026'});
@@ -1421,8 +1430,8 @@ const server=http.createServer((req,res)=>{
     await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:5000});
   }
   assert.equal(await page.evaluate(()=>migratePlannedStatuses([{status:'Saved',type:'Film'}]).rows[0].status),'Planned');
-  await page.locator('#refresh-app').click();
-  await page.waitForFunction(()=>!document.getElementById('refresh-app').disabled);
+  await forceRefresh();
+  await page.locator('#library-dashboard .calendar-period').waitFor({state:'visible',timeout:15000});
   assert.equal(await page.locator('#home-view [data-home-link]').count(),0);
   assert.ok(saves>=4);assert.deepEqual(errors,[]);
   console.log(`${engine.name()}: visual search, filters, descriptions, duplicate badges, add/edit, episode mark/undo, unreleased guard and refresh persistence passed`);

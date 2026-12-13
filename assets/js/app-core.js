@@ -117,7 +117,6 @@
   let pendingAppUpdate = false;
   let appUpdateCheckInFlight = null;
   let appRefreshInFlight = null;
-  let appContentRefreshInFlight = null;
   let pendingDeploymentSha = "";
   let appUpdateApplyTimer = null;
   const currentDeploymentSha = String(window.WATCHLOG_BUILD?.sha||"");
@@ -140,6 +139,11 @@
     try{if(sha)globalThis.sessionStorage?.setItem?.("watchlog-applied-build",sha);}catch(_){}
     const url=new URL(window.location.href);
     if(sha)url.searchParams.set("build",sha.slice(0,12));
+    else {
+      // Request a fresh document even on the same build, retaining the active route.
+      url.searchParams.delete("build");
+      url.searchParams.set("refresh",String(Date.now()));
+    }
     if(typeof window.location.replace==="function")window.location.replace(url.href);
     else window.location.reload();
   }
@@ -204,54 +208,16 @@
   libraryMaintenance.setAttribute("role","status");libraryMaintenance.setAttribute("aria-live","polite");
   libraryMaintenance.innerHTML='<strong>Under maintenance</strong><p id="library-maintenance-message"></p>';
   document.querySelector(".nav-header").after(libraryMaintenance);
-  async function refreshAppContent(){
-    if(appContentRefreshInFlight)return appContentRefreshInFlight;
-    if(document.visibilityState==="hidden")return false;
-    if(!modal.classList.contains("hidden")||saveBtn.disabled){
-      showAppToast("Save or close your edit to refresh.","success");return false;
-    }
-    const generation=persistenceGeneration,token=cloudSessionToken;
-    refreshAppBtn.disabled=true;refreshAppBtn.setAttribute("aria-busy","true");refreshAppBtn.textContent="Refreshing…";
-    const task=(async()=>{
-      const saved=await persistLibrary(mediaItems);
-      if(saved===false)throw new Error("Refresh paused: saving failed. Please try again.");
-      if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
-      const jobs=[
-        synchronizeCloudLibrary({manual:true}),
-        refreshBackgroundReminderStatus(),
-        refreshLibraryEpisodeMetadata(),
-        typeof refreshPublicMaintenance==="function"?refreshPublicMaintenance():Promise.resolve(),
-        typeof syncAccountPreferences==="function"?syncAccountPreferences():Promise.resolve()
-      ];
-      const [sync]=await Promise.allSettled(jobs);
-      if(generation!==persistenceGeneration||token!==cloudSessionToken)return false;
-      if(sync.status==='rejected'||sync.value===false)throw new Error("Could not refresh the library. Check your connection and retry.");
-      render();
-      showAppToast("Library refreshed.","success",2500);
-      return true;
-    })().catch(error=>{showAppToast(error.message||"Refresh paused. Please try again.","warn",8000);return false;}).finally(()=>{
-      if(appContentRefreshInFlight===task)appContentRefreshInFlight=null;
-      refreshAppBtn.disabled=false;refreshAppBtn.removeAttribute("aria-busy");refreshAppBtn.textContent="Refresh";
-    });
-    appContentRefreshInFlight=task;
-    return task;
-  }
   refreshAppBtn?.addEventListener("click",async()=>{
     if(refreshAppBtn.disabled)return;
     refreshAppBtn.disabled=true;
+    refreshAppBtn.setAttribute("aria-busy","true");
     refreshAppBtn.textContent="Refreshing…";
     try{
-      await checkForAppUpdate();
-      if(pendingAppUpdate){
-        if(appHasUnsavedWork()){
-          showAppToast("Update waiting for edits to finish.","warn");
-          schedulePendingAppUpdate();
-        }else await saveBeforeAppRefresh();
-        return;
-      }
-      await refreshAppContent();
+      await saveBeforeAppRefresh();
     }finally{
       refreshAppBtn.disabled=false;
+      refreshAppBtn.removeAttribute("aria-busy");
       refreshAppBtn.textContent="Refresh";
     }
   });
