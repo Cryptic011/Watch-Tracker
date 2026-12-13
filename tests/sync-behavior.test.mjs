@@ -184,7 +184,7 @@ test("A deferred refresh resumes after the save queue drains, but waits after a 
       document:{getElementById:id=>id==='modal'?{classList:{contains:()=>true}}:{disabled:false}},
       window:{location:{reload:()=>reloads++}},saveBeforeAppRefresh:()=>{app.pendingAppUpdate=false;reloads++;},
       pinApi:async()=>{if(fails)throw new Error('Offline');return {ok:true,revision:1};}});
-    vm.runInContext(declaration('appHasUnsavedWork')+'\n'+declaration('applyPendingAppUpdate'),app);
+    vm.runInContext(['appHasOpenDraft','appHasUnsavedWork','applyPendingAppUpdate'].map(declaration).join('\n'),app);
     await app.persistLibrary(items);
     await new Promise(resolve=>setTimeout(resolve,10));
     assert.equal(reloads,fails?0:1);
