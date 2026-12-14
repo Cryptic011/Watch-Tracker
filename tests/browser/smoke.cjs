@@ -570,6 +570,7 @@ const server=http.createServer((req,res)=>{
   const groups=await page.locator('#discovery-library,#discovery-global').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));assert.ok(groups[0]<groups[1],'Library matches stay above global results');
   await page.locator('#discovery-library-results .discovery-actions [data-library-open]').click();
   assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true','saved search results open the new film page');
+  assert.equal(await page.getByRole('button',{name:'Edit film',exact:true}).isVisible(),true);
   assert.equal(await page.locator('[data-gallery-watch-next]').count(),0,'films do not show an episode action');
   assert.equal(await page.locator('#modal').isVisible(),false,'viewing a saved search result is not editing it');
   await page.locator('[data-gallery-close]').click();
@@ -700,6 +701,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.getByRole('tab',{name:'Episodes',exact:true}).getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('.gallery-series-detail').count(),1,'series retain the updated season cards');
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art').count(),1,'series retain their main cover above the episode list');
+  assert.equal(await page.locator(".gallery-detail").getByText("Where to Watch",{exact:true}).count(),0,"provider card stays removed for titles with a saved platform");
   await page.locator('.gallery-detail-body>.gallery-art img').waitFor({state:'visible'});
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg','the main cover uses the show artwork');
   const cover=page.locator('.gallery-detail-body>.gallery-art img');
@@ -1366,7 +1368,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-tile').first().getAttribute('data-gallery-item'),quickAdded.id);
   assert.equal(await page.locator('#sort-mode').isDisabled(),true,'Recent always orders by addition date');
   await page.locator('[data-gallery-item="'+quickAdded.id+'"]').click();
-  await page.locator('[data-gallery-menu]').click();await page.locator('[data-gallery-edit-menu]').click();
+  assert.equal(await page.locator('[data-gallery-action-menu] button').filter({hasText:/Edit/}).count(),0);
+  await page.getByRole('button',{name:'Edit show',exact:true}).click();
   await page.locator('#status').selectOption('Watching');await page.locator('#save-btn').click();
   await page.waitForFunction(id=>mediaItems.find(row=>row.id===id)?.status==='Watching'&&!localSaveInFlight&&!cloudSaveInFlight,quickAdded.id);
   assert.equal(await page.evaluate(id=>mediaItems.find(row=>row.id===id).createdAt,quickAdded.id),quickAdded.createdAt);

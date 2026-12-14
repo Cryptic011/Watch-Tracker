@@ -640,13 +640,18 @@ window.WatchLogGallery=(()=>{
     const facts=[/^\d{4}-\d{2}-\d{2}/.test(premiere)?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):premiere,
       seasons.length?seasons.length+(seasons.length===1?' season':' seasons'):''].filter(Boolean);
     dialog.innerHTML=`<header class="gallery-detail-header">${show?'<button type="button" class="gallery-back" data-gallery-close aria-label="Back to Library">‹</button>':''}<h2>${esc(item.title)}</h2><div class="gallery-detail-header-actions">
+      <button type="button" class="gallery-menu-button" data-gallery-edit aria-label="Edit ${show?'show':'film'}">
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 21l4.8-1.2L20.4 7.2a2.55 2.55 0 0 0 0-3.6 2.55 2.55 0 0 0-3.6 0L4.2 16.2 3 21Zm11.8-15.4 3.6 3.6"/>
+        </svg>
+      </button>
       <button type="button" class="gallery-menu-button" data-gallery-menu aria-label="Title actions" aria-expanded="false">•••</button>
       ${show?'':'<button type="button" class="gallery-back" data-gallery-close aria-label="Close details">×</button>'}</div></header>
       <div class="gallery-detail-body">${art(item)}
       ${show?`<div class="series-overview">
         ${facts.length?`<p>${esc(facts.join('  ·  '))}</p>`:''}
         <button type="button" data-series-edit aria-label="Edit viewing status"><span>${esc(item.status||'Planned')}</span> ⌄</button>
-      </div>${item.platform?`<div class="series-provider"><strong>Where to Watch</strong><span>${esc(item.platform)}</span></div>`:''}`:''}
+      </div>`:''}
       <section class="gallery-notes-preview${savedNotes?'':' hidden'}" data-gallery-notes-preview><h3>Notes</h3><p>${esc(savedNotes)}</p></section>
       <section class="gallery-notes-editor hidden" data-gallery-notes-editor aria-labelledby="gallery-notes-label">
         <h3 id="gallery-notes-label">Notes</h3><textarea class="gallery-notes" data-gallery-notes-field aria-label="Notes" placeholder="Personal notes about this show or film">${esc(savedNotes)}</textarea>
@@ -662,11 +667,12 @@ window.WatchLogGallery=(()=>{
         <div class="gallery-detail-copy" data-gallery-watch-summary>${show?(!next&&seasons.length?'<p class="gallery-caught-up" role="status">All released episodes watched</p>':''):''}<strong>${esc(item.status||'Planned')}</strong>${show?`<p data-gallery-watched-to>Watched to: ${esc(watchedTo)}</p>`:''}<p>Watched on: ${esc(item.platform||'Not specified')}</p></div>
       </section>
       <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><div data-gallery-details aria-live="polite">Loading details…</div></section>
-      <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-edit-menu>Edit show or film</button><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
+      <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
-    dialog.querySelector('[data-gallery-edit-menu]').onclick=()=>{dialog.close();api.edit(item.id);};
+    const editTitle=()=>{if(closeDetail())api.edit(item.id);};
+    dialog.querySelector('[data-gallery-edit]').onclick=editTitle;
     if(show){
-      dialog.querySelector('[data-series-edit]').onclick=dialog.querySelector('[data-gallery-edit-menu]').onclick;
+      dialog.querySelector('[data-series-edit]').onclick=editTitle;
       dialog.querySelector('.gallery-art-meta').remove();
       dialog.querySelector('.gallery-detail-tabs').prepend(dialog.querySelector('#gallery-info-tab'));
     }
