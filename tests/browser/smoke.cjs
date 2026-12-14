@@ -704,10 +704,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg','the main cover uses the show artwork');
   const cover=page.locator('.gallery-detail-body>.gallery-art img');
   const coverBox=await cover.boundingBox(),viewport=page.viewportSize();
-  assert.ok(coverBox.width<=viewport.width*.46&&coverBox.height<=viewport.height*.36,'poster stays compact on phones');
-  assert.ok(Math.abs(coverBox.width/coverBox.height-2/3)<.01,'poster frame stays portrait');
-  assert.equal(await cover.evaluate(img=>getComputedStyle(img).objectFit),'contain','art is never cropped to fill the frame');
-  assert.ok(coverBox.y+coverBox.height<(await page.locator('.gallery-detail-body .gallery-art-title').boundingBox()).y,'title clears the artwork');
+  assert.equal(coverBox.width,viewport.width,'series artwork fills the phone width');
+  assert.ok(Math.abs(coverBox.height/coverBox.width-1.08)<.02,'cover height follows the phone reference');
+  const headerStyle=await cover.evaluate(img=>{
+   const header=img.closest('dialog').querySelector('header');
+   return [getComputedStyle(img).objectPosition,getComputedStyle(img).filter,
+    getComputedStyle(header).backdropFilter||getComputedStyle(header).webkitBackdropFilter||'none'];
+  });
+  assert.deepEqual(headerStyle,['50% 0%','none','none'],'the top of the poster is visible and sharp behind navigation');
   phase='release banner';
   try{
    await page.waitForFunction(()=>!cloudSyncInFlight&&!cloudSaveInFlight&&!localSaveInFlight&&!metadataRefreshInFlight.size);

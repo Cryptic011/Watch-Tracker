@@ -358,7 +358,6 @@ window.WatchLogGallery=(()=>{
     const pinned=[...dialog.querySelectorAll('.gallery-season[open]')].map(node=>[
       node,node.querySelector('summary').getBoundingClientRect().top<=edge+1
     ]);
-    dialog.classList.toggle('has-cover-scroll',dialog.scrollTop>8);
     dialog.classList.toggle('has-title-scroll',title.bottom<=edge);
     for(const [node,compact] of pinned)node.classList.toggle('is-pinned',compact);
   }
@@ -614,7 +613,7 @@ window.WatchLogGallery=(()=>{
       document.addEventListener('visibilitychange',refreshDetailReminder);
       window.addEventListener('focus',refreshDetailReminder);
     }
-    dialog.classList.remove('has-cover-scroll','has-title-scroll');
+    dialog.classList.remove('has-title-scroll');
     dialog.dataset.item=String(item.id);
     const show=!isFilm(item);
     const releases=show?(api.released?.(item)||item.releasedEpisodes||{}):{};
@@ -668,11 +667,7 @@ window.WatchLogGallery=(()=>{
     dialog.querySelector('[data-gallery-edit-menu]').onclick=()=>{dialog.close();api.edit(item.id);};
     if(show){
       dialog.querySelector('[data-series-edit]').onclick=dialog.querySelector('[data-gallery-edit-menu]').onclick;
-      const cover=dialog.querySelector('.gallery-art');
-      cover.querySelector('.gallery-art-meta').remove();
-      cover.querySelector('img').addEventListener('load',event=>{
-        cover.style.setProperty('--cover-backdrop','url('+JSON.stringify(event.target.currentSrc)+')');
-      });
+      dialog.querySelector('.gallery-art-meta').remove();
       dialog.querySelector('.gallery-detail-tabs').prepend(dialog.querySelector('#gallery-info-tab'));
     }
     const menu=dialog.querySelector('[data-gallery-action-menu]'),notes=dialog.querySelector('[data-gallery-notes-field]'),saveNotes=dialog.querySelector('[data-gallery-save-notes]');
