@@ -702,9 +702,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art').count(),1,'series retain their main cover above the episode list');
   await page.locator('.gallery-detail-body>.gallery-art img').waitFor({state:'visible'});
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg','the main cover uses the show artwork');
-  const coverBox=await page.locator('.gallery-detail-body>.gallery-art').boundingBox();
-  assert.equal(coverBox.width,await page.evaluate(()=>innerWidth),'the series cover spans the phone');
-  assert.ok(Math.abs(coverBox.height/coverBox.width-1.05)<.03,'the phone hero retains the intended crop');
+  const cover=page.locator('.gallery-detail-body>.gallery-art img');
+  const coverBox=await cover.boundingBox(),viewport=page.viewportSize();
+  assert.ok(coverBox.width<=viewport.width*.46&&coverBox.height<=viewport.height*.36,'poster stays compact on phones');
+  assert.ok(Math.abs(coverBox.width/coverBox.height-2/3)<.01,'poster frame stays portrait');
+  assert.equal(await cover.evaluate(img=>getComputedStyle(img).objectFit),'contain','art is never cropped to fill the frame');
+  assert.ok(coverBox.y+coverBox.height<(await page.locator('.gallery-detail-body .gallery-art-title').boundingBox()).y,'title clears the artwork');
   phase='release banner';
   try{
    await page.waitForFunction(()=>!cloudSyncInFlight&&!cloudSaveInFlight&&!localSaveInFlight&&!metadataRefreshInFlight.size);

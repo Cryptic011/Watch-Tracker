@@ -126,12 +126,14 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .gallery-series-detail.has-title-scroll h2{opacity:1}
 .gallery-series-detail .gallery-detail-header>[data-gallery-close]{font-size:2rem;line-height:1;padding-bottom:3px}
 .gallery-series-detail .gallery-detail-body{margin-top:calc(-1 * var(--bar));padding-top:0;gap:24px;grid-template-columns:minmax(0,1fr)}
-.gallery-series-detail .gallery-detail-body>.gallery-art{width:100%;height:clamp(300px,105vw,560px);aspect-ratio:auto;border:0;border-radius:0;padding:0 20px 12px;box-shadow:none;mask-image:linear-gradient(black 84%,transparent)}
-.gallery-series-detail .gallery-art img{object-position:50% 24%;z-index:0}
+/* Keep the complete poster above the title. Only the blurred backdrop fills the width. */
+.gallery-series-detail .gallery-detail-body>.gallery-art{--cover-width:min(45vw,23svh,204px);width:100%;aspect-ratio:auto;align-items:center;gap:16px;padding:calc(env(safe-area-inset-top) + 20px) 18px 0;border:0;border-radius:0;box-shadow:none;background:none;color:var(--text)}
+.gallery-series-detail .gallery-art::after{inset:-30px;height:auto;background:var(--cover-backdrop,linear-gradient(125deg,#946654,#394963)) center/cover;filter:blur(26px);opacity:.42;mask-image:linear-gradient(black 20%,transparent 90%);z-index:-1}
+.gallery-series-detail .gallery-art img,.gallery-series-detail .gallery-art>span{position:static;order:-1;width:var(--cover-width);height:auto;aspect-ratio:2/3;object-fit:contain;border-radius:12px;filter:drop-shadow(0 6px 12px #0005)}
+.gallery-series-detail .gallery-art>span{display:grid;place-items:center;background:linear-gradient(145deg,#2e4d74,#0a101c)}
 .gallery-series-detail .gallery-art:has(img:not([hidden]))>span{display:none}
-.gallery-series-detail .gallery-art::after{height:68%;background:linear-gradient(transparent,#110e0faa 56%,#110e0f)}
-.gallery-series-detail .gallery-art-title{z-index:1;text-align:center;text-transform:none;font-size:clamp(1.65rem,8vw,3.2rem);line-height:1.05;letter-spacing:-.035em;text-wrap:balance;overflow-wrap:anywhere;margin-bottom:clamp(40px,11vw,66px);color:white}
-.series-overview{display:grid;justify-items:center;gap:22px;margin:-65px 18px 0;position:relative;text-align:center;font-size:.85rem;line-height:1.45}
+.gallery-series-detail .gallery-art-title{text-align:center;text-transform:none;font-size:clamp(1.45rem,6.5vw,2rem);line-height:1.12;letter-spacing:-.035em;text-wrap:balance;overflow-wrap:anywhere;text-shadow:none}
+.series-overview{display:grid;justify-items:center;gap:18px;margin:-16px 18px 0;position:relative;text-align:center;font-size:.85rem;line-height:1.45}
 .series-overview button{min-height:44px;padding:0 20px;border:0;background:#faf8f5;color:#1d1916;font-weight:750;border-radius:40px;cursor:pointer}
 .series-provider{margin:0 18px;padding:12px 16px;display:grid;gap:3px;border:2px solid transparent;border-radius:20px;background:linear-gradient(#211f22,#211f22) padding-box,linear-gradient(25deg,#eb6353,#aa46bc,#009ee2) border-box;font-size:.875rem;overflow-wrap:anywhere}
 .series-provider span{font-size:.8rem;color:var(--muted)}
@@ -175,7 +177,7 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .series-next small,.series-next strong{display:block;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .series-next small{margin:8px 0 3px;text-transform:uppercase;color:var(--muted);font-size:.7rem;font-weight:750;letter-spacing:.06em}
 html[data-theme="light"] .gallery-series-detail{--card:#fff;--inner:#ece9e8;--border:#0001;--muted:#655f60;background:#f5f3f2}
-html[data-theme="light"] .gallery-series-detail .gallery-art::after{background:linear-gradient(transparent,#0009 60%,#f5f3f2)}
+html[data-theme="light"] .gallery-series-detail .gallery-art::after{opacity:.25}
 html[data-theme="light"] .gallery-series-detail .gallery-detail-header h2,.series-provider{color:white}
 html[data-theme="light"] .series-overview button{color:white;background:#292526}
 html[data-theme="light"] .gallery-series-detail .gallery-detail-tabs{background:#0001}

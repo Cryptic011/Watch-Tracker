@@ -668,7 +668,11 @@ window.WatchLogGallery=(()=>{
     dialog.querySelector('[data-gallery-edit-menu]').onclick=()=>{dialog.close();api.edit(item.id);};
     if(show){
       dialog.querySelector('[data-series-edit]').onclick=dialog.querySelector('[data-gallery-edit-menu]').onclick;
-      dialog.querySelector('.gallery-art-meta').remove();
+      const cover=dialog.querySelector('.gallery-art');
+      cover.querySelector('.gallery-art-meta').remove();
+      cover.querySelector('img').addEventListener('load',event=>{
+        cover.style.setProperty('--cover-backdrop','url('+JSON.stringify(event.target.currentSrc)+')');
+      });
       dialog.querySelector('.gallery-detail-tabs').prepend(dialog.querySelector('#gallery-info-tab'));
     }
     const menu=dialog.querySelector('[data-gallery-action-menu]'),notes=dialog.querySelector('[data-gallery-notes-field]'),saveNotes=dialog.querySelector('[data-gallery-save-notes]');
