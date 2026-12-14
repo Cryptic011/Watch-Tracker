@@ -144,3 +144,17 @@ test('Server catalogue retains the official IMDb poster and rejects arbitrary ho
   assert.equal(ctx.imdbSuggestion({id:'tt1877830',l:'The Batman',i:{imageUrl:poster}}).posterUrl,poster);
   assert.equal(ctx.imdbSuggestion({id:'tt1877830',i:{imageUrl:'https://example.com/a.jpg'}}).posterUrl,'');
 });
+
+test('A sharp verified show cover falls back to its own smaller image on failure',async()=>{
+ const image={original:'https://static.tvmaze.com/full.jpg',medium:'https://static.tvmaze.com/thumb.jpg'};
+ const app=gallery({item:reboot,fetchImpl:response({id:83211,name:reboot.title,image})});
+ await new Promise(setImmediate);
+ assert.equal(app.img.url,image.original);
+ app.img.onerror();
+ assert.equal(app.img.url,image.medium);
+ assert.equal(app.img.hidden,false);
+});
+test('Conflicting title and year cannot replace the saved artwork for a TVMaze-only entry',async()=>{
+ const app=gallery({item:{...reboot,releaseYear:'2026',posterUrl:poster},fetchImpl:response({id:83211,name:'Another show',premiered:'2005-05-01',image:{original:'https://static.tvmaze.com/wrong.jpg'}})});
+ await new Promise(setImmediate);assert.equal(app.img.url,poster);
+});

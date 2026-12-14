@@ -95,9 +95,8 @@
     const seasons=(Array.isArray(seasonsRaw)?seasonsRaw:[])
       .filter(s=>Number.isFinite(Number(s?.number))&&Number(s.number)>0)
       .map(s=>({...s,number:Number(s.number)})).sort((a,b)=>a.number-b.number);
-    const episodes=(Array.isArray(episodesRaw)?episodesRaw:[])
-      .filter(ep=>Number.isFinite(Number(ep?.season))&&Number(ep.season)>0&&Number.isFinite(Number(ep?.number)))
-      .map(ep=>({...ep,season:Number(ep.season),number:Number(ep.number)}));
+    const embedded=providerEpisodes([show?._embedded?.nextepisode])[0];
+    const episodes=providerEpisodes(episodesRaw,embedded&&episodeAirTime(embedded)>now?embedded:null);
     const known=new Set(seasons.map(s=>s.number));
     episodes.forEach(ep=>known.add(ep.season));
     const highest=known.size?Math.max(...known):null;
@@ -109,9 +108,7 @@
     }
     const aired=episodes.filter(ep=>{const t=episodeAirTime(ep);return t>0&&t<=now;}).sort((a,b)=>episodeAirTime(a)-episodeAirTime(b));
     const future=episodes.filter(ep=>episodeAirTime(ep)>now).sort((a,b)=>episodeAirTime(a)-episodeAirTime(b)||a.season-b.season||a.number-b.number);
-    const embedded=show?._embedded?.nextepisode||null;
-    let nextEpisode=embedded&&episodeAirTime(embedded)>now?{...embedded,season:Number(embedded.season),number:Number(embedded.number)}:future[0]||null;
-    if(nextEpisode&&(!Number.isFinite(nextEpisode.season)||!Number.isFinite(nextEpisode.number)))nextEpisode=future[0]||null;
+    const nextEpisode=future[0]||null;
     const latestEpisode=aired.length?aired[aired.length-1]:null;
     const latestAired=latestEpisode?Number(latestEpisode.season):null;
     let activeSeason=latestAired;
@@ -165,6 +162,29 @@
     return images;
   }
 
+  // Reconcile the episode list and optional next-episode record before
+  // deriving release counts, calendar events, or the dates beside artwork.
+  function providerEpisodes(rows,embedded){
+    const byNumber=new Map();
+    const validDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+    for(const row of [...(Array.isArray(rows)?rows:[]),embedded]){
+      if(!row)continue;
+      const season=Number(row?.season),number=Number(row?.number);
+      if(!Number.isInteger(season)||season<1||!Number.isInteger(number)||number<1)continue;
+      const stamp=String(row.airstamp||"").trim();
+      const airdate=validDay(row.airdate)?row.airdate:"";
+      const timed=validDay(stamp.slice(0,10))&&/T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(stamp)&&Number.isFinite(Date.parse(stamp));
+      const episode={...row,season,number,airdate,airstamp:timed?stamp:""};
+      const key=season+":"+number,prior=byNumber.get(key);
+      if(!prior){byNumber.set(key,episode);continue;}
+      // Never let an older embedded pointer undo a reschedule in the list.
+      if(!prior.airstamp&&(!prior.airdate||(prior.airdate===airdate&&timed))){
+        byNumber.set(key,{...prior,airdate,airstamp:episode.airstamp});
+      }
+    }
+    return [...byNumber.values()];
+  }
+
   const trackerArtworkCache=new Map();
   function fetchOfficialTrackerArtwork(item,onPartial){
     const policy="posters-with-verified-episode-stills-v4",publisherPolicy="publisher-labelled-posters-v2",metadataPolicy="tvmaze-tmdb-episode-metadata-v1",storageKey="watchlog_tracker_artwork_v4";
@@ -192,7 +212,10 @@
       try{localStorage.removeItem?.("watchlog_tracker_details_v1");}catch(_){}
       try{localStorage.removeItem?.("watchlog_tracker_artwork_v3");}catch(_){}
       const offlineArtwork=savedTrackerArtwork.find(row=>row?.key===key);
-      if(typeof navigator!=="undefined"&&navigator.onLine===false)return cleanArtwork(offlineArtwork?.artwork);
+      if(typeof navigator!=="undefined"&&navigator.onLine===false){
+        trackerArtworkCache.delete(key);
+        return cleanArtwork(offlineArtwork?.artwork);
+      }
       const showId=String(item.tvmazeShowId||"").trim(),imdbId=String(item.imdbId||"").trim();
       let show=null;
       if(/^\d+$/.test(showId))show=await fetchJSONWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(showId)}`,{credentials:"omit"});
@@ -207,7 +230,9 @@
       const anchored=Boolean(showId&&String(show?.id)===showId&&item.releaseYear&&
         String(show?.premiered||"").slice(0,4)===String(item.releaseYear)&&
         normalizeTitle(show?.name)===normalizeTitle(item.title));
-      if(!show?.id||(showId&&String(show.id)!==showId)||(imdbId&&show.externals?.imdb!==imdbId&&!anchored)){trackerArtworkCache.delete(key);return {};}
+      const wrongSeries=!imdbId&&showId&&((item.releaseYear&&show?.premiered&&String(item.releaseYear)!==show.premiered.slice(0,4))||
+        (show?.name&&item.title&&normalizeTitle(show.name)!==normalizeTitle(item.title)));
+      if(wrongSeries||!show?.id||(showId&&String(show.id)!==showId)||(imdbId&&show.externals?.imdb!==imdbId&&!anchored)){trackerArtworkCache.delete(key);return {};}
       const publisherTask=typeof pinApi==="function"?pinApi("episode_artwork",{tvmazeShowId:String(show.id),imdbId:show.externals?.imdb||"",title:show.name,year:item.releaseYear||""},undefined,"",AbortSignal.timeout(10000)).catch(()=>null):null;
       const results=await Promise.allSettled([
         fetchJSONWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(show.id)}/episodes`,{credentials:"omit"}),
@@ -220,9 +245,10 @@
       }};
       if(results[0].status==="fulfilled"&&Array.isArray(results[0].value)){
         artwork.episodeTitles={};artwork.episodeDescriptions={};artwork.episodeReleaseDates={};
-        artwork.episodeImageFallbacks=officialEpisodeImageMap(results[0].value,show.image);
+        const episodes=providerEpisodes(results[0].value);
+        artwork.episodeImageFallbacks=officialEpisodeImageMap(episodes,show.image);
         artwork.episodeImages=Object.fromEntries(Object.entries(artwork.episodeImageFallbacks).map(([season,images])=>[season,{...images}]));
-        for(const episode of results[0].value){
+        for(const episode of episodes){
           const season=Number(episode?.season),number=Number(episode?.number),name=typeof episode?.name==="string"?episode.name.trim():"";
           if(Number.isInteger(season)&&season>0&&Number.isInteger(number)&&number>0){
             if(name)(artwork.episodeTitles[season]||(artwork.episodeTitles[season]={}))[number]=name;
@@ -260,9 +286,9 @@
         if(!artwork.episodeTitles?.[season]?.[episode]||!publisherPoster(url))continue;
         (artwork.episodeImages[season]||(artwork.episodeImages[season]={}))[episode]=url;
       }
-      if(results.some(result=>result.status==="rejected")||(publisherTask&&(publisher?.state!=="ready"||publisher.artworkPolicy!==publisherPolicy)))trackerArtworkCache.delete(key);
+      if(results.some(result=>result.status==="rejected"||!Array.isArray(result.value))||(publisherTask&&(publisher?.state!=="ready"||publisher.artworkPolicy!==publisherPolicy)))trackerArtworkCache.delete(key);
       // Optional publisher failures must not prevent storing usable offline details.
-      if(results.every(result=>result.status==="fulfilled")){
+      if(results.every(result=>result.status==="fulfilled"&&Array.isArray(result.value))){
         try{
           const saved=savedTrackerArtwork.filter(row=>row?.key!==key);
           localStorage.setItem(storageKey,JSON.stringify([...saved,{key,artwork}].slice(-40)));
@@ -274,7 +300,8 @@
 
   function completeTitleSynopsis(value){
     const description=String(value||'').replace(/<[^>]*>/g,' ').replace(/&hellip;|&#8230;|&#x2026;/gi,'…').trim();
-    return Boolean(description)&&!/(?:\.{3}|…)\s*$/.test(description)&&!/^(?:genre|release date|runtime|cast|rating|seasons?)\s*:/i.test(description)
+    return description.length>=20&&!/^(?:no (?:description|overview|synopsis|summary)(?: is)? available|description unavailable|sign in to watch|subscribe to watch|watch now on)\b/i.test(description)
+      &&!/(?:\.{3}|…)\s*$/.test(description)&&!/^(?:genre|release date|runtime|cast|rating|seasons?)\s*:/i.test(description)
       &&!(/\b(?:premieres?|season\s+\d+|episode\s+\d+|(?:new|current|upcoming|latest|final)\s+(?:season|episode))\b/i.test(description))
       &&!(/\b(?:watch|stream)\s+(?:full\s+)?episodes?\s+on\b/i.test(description));
   }
@@ -300,7 +327,7 @@
     const seriesFallback=async()=>{
       if(payload.type!=="Series"||typeof fetchOfficialTrackerArtwork!=="function")return null;
       try{
-        const fallback=(await fetchOfficialTrackerArtwork(item))?.details;
+        const fallback=(await fetchOfficialTrackerArtwork({...item,imdbId:payload.imdbId,tvmazeShowId:payload.tvmazeShowId,releaseYear:payload.year}))?.details;
         if(!completeTitleSynopsis(fallback?.description))return null;
         return {...fallback,synopsisVersion:7,synopsisScope:"series",descriptionSource:"TVMaze",state:"ready"};
       }catch(_){return null;}
@@ -312,7 +339,9 @@
         const rejectedSource=details=>["source","descriptionSource","ratingSource"].some(field=>details[field]&&!permitted(details[field]));
         const current=details=>details.synopsisVersion===7&&details.synopsisScope===scope;
         const mismatched=details=>Boolean(payload.imdbId&&details.imdbId&&payload.imdbId!==details.imdbId)||
-          Boolean(payload.type==='Film'&&payload.year&&details.year&&String(payload.year)!==String(details.year));
+          Boolean(payload.tvmazeShowId&&details.tvmazeId&&String(payload.tvmazeShowId)!==String(details.tvmazeId))||
+          Boolean(payload.year&&details.year&&String(payload.year)!==String(details.year)&&
+            (scope==="film"||!payload.imdbId||payload.imdbId!==details.imdbId));
         let stored=readStoredTitleDetails().find(row=>row.key===key)?.details;
         if(stored&&(!completeTitleSynopsis(stored.description)||stored.state!=="ready"||!current(stored)||mismatched(stored)||rejectedSource(stored)))stored=null;
         const response=stored?{details:stored}:await pinApi("catalog_details",payload);
@@ -325,7 +354,14 @@
           return details;
         }
         titleDetailsCache.delete(key);
-        if(!rejected&&details.sources?.length){const fallback=await seriesFallback();if(fallback){storeTitleDetails(key,fallback);return fallback;}return {...details,description:"",descriptionSource:"",state:"partial"};}
+        if(!rejected&&details.sources?.length){
+          const fallback=await seriesFallback();
+          if(fallback){
+            const combined={...fallback,premiered:fallback.premiered||details.premiered||"",status:fallback.status||details.status||""};
+            storeTitleDetails(key,combined);return combined;
+          }
+          return {...details,description:"",descriptionSource:"",state:"partial"};
+        }
       }catch(_) {titleDetailsCache.delete(key);}
       const fallback=await seriesFallback();
       if(fallback){storeTitleDetails(key,fallback);return fallback;}
@@ -1232,7 +1268,7 @@ function duplicateCleanupMessage(cleanup){
   function isFutureDateOnly(value){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return false;
     const t=new Date(`${value}T23:59:59Z`).getTime();
-    return Number.isFinite(t)&&t>Date.now();
+    return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value&&t>Date.now();
   }
 
   function bestIMDbFilmMatch(rows,title,imdbId="",expectedYear=""){
@@ -1249,7 +1285,7 @@ function duplicateCleanupMessage(cleanup){
     return films.find(row=>row.country==="GB")||films[0]||null;
   }
 
-  async function verifiedFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",year=""}={}){
+  async function verifiedFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",year="",seedTimeConfirmed=false}={}){
     const [imdbResult,appleResult]=await Promise.allSettled([searchIMDbTitles(title),searchAppleMovies(title)]);
     const imdbRows=imdbResult.status==="fulfilled"?imdbResult.value:[];
     const appleRows=appleResult.status==="fulfilled"?appleResult.value:[];
@@ -1258,11 +1294,13 @@ function duplicateCleanupMessage(cleanup){
     const expectedYear=String(year||imdbMatch?.year||"");
     const appleMatch=imdbId&&!expectedYear?null:bestAppleFilmMatch(appleRows,title,expectedYear);
 
-    const appleDate=isFutureDateOnly(appleMatch?.releaseDate)?appleMatch.releaseDate:"";
+    const region=typeof releaseViewingCountry==="function"?releaseViewingCountry()||"GB":"GB";
+    const localApple=appleMatch&&(!appleMatch.country||String(appleMatch.country).toUpperCase()===region);
+    const appleDate=localApple&&isFutureDateOnly(appleMatch.releaseDate)?appleMatch.releaseDate:"";
     const seedFuture=isFutureDateOnly(seedDate)?seedDate:"";
     const sources=[];
     if(imdbMatch)sources.push("IMDb");
-    if(appleMatch)sources.push("Apple Movies");
+    if(localApple)sources.push("Apple Movies");
 
     const records=[
       appleDate?{date:appleDate,source:"Apple Movies",priority:30}:null,
@@ -1280,10 +1318,12 @@ function duplicateCleanupMessage(cleanup){
     const date=winner?.date||"";
     let source=winner?Array.from(new Set(winner.records.map(record=>record.source))).join(" + "):"";
     const conflict=ranked.length>1;
+    const retainTime=Boolean(date&&seedTimeConfirmed&&String(seedDate).startsWith(date+"T")&&Number.isFinite(Date.parse(seedDate)));
 
     return {
-      date,
-      source,
+      date:retainTime?seedDate:date,
+      source:retainTime?seedSource||source:source,
+      ...(retainTime?{releaseTimeConfirmed:true}:{}),
       sources:Array.from(new Set(sources)),
       imdbId:resolvedImdbId||"",
       year:expectedYear,

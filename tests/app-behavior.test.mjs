@@ -291,7 +291,7 @@ test("Unmarking remains individual and Undo can restore a watched episode withou
 });
 
 test("Schedule analysis records released episode identities instead of filling gaps", () => {
-  const api=loadFunctions(["episodeAirTime","analyzeTVSchedule"]);
+  const api=loadFunctions(["episodeAirTime","providerEpisodes","analyzeTVSchedule"]);
   const episodes=[
     {season:1,number:1,airstamp:"2026-09-01T19:00:00Z"},
     {season:1,number:2,airstamp:"2026-09-10T19:00:00Z"},
@@ -320,7 +320,7 @@ test("Episode artwork uses each episode image and excludes the series poster",()
 });
 
 test("Episode artwork lookup rejects mismatched IDs and ambiguous titles",async()=>{
-  const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","fetchOfficialTrackerArtwork"],`
+  const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","providerEpisodes","fetchOfficialTrackerArtwork"],`
     const trackerArtworkCache=new Map();
     function cachedMetadataRequest(cache,key,task){return task();}
     function normalizeTitle(value){return String(value||"").toLowerCase();}
@@ -347,7 +347,7 @@ test("Season artwork comes only from the matching season record",()=>{
 });
 
 test("Season artwork remains available when the episode endpoint fails",async()=>{
-  const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","fetchOfficialTrackerArtwork"],`
+  const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","providerEpisodes","fetchOfficialTrackerArtwork"],`
     const trackerArtworkCache=new Map();
     function cachedMetadataRequest(cache,key,task){return task();}
     async function fetchJSONWithTimeout(url){
@@ -560,7 +560,7 @@ test("Duplicate cleanup merges released episodes and watched progress without dr
 });
 
 test('Tracker details recover a conflicting IMDb link only with the saved show ID, exact title and year',async()=>{
- const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","fetchOfficialTrackerArtwork"],`
+ const api=loadFunctions(["officialEpisodeImageMap","officialSeasonImageMap","providerEpisodes","fetchOfficialTrackerArtwork"],`
    const trackerArtworkCache=new Map();
    function cachedMetadataRequest(cache,key,task){return task();}
    function normalizeTitle(value){return String(value||'').toLowerCase();}
@@ -578,7 +578,7 @@ test('Tracker details recover a conflicting IMDb link only with the saved show I
 });
 
 test('Empty artwork identity responses are retryable with the same request key',async()=>{
- const api=loadFunctions(['cachedMetadataRequest','officialEpisodeImageMap','officialSeasonImageMap','fetchOfficialTrackerArtwork'],`
+ const api=loadFunctions(['cachedMetadataRequest','officialEpisodeImageMap','officialSeasonImageMap','providerEpisodes','fetchOfficialTrackerArtwork'],`
  const trackerArtworkCache=new Map(),METADATA_CACHE_TTL_MS=21600000;
  let attempts=0;
  async function fetchJSONWithTimeout(url){
@@ -588,5 +588,19 @@ test('Empty artwork identity responses are retryable with the same request key',
  `);
  const item={title:'Example',tvmazeShowId:'12',imdbId:'tt1234568'};
  assert.deepEqual(JSON.parse(JSON.stringify(await api.fetchOfficialTrackerArtwork(item))),{});
+ assert.equal((await api.fetchOfficialTrackerArtwork(item)).details.status,'Running');
+});
+
+test('An offline tracker miss does not prevent recovery on reconnect',async()=>{
+ const api=loadFunctions(['cachedMetadataRequest','officialEpisodeImageMap','officialSeasonImageMap','providerEpisodes','fetchOfficialTrackerArtwork'],`
+ const trackerArtworkCache=new Map(),METADATA_CACHE_TTL_MS=21600000;
+ let online=false;const navigator={get onLine(){const previous=online;online=true;return previous;}};
+ async function fetchJSONWithTimeout(url){
+  if(url.endsWith('/episodes')||url.endsWith('/seasons'))return [];
+  return {id:12,externals:{imdb:'tt1234568'},summary:'A verified show summary.',status:'Running'};
+ }
+ `);
+ const item={title:'Example',tvmazeShowId:'12',imdbId:'tt1234568'};
+ assert.equal((await api.fetchOfficialTrackerArtwork(item)).details,undefined);
  assert.equal((await api.fetchOfficialTrackerArtwork(item)).details.status,'Running');
 });

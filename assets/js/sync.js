@@ -696,7 +696,7 @@
       if(seed.type==="Film"){
         if(seed.filmReleaseSource==="Manual")return false;
         if(verificationPromise){try{result=await verificationPromise;}catch(_){}}
-        if(!result)result=await verifiedFilmReleaseData(seed.title,{imdbId:seed.imdbId||"",seedDate:seed.filmReleaseDate||"",seedSource:seed.filmReleaseSource||""});
+        if(!result)result=await verifiedFilmReleaseData(seed.title,{year:seed.releaseYear||"",imdbId:seed.imdbId||"",seedDate:seed.filmReleaseDate||"",seedSource:seed.filmReleaseSource||""});
       }else{
         if(verificationPromise){
           try{result=await verificationPromise;}catch(_){}
@@ -709,13 +709,14 @@
       if(seed.type==='Film'&&(current.filmReleaseDate!==seed.filmReleaseDate||current.filmReleaseSource!==seed.filmReleaseSource))return false;
       let refreshed;
       if(seed.type==="Film"){
+        const keepTime=current.filmReleaseTimeConfirmed===true&&result?.date?.length===10&&current.filmReleaseDate?.slice(0,10)===result.date;
         refreshed={
           ...current,
           imdbId:result?.imdbId||current.imdbId||"",
           releaseYear:result?.year||current.releaseYear||"",
-          filmReleaseDate:result?.date||current.filmReleaseDate||"",
-          filmReleaseSource:result?.date?(result.source||"Verified sources"):(current.filmReleaseSource||""),
-          filmReleaseTimeConfirmed:result?.date?result.releaseTimeConfirmed===true:current.filmReleaseTimeConfirmed===true,
+          filmReleaseDate:keepTime?current.filmReleaseDate:result?.date||current.filmReleaseDate||"",
+          filmReleaseSource:!keepTime&&result?.date?(result.source||"Verified sources"):(current.filmReleaseSource||""),
+          filmReleaseTimeConfirmed:!keepTime&&result?.date?result.releaseTimeConfirmed===true:current.filmReleaseTimeConfirmed===true,
           metadataUpdatedAt:nowISO()
         };
       }else{

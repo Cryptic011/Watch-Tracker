@@ -50,3 +50,40 @@ test('An existing IMDb identity never switches to a different suggestion when it
  assert.equal(context.bestAppleFilmMatch([{title:'Different',format:'Film',year:'1980'}],'Example','1980'),null);
  assert.equal(context.bestAppleFilmMatch([{title:'Example',format:'Film',year:'2020'}],'Example','1990'),null);
 });
+
+test('Only UK film listings supply UK release dates and impossible days are rejected',async()=>{
+ const us={title:'Example',format:'Film',year:'2020',country:'US',releaseDate:'2099-03-10'};
+ const check=rows=>filmVerifier(films,rows).verifiedFilmReleaseData('Example',{year:'2020'});
+ assert.equal((await check([us])).date,'');
+ assert.equal((await check([{...us,country:'GB',releaseDate:'2099-02-29'}])).date,'');
+ assert.equal((await check([us,{...us,country:'GB',releaseDate:'2099-04-02'}])).date,'2099-04-02');
+});
+test('A stale next pointer cannot skip episodes, duplicate an episode or reverse a reschedule',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(functions('providerEpisodes','episodeAirTime','analyzeTVSchedule','episodeReleaseTimestamp'),c);
+ const rows=[{season:1,number:1,airstamp:'2026-10-01T19:00:00Z'},
+   {season:1,number:2,airdate:'2026-10-08',airstamp:'2026-10-08T20:00:00+01:00'},
+   {season:1,number:3,airdate:'2026-10-15',airstamp:'2026-10-15T19:00:00Z'}];
+ const check=nextepisode=>c.analyzeTVSchedule([],rows,{_embedded:{nextepisode}},Date.parse('2026-10-03T00:00:00Z'));
+ assert.equal(check(rows[2]).nextEpisode.number,2);
+ const result=check({...rows[1],airstamp:'2026-10-09T21:00:00Z'});
+ assert.equal(result.episodes.length,3);
+ assert.equal(c.episodeReleaseTimestamp(result.nextEpisode),'2026-10-08T19:00:00.000Z');
+});
+test('Missing offsets, invalid dates and unnumbered rows never become confirmed release times',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(functions('providerEpisodes','episodeReleaseTimestamp'),c);
+ const row={season:1,number:1,airdate:'2026-12-22',airstamp:'2026-12-22T08:00:00'};
+ const rows=c.providerEpisodes([row,{...row,number:null},{...row,number:2,airdate:'2026-02-30',airstamp:'2026-02-30T11:00:00Z'}]);
+ assert.equal(rows.length,2);assert.equal(c.episodeReleaseTimestamp(rows[0]),row.airdate);
+ assert.equal(c.episodeReleaseTimestamp(rows[1]),'');
+ assert.equal(c.providerEpisodes([row],{...row,airstamp:row.airstamp+'Z'})[0].airstamp,row.airstamp+'Z');
+});
+
+test('A film date-only refresh in the editor preserves a confirmed clock only for the same date',async()=>{
+ const c=filmVerifier(films,[{title:'Example',format:'Film',year:'2020',country:'GB',releaseDate:'2099-03-10'}]);
+ const selected={year:'2020',seedDate:'2099-03-10T09:30:00Z',seedTimeConfirmed:true,seedSource:'Studio'};
+ const verified=await c.verifiedFilmReleaseData('Example',selected);
+ assert.equal(verified.date,selected.seedDate);assert.equal(verified.releaseTimeConfirmed,true);
+ assert.equal((await c.verifiedFilmReleaseData('Example',{...selected,seedDate:'2099-03-09T09:30:00Z'})).date,'2099-03-10');
+});

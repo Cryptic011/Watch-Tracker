@@ -116,3 +116,26 @@ test('A wrong gateway identity still permits an independently verified series fa
  assert.equal(result.description,fallback.description);assert.equal(result.status,'Running');assert.equal(result.state,'ready');
  assert.notEqual(result.imdbId,'tt9999999');
 });
+
+test('A different series year or TVMaze ID cannot supply the synopsis for a remake',async()=>{
+ const selected={type:'Series',title:'Example',releaseYear:'2025',tvmazeShowId:'71'};
+ for(const conflict of [{year:'2004'},{tvmazeId:72}]){
+  const api=harness([{...valid,...conflict},valid],deviceStorage());
+  assert.equal((await api.get(selected)).state,'unmatched');
+  assert.equal((await api.get(selected)).description,valid.description);
+ }
+});
+test('A complete fallback description keeps the verified premiere and status',async()=>{
+ const fallback={source:'TVMaze',description:'A group of investigators searches for a missing ship.'};
+ const api=harness([{...valid,description:'A short preview…',premiered:'2003-09-23',status:'Running'}],deviceStorage(),'GB',fallback);
+ const result=await api.get(item);
+ assert.equal(result.description,fallback.description);assert.equal(result.premiered,'2003-09-23');assert.equal(result.status,'Running');
+});
+
+test('Provider placeholders and subscription copy do not get cached as descriptions',async()=>{
+ for(const description of ['No description available for this title.','Sign in to watch this programme.','Coming soon']){
+  const api=harness([{...valid,description},valid],deviceStorage());
+  assert.equal((await api.get(item)).description,'');
+  assert.equal((await api.get(item)).description,valid.description);
+ }
+});

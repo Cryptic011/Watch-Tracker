@@ -11,22 +11,42 @@ window.WatchLogGallery=(()=>{
   const key=item=>`${item.type}:${item.imdbId||item.tvmazeShowId||item.id}`;
   const safeImage=value=>{try{const u=new URL(value);return u.protocol==='https:'&&(/(^|\.)media-amazon\.com$|(^|\.)tvmaze\.com$|(^|\.)mzstatic\.com$/.test(u.hostname)||u.hostname==='image.tmdb.org'&&/^\/t\/p\/w500\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(u.pathname))?u.href:'';}catch{return '';}};
   try{for(const [id,entry] of JSON.parse(localStorage.getItem(ARTWORK_STORAGE_KEY)||'[]').slice(-250))if(safeImage(entry?.url)&&Date.now()-entry.checkedAt<ARTWORK_CACHE_MS)cache.set(id,entry);}catch(_){}
-  function savedArt(item){return safeImage(item?.posterUrl||item?.imageUrl||item?.poster||item?.image?.original||item?.image?.medium);}
+  function savedArt(item){
+    return [item?.posterUrl,item?.imageUrl,item?.poster,item?.image?.original,item?.image?.medium].map(safeImage).find(Boolean)||'';
+  }
+  function persistArt(){
+    try{localStorage.setItem(ARTWORK_STORAGE_KEY,JSON.stringify([...cache].filter(([,entry])=>entry.url).slice(-250)));}catch(_){}
+  }
   function applyImage(img,url){
     if(!url)return;
     if(img.getAttribute?.('src')===url&&(!img._galleryImageFailedAt||Date.now()-img._galleryImageFailedAt<60000))return;
     img._galleryImageFailedAt=0;
     img.onload=()=>{img.hidden=false;img._galleryImageFailedAt=0;};
-    img.onerror=()=>{img.hidden=true;img._galleryImageFailedAt=Date.now();const id=img.dataset?.art;if(id&&cache.get(id)?.url===url){cache.delete(id);try{localStorage.setItem(ARTWORK_STORAGE_KEY,JSON.stringify([...cache].filter(([,entry])=>entry.url).slice(-250)));}catch(_){}}};
+    img.onerror=()=>{
+      img.hidden=true;img._galleryImageFailedAt=Date.now();
+      const id=img.dataset?.art,entry=cache.get(id);
+      if(!id||entry?.url!==url)return;
+      const alternate=safeImage(entry.alternate)||savedArt(img._galleryItem);
+      if(alternate&&alternate!==url){
+        cache.set(id,{url:alternate,checkedAt:Date.now()});
+        for(const target of artTargets.get(id)||[])applyImage(target,alternate);
+      }else cache.delete(id);
+      persistArt();
+    };
     // The parent card is observed for visibility. A hidden lazy image never
     // starts loading, so it cannot fire the load event that reveals it.
     img.loading='eager';img.decoding='async';img.src=url;
   }
-  async function fetchArt(item){
+  async function fetchArt(item,options){
     const signal=AbortSignal.timeout(6500);
     // Saved artwork may be an early teaser. Check the same title's provider
     // identity again, retaining the saved image only when no update is available.
-    const direct=safeImage(item.posterUrl||item.imageUrl||item.poster||item.image?.original||item.image?.medium);
+    const direct=savedArt(item);
+    const showPoster=show=>{
+      const full=safeImage(show.image?.original),medium=safeImage(show.image?.medium);
+      if(full&&medium&&medium!==full)options.alternate=medium;
+      return full||medium;
+    };
     const title=String(item.title||'').trim(),query=encodeURIComponent(title);
     let artworkImdbId=String(item.imdbId||'').trim();
     const normalized=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -34,19 +54,21 @@ window.WatchLogGallery=(()=>{
       const imdbId=String(item.imdbId||'').trim(),showId=String(item.tvmazeShowId||'').trim();
       const matches=show=>{
         // A saved show ID plus an exact title and year can repair a stale IMDb ID safely.
-        if(showId&&String(show?.id)===showId&&normalized(show?.name)===normalized(title)&&
-          (!item.releaseYear||String(show?.premiered||'').slice(0,4)===String(item.releaseYear)))return true;
+        if(showId&&String(show?.id)!==showId)return false;
+        if(showId&&item.releaseYear&&normalized(show?.name)===normalized(title)&&
+          String(show?.premiered||'').slice(0,4)===String(item.releaseYear))return true;
         if(imdbId)return show?.externals?.imdb===imdbId;
-        if(showId)return String(show?.id)===showId;
+        if(showId)return (!show?.name||normalized(show.name)===normalized(title))&&
+          (!item.releaseYear||!show.premiered||String(show.premiered).slice(0,4)===String(item.releaseYear));
         return normalized(show?.name)===normalized(title)&&(!item.releaseYear||String(show?.premiered||'').slice(0,4)===String(item.releaseYear));
       };
       const url=/^\d+$/.test(showId)?`https://api.tvmaze.com/shows/${showId}`:/^tt\d+$/.test(imdbId)?`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(imdbId)}`:'';
-      if(url)try{const response=await fetch(url,{signal});if(response.ok){const show=await response.json();if(matches(show)){if(/^tt\d+$/.test(String(show.externals?.imdb||'')))artworkImdbId=show.externals.imdb;const image=safeImage(show.image?.medium||show.image?.original);if(image)return image;}}}catch(_){}
+      if(url)try{const response=await fetch(url,{signal});if(response.ok){const show=await response.json();if(matches(show)){if(/^tt\d+$/.test(String(show.externals?.imdb||'')))artworkImdbId=show.externals.imdb;const image=showPoster(show);if(image)return image;}}}catch(_){}
       // Never replace a known identity with the first same-name search result.
       if(!imdbId&&!showId&&query)try{
         const response=await fetch(`https://api.tvmaze.com/search/shows?q=${query}`,{signal});
         if(response.ok){const rows=await response.json(),candidates=Array.isArray(rows)?rows.map(row=>row.show).filter(matches):[];
-          if(candidates.length===1){const image=safeImage(candidates[0].image?.original||candidates[0].image?.medium);if(image)return image;}}
+          if(candidates.length===1){const image=showPoster(candidates[0]);if(image)return image;}}
       }catch(_){}
     }
     if(!query)return direct;
@@ -76,9 +98,10 @@ window.WatchLogGallery=(()=>{
     if(document.visibilityState==='hidden'||window.navigator?.onLine===false)return;
     while(active<3&&queue.length){const item=queue.shift(),id=key(item),targets=artTargets.get(id);
     if(!targets?.size||![...targets].some(img=>typeof img.parentElement?.getClientRects!=='function'||img.parentElement.getClientRects().length)){pending.delete(id);continue;}
-    active++;fetchArt(item).catch(()=>'').then(url=>{
-    cache.set(id,{url,checkedAt:Date.now()});if(cache.size>250)cache.delete(cache.keys().next().value);
-    if(url)try{localStorage.setItem(ARTWORK_STORAGE_KEY,JSON.stringify([...cache].filter(([,entry])=>entry.url).slice(-250)));}catch(_){}
+    const options={};
+    active++;fetchArt(item,options).catch(()=>'').then(url=>{
+    cache.set(id,{url,...options,checkedAt:Date.now()});if(cache.size>250)cache.delete(cache.keys().next().value);
+    if(url)persistArt();
     artTargets.get(id)?.forEach(img=>applyImage(img,url));
   }).finally(()=>{active--;pending.delete(id);pump();});}}
   function observe(root,items){
@@ -193,7 +216,17 @@ window.WatchLogGallery=(()=>{
     const date=new Date(value);
     return value&&Number.isFinite(date.getTime())?`${String(date.getUTCDate()).padStart(2,'0')}/${String(date.getUTCMonth()+1).padStart(2,'0')}/${String(date.getUTCFullYear()).slice(-2)}`:'';
   }
+  function episodeScheduleIndex(item){
+    const index=new Map();
+    for(const row of item.scheduledEpisodeReleases||[]){
+      if(!row)continue;
+      const key=Number(row.season)+':'+Number(row.number);
+      if(!index.has(key))index.set(key,row);
+    }
+    return index;
+  }
   function paintTrackerArtwork(section,artwork){
+    const schedule=artwork.releaseItem?episodeScheduleIndex(artwork.releaseItem):null;
     for(const row of section.querySelectorAll('[data-gallery-episode]')){
       const [season,episode]=row.dataset.galleryEpisode.split(':').map(Number);
       const verified=artwork.episodePosterPolicy==='posters-with-verified-episode-stills-v4';
@@ -202,8 +235,9 @@ window.WatchLogGallery=(()=>{
       if(subtitle&&title){subtitle.textContent=title;subtitle.hidden=false;}
       const date=row.querySelector('.gallery-episode-date'),raw=artwork.episodeReleaseDates?.[season]?.[episode];
       if(date){
-        const value=raw||date.dateTime;
-        const event=artwork.releaseItem&&typeof regionalScheduleEvent==='function'?regionalScheduleEvent(artwork.releaseItem,{kind:'episode',season,number:episode,raw:value}):{raw:value};
+        const scheduled=schedule?.get(season+':'+episode);
+        const value=scheduled?.raw||raw||date.dateTime;
+        const event=artwork.releaseItem&&typeof regionalScheduleEvent==='function'?regionalScheduleEvent(artwork.releaseItem,{...scheduled,kind:'episode',season,number:episode,raw:value}):{raw:value};
         const release=event.releaseSourceMismatch?'':event.raw;
         const text=episodeDate(release);
         date.textContent=text?`${subtitle?.textContent?' · ':''}${text}`:'';date.hidden=!text;
@@ -228,11 +262,12 @@ window.WatchLogGallery=(()=>{
       for(const [number,value] of Object.entries(episodes||{})){
         const episode=Number(number);
         if(!Number.isInteger(episode)||episode<1||available.has(episode))continue;
-        const raw=artwork.episodeReleaseDates?.[season]?.[number];
+        const scheduled=schedule.get(seasonNumber+':'+episode);
+        const raw=scheduled?.raw||artwork.episodeReleaseDates?.[season]?.[number];
         if(!raw||!episodeTitle(value)||!descriptionText(artwork.episodeDescriptions?.[season]?.[number]))continue;
-        const event=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{kind:'episode',season:seasonNumber,number:episode,raw}):{raw};
+        const event=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{...scheduled,kind:'episode',season:seasonNumber,number:episode,raw}):{raw};
         if(!event.raw||event.releaseSourceMismatch)continue;
-        const dateOnly=/^\\d{4}-\\d{2}-\\d{2}$/.test(event.raw);
+        const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(event.raw);
         const releaseDate=new Date(dateOnly?event.raw+'T12:00:00Z':event.raw);
         if(!Number.isFinite(releaseDate.getTime())||releaseDate.getTime()<=Date.now())continue;
         if(!groups.has(seasonNumber))groups.set(seasonNumber,[]);
@@ -299,15 +334,6 @@ window.WatchLogGallery=(()=>{
       renderWatchPreviews(current,releases,watched,api.next?.(current,releases,watched));
     };
     try{applyArtwork(await callbacks.trackerArtwork(item,applyArtwork));}catch(_){}
-  }
-  function episodeScheduleIndex(item){
-    const index=new Map();
-    for(const row of item.scheduledEpisodeReleases||[]){
-      if(!row)continue;
-      const key=Number(row.season)+':'+Number(row.number);
-      if(!index.has(key))index.set(key,row);
-    }
-    return index;
   }
   function renderSeasonEpisodes(container,item,season,episodes,watched,schedule){
     // A late artwork response must not replace identical episode controls,
@@ -562,7 +588,7 @@ window.WatchLogGallery=(()=>{
     target.innerHTML=`<header><h3 id="episode-description-title">Episode ${episode}${title?' · '+esc(title):''}</h3><button type="button" class="close-btn" data-episode-description-close aria-label="Close episode description">×</button></header><div data-episode-description-copy><p role="status">Loading episode description…</p></div>`;
     target.showModal();
     target.addEventListener('close',()=>{if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
-    let summary=dialog._trackerArtwork?.episodeDescriptions?.[season]?.[episode];
+    let summary=dialog._trackerArtwork?.episodeDescriptions?.[season]?.[episode]||item.episodeDescriptions?.[season]?.[episode];
     if(!summary){
       try{
         const artwork=await api.trackerArtwork?.(item);

@@ -199,3 +199,14 @@ test('Importing into a completed series preserves its status and fills missing n
  assert.equal(c.mediaItems[0].status,'Watched');
  assert.equal(c.mediaItems[0].notes,'Keep me');
 });
+
+test('Background film refresh sends the remake year and keeps the verified time on a date-only match',async()=>{
+ const film={id:'film',title:'Example',type:'Film',releaseYear:'2026',filmReleaseDate:'2026-12-23T08:00:00Z',filmReleaseTimeConfirmed:true,filmReleaseSource:'Studio'};
+ let year;
+ const c=load(['scheduleMetadataRefresh'],{mediaItems:[film],metadataRefreshInFlight:new Map(),metadataRefreshAttemptAt:new Map(),activeEpisodeTrackerId:'',
+   cloneLibrarySnapshot:structuredClone,mediaVerificationIdentity:row=>row.id,nowISO:()=>new Date().toISOString(),console,
+   migratePlannedStatuses:rows=>({rows}),verifiedFilmReleaseData:async(title,options)=>{year=options.year;return {date:'2026-12-23',source:'Apple Movies'};}});
+ assert.equal(await c.scheduleMetadataRefresh(film,{deferCommit:true}),true);
+ assert.equal(year,'2026');assert.equal(c.mediaItems[0].filmReleaseDate,film.filmReleaseDate);
+ assert.equal(c.mediaItems[0].filmReleaseTimeConfirmed,true);assert.equal(c.mediaItems[0].filmReleaseSource,'Studio');
+});

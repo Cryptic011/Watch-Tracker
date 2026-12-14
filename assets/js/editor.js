@@ -56,7 +56,7 @@
       return manual;
     }
     if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";
-    const promise=verifiedFilmReleaseData(title,{imdbId,seedDate,seedSource,year});
+    const promise=verifiedFilmReleaseData(title,{imdbId,seedDate,seedSource,year,seedTimeConfirmed});
     const pending={type:"Film",title:normalizeTitle(title),imdbId:String(imdbId||""),showId:"",resolvedImdbId:"",resolvedShowId:"",year:String(year||""),platform:normalizeTitle(platform),promise};
     editorVerificationInFlight=pending;
     try{
