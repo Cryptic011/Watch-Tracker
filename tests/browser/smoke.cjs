@@ -702,6 +702,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art').count(),1,'series retain their main cover above the episode list');
   await page.locator('.gallery-detail-body>.gallery-art img').waitFor({state:'visible'});
   assert.equal(await page.locator('.gallery-detail-body>.gallery-art img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg','the main cover uses the show artwork');
+  const coverBox=await page.locator('.gallery-detail-body>.gallery-art').boundingBox();
+  assert.equal(coverBox.width,await page.evaluate(()=>innerWidth),'the series cover spans the phone');
+  assert.ok(Math.abs(coverBox.height/coverBox.width-1.05)<.03,'the phone hero retains the intended crop');
   phase='release banner';
   try{
    await page.waitForFunction(()=>!cloudSyncInFlight&&!cloudSaveInFlight&&!localSaveInFlight&&!metadataRefreshInFlight.size);
@@ -871,6 +874,18 @@ const server=http.createServer((req,res)=>{
   });
   assert.ok(Math.abs(pinnedSeason.gap)<=2,'expanded season heading remains below the series header while scrolling');
   assert.equal(pinnedSeason.overflow,false,'pinned headers do not introduce sideways scrolling');
+  await page.waitForFunction(()=>document.querySelector('.gallery-season.is-pinned .gallery-season-poster')?.offsetWidth===32);
+  const pinnedHeader=firstSeason.locator('summary');
+  await firstSeason.evaluate(node=>node.closest('dialog').scrollTop+=400);
+  await pinnedHeader.click();
+  await page.locator('.gallery-season[data-season="1"]:not([open])').waitFor({state:'attached'});
+  await page.waitForFunction(()=>document.querySelector('.gallery-season-poster').offsetWidth>48);
+  const restored=await firstSeason.locator('.gallery-season-poster').boundingBox();
+  const atEnd=await firstSeason.evaluate(node=>{const d=node.closest('dialog');return d.scrollHeight-d.clientHeight-d.scrollTop<2;});
+  assert.ok(restored.y>=67&&(restored.y<100||atEnd&&restored.y+restored.height<844),'the full poster returns below the header after a deep collapse');
+  assert.ok(Math.abs(restored.width/restored.height-2/3)<.02);
+  await pinnedHeader.click();
+  await page.waitForFunction(()=>!document.querySelector('.gallery-season[data-season="1"]')._seasonMotion);
   await page.locator('[data-gallery-episode="1:1"] .gallery-episode-art').click();
   assert.equal(await page.locator('[data-gallery-toggle-episode="1:1"]').getAttribute('aria-pressed'),'false','tapping the row does not accidentally mark progress');
   const gutterRow=await page.locator('[data-gallery-episode="1:1"]').boundingBox();
