@@ -39,7 +39,7 @@ test("Actual editor save keeps legacy ticks and stored UTC while updating progre
   const previous={...baseShow(),nextEpisodeDate:"2026-09-10T12:00:00.000Z",nextEpisodeNum:7};
   const values={"item-id":"show",title:"Example",type:"Series",status:"Watching","tvmaze-id":"1","cur-season":"1","cur-ep":"6","watched-seasons":"0","total-seasons":"1","next-episode-num":"7"};
   const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]??""});return nodes.get(id);};
-  const app=frontend({currentUser:{id:"test"},mediaForm:{},saveBtn:{},$,mediaItems:[previous],
+  const app=frontend({currentUser:{id:"test"},editorApplyRevision:0,mediaForm:{querySelectorAll:()=>[]},saveBtn:{},$,mediaItems:[previous],
     freshEditorVerification:()=>null,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},
     findTrackedDuplicate:()=>null,normalizeTitle:value=>value.toLowerCase(),sameRecordWithoutUpdateTime:()=>false,
     render(){},closeEditor(){},showAppToast(){},persistLibrary:async()=>{},alert:message=>{throw Error(message);}});
@@ -199,7 +199,7 @@ test('Saving an older edit form preserves episode ticks received from another de
  const base=baseShow(),remote={...base,platform:'Old',curEp:6,lastWatchedEpisode:6,watchedEpisodes:{1:[1,2,3,4,5,6]}};
  const values={'item-id':'show',title:'Example',type:'Series',status:'Watching','tvmaze-id':'1','cur-season':'1','cur-ep':'5','watched-seasons':'0','total-seasons':'1',platform:'New service'};
  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]??''});return nodes.get(id);};
- const app=frontend({currentUser:{id:'test'},mediaForm:{_baseItem:{...base,platform:'Old'}},saveBtn:{},$,mediaItems:[remote],
+ const app=frontend({currentUser:{id:'test'},editorApplyRevision:1,mediaForm:{_baseItem:{...base,platform:'Old'},querySelectorAll:()=>[]},saveBtn:{},$,mediaItems:[remote],
   freshEditorVerification:()=>null,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},findTrackedDuplicate:()=>null,normalizeTitle:value=>value.toLowerCase(),sameRecordWithoutUpdateTime:()=>false,
   render(){},closeEditor(){},showAppToast(){},persistLibrary:async()=>{},alert:message=>{throw Error(message);}});
  vm.runInContext(extractFunction(html,"submitMediaForm"),app);
@@ -208,12 +208,36 @@ test('Saving an older edit form preserves episode ticks received from another de
 });
 
 
+test('A pending save never closes a newer edit or a replacement draft',async()=>{
+ const base={...baseShow(),platform:'Original'},controls=new Map();
+ const values={"item-id":"show",title:"Example",type:"Series",status:"Watching","tvmaze-id":"1","cur-season":"1","cur-ep":"5","watched-seasons":"0","total-seasons":"1",platform:"First change"};
+ const $=id=>{if(!controls.has(id))controls.set(id,{id,value:values[id]??"",dataset:{}});return controls.get(id);};
+ const mediaForm={_draftToken:{},_baseItem:base,querySelectorAll:()=>[$('platform')]};
+ let finish,closed=0;
+ const written=[];
+ const c=frontend({currentUser:{id:'owner'},editorApplyRevision:1,mediaForm,saveBtn:{},$,mediaItems:[base],
+   freshEditorVerification:()=>null,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},
+   findTrackedDuplicate:()=>null,sameRecordWithoutUpdateTime:(a,b)=>a.platform===b.platform,
+   render(){},closeEditor(){closed++;},showAppToast(){},alert:text=>assert.fail(text),
+   persistLibrary:rows=>{written.push(rows[0].platform);return new Promise(resolve=>{finish=resolve;});}});
+ vm.runInContext(extractFunction(html,'submitMediaForm'),c);
+ const first=c.submitMediaForm({preventDefault(){}});
+ $('platform').value='Original'; // Programmatic changes need not advance verification's revision.
+ finish(true);await first;
+ assert.equal(closed,0,'a field changed after submission remains open');
+ const next=c.submitMediaForm({preventDefault(){}});
+ assert.deepEqual(written,['First change','Original']);
+ mediaForm._draftToken={}; // Simulate closing and reopening the same title.
+ finish(true);await next;
+ assert.equal(closed,0,'a write cannot close a replacement draft');
+});
+
 test('The editor keeps a failed write open and retries the same draft without duplicating it',async()=>{
  const previous=baseShow(),nodes=new Map(),warnings=[];
  const values={"item-id":"show",title:"Example",type:"Series",status:"Watching","tvmaze-id":"1","cur-season":"1","cur-ep":"5","watched-seasons":"0","total-seasons":"1",platform:"New platform"};
  const $=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]??"",dataset:{}});return nodes.get(id);};
  let attempts=0,closed=0,rejectSave,finishSave;
- const c=frontend({console:{error(){}},currentUser:{id:'owner'},editorApplyRevision:1,mediaForm:{},saveBtn:{},$,mediaItems:[previous],
+ const c=frontend({console:{error(){}},currentUser:{id:'owner'},editorApplyRevision:1,mediaForm:{querySelectorAll:()=>[]},saveBtn:{},$,mediaItems:[previous],
    freshEditorVerification:()=>null,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},
    findTrackedDuplicate:()=>null,sameRecordWithoutUpdateTime:(item,current)=>item.platform===current.platform,
    render(){},closeEditor(){closed++;},showAppToast(){},alert:text=>warnings.push(text),
@@ -221,6 +245,7 @@ test('The editor keeps a failed write open and retries the same draft without du
  vm.runInContext(extractFunction(html,'submitMediaForm'),c);
  const first=c.submitMediaForm({preventDefault(){}});
  assert.equal(closed,0);
+ c.editorApplyRevision++; // The same draft can change while the write is pending.
  rejectSave(Error('On-device save failed'));await first;
  assert.equal(closed,0);assert.deepEqual(warnings,['On-device save failed']);
  const retry=c.submitMediaForm({preventDefault(){}});
@@ -236,7 +261,7 @@ test('The editor keeps a manually entered noon time even when verified data has 
  const $=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]??"",dataset:{}});return nodes.get(id);};
  const verified={episodeScheduleAvailable:true,nextEpisode:{airdate:'2026-12-17'},nextEpisodeTimeConfirmed:false,
    upcoming:{premiereDate:'2027-02-02',number:2},nextSeasonTimeConfirmed:false};
- const c=frontend({currentUser:{id:'owner'},editorApplyRevision:1,mediaForm:{},saveBtn:{},$,mediaItems:[previous],
+ const c=frontend({currentUser:{id:'owner'},editorApplyRevision:1,mediaForm:{querySelectorAll:()=>[]},saveBtn:{},$,mediaItems:[previous],
    freshEditorVerification:()=>verified,findTrackedDuplicate:()=>null,sameRecordWithoutUpdateTime:()=>false,
    render(){},closeEditor(){},persistLibrary:async()=>true,alert:text=>assert.fail(text)});
  vm.runInContext(extractFunction(html,'submitMediaForm'),c);

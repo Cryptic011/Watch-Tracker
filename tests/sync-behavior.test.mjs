@@ -287,6 +287,33 @@ test('A failed device write cannot upload an older cached copy and is retried be
  assert.equal(writes.length,1);assert.equal(writes[0].changes[0].set.notes,'new');assert.equal(db.records.get('library').items[0].notes,'new');assert.equal(db.records.get('library').dirty,false);
 });
 
+test('Manual and already-queued retries keep the edits from an aborted device write',async()=>{
+ for(const queued of [false,true]){
+  const base=[{id:'a',title:'A',platform:'Old',notes:'Old note'}];
+  const first=[{...base[0],platform:'New'}];
+  const later=[{...first[0],notes:'New note'}];
+  const shared=[{...base[0],favorite:true}]; // An unrelated, durable change from another tab.
+  const db=memoryDB({library:{key:'library',userId:'account',items:shared,cloudItems:base,cloudRevision:0,dirty:true}});
+  const app=harness({cacheDB:db,cloudBaseItems:base,mediaItems:first});
+  db.failNextWrite=true;
+  const original=app.queueLocalLibrarySave(app.createLibrarySnapshot(first));
+  const rejected=assert.rejects(original,/Interrupted device transaction/);
+  if(queued){
+   app.mediaItems=later;
+   app.queueLocalLibrarySave(app.createLibrarySnapshot(later));
+   await rejected;
+   await app.localSaveInFlight; // The queued write starts after the aborted one settles.
+  }else{
+   await rejected;
+   assert.equal(db.records.get('library').items[0].platform,'Old');
+   await app.queueLocalLibrarySave(app.createLibrarySnapshot(first));
+  }
+  assert.equal(db.records.get('library').items[0].platform,'New');
+  assert.equal(db.records.get('library').items[0].notes,queued?'New note':'Old note');
+  assert.equal(db.records.get('library').items[0].favorite,true);
+ }
+});
+
 test('A tab with a larger private sequence uploads the other tab\'s durable pending edit',async()=>{
  const base=[{id:'s',title:'Show',notes:'old'}],edited=[{...base[0],notes:'saved in tab A'}];
  const db=memoryDB({library:{key:'library',userId:'account',items:edited,json:JSON.stringify(edited),cloudItems:base,cloudRevision:0,dirty:true,localSequence:1,localWriter:'A',localRevision:11}});

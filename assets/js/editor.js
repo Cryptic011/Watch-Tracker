@@ -355,7 +355,7 @@
     $("modal-title").focus({preventScroll:true});
   }
   function openAdd(){
-    mediaForm._baseItem=null;mediaForm._saveNeedsRetry=false;
+    mediaForm._draftToken={};mediaForm._baseItem=null;mediaForm._saveNeedsRetry=false;
     clearTimeout(searchTimer);cancelSuggestionProgress();activeCatalogueController?.abort();activeCatalogueController=null;searchRequestId++;editorApplyRevision++;activeTitleSearchKey="";titleSuggestionsWanted=false;editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
     mediaForm.reset();
     resetUKAvailability();
@@ -370,7 +370,7 @@
 
   async function openEdit(id){
     const item=mediaItems.find(x=>String(x.id)===String(id));if(!item)return;
-    mediaForm._baseItem=cloneLibrarySnapshot([item])[0];mediaForm._saveNeedsRetry=false;
+    mediaForm._draftToken={};mediaForm._baseItem=cloneLibrarySnapshot([item])[0];mediaForm._saveNeedsRetry=false;
     clearTimeout(searchTimer);activeCatalogueController?.abort();activeCatalogueController=null;cancelSuggestionProgress();const editRequestId=++searchRequestId,editApplyRevision=++editorApplyRevision;activeTitleSearchKey="";titleSuggestionsWanted=false;editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
     const shouldApply=()=>editRequestId===searchRequestId&&editApplyRevision===editorApplyRevision&&String($("item-id").value)===String(item.id)&&!modal.classList.contains("hidden");
     $("item-id").value=item.id;$("tvmaze-id").value=item.tvmazeShowId||"";$("imdb-id").value=item.imdbId||"";$("release-year").value=item.releaseYear||"";
@@ -397,6 +397,7 @@
     }
   }
   function closeEditor(){
+    mediaForm._draftToken=null;
     resetUKAvailability();
     hideDuplicateWarning();clearTimeout(searchTimer);activeCatalogueController?.abort();activeCatalogueController=null;cancelSuggestionProgress();searchRequestId++;
     editorApplyRevision++;editorVerificationInFlight=null;titleSuggestionsWanted=false;
@@ -410,8 +411,11 @@
 
   async function submitMediaForm(e){
     e.preventDefault();if(!currentUser||saveBtn.disabled)return;saveBtn.disabled=true;saveBtn.textContent="Saving…";
-    const account=String(currentUser.id),draftRevision=typeof editorApplyRevision==="number"?editorApplyRevision:null;
-    const stillEditing=()=>String(currentUser?.id)===account&&(draftRevision===null||editorApplyRevision===draftRevision);
+    const account=String(currentUser.id),draftToken=mediaForm._draftToken;
+    const stillEditing=()=>String(currentUser?.id)===account&&mediaForm._draftToken===draftToken;
+    // Compare actual values, including programmatic choices and checkboxes.
+    // The availability picker is not saved; it copies its choice into platform.
+    const formValues=()=>JSON.stringify(Array.from(mediaForm.querySelectorAll("input:not(#item-id),select:not(#uk-platform),textarea"),field=>[field.id,field.value,field.type==="checkbox"?field.checked:null]));
     try{
       const existingId=$("item-id").value,id=existingId||uuid(),title=$("title").value.trim(),type=$("type").value;
       if(!title)throw new Error("Enter a title.");
@@ -481,6 +485,7 @@
         showDuplicateWarning(duplicate);showAppToast(`“${duplicate.title}” is already tracked.`,"warn");
         const duplicateError=new Error(`“${duplicate.title}” is already tracked.`);duplicateError.code="duplicate";throw duplicateError;
       }
+      const submittedItem=item;
       if(previous&&current&&previous!==current)item=mergeRecordChanges(previous,item,current);
       if(current&&!mediaForm._saveNeedsRetry&&sameRecordWithoutUpdateTime(item,current)){
         closeEditor();showAppToast("No changes to save.","success");return;
@@ -490,11 +495,23 @@
       // Keep the optimistic Library update, but keep the draft open until
       // the local write finishes. A retry must reuse the same title ID.
       $("item-id").value=String(id);
+      // Track the submitted fields (not incoming sync changes) as the new
+      // draft baseline so the next Save can intentionally revert a value.
+      mediaForm._baseItem=submittedItem;
+      const submittedValues=formValues();
+      // Keep late verification from rewriting this form during a save.
+      // Its result can still be used by the background metadata refresh.
+      editorApplyRevision++;
       render();
       try{await persistLibrary(mediaItems,{background:true,precleaned:true});}
       catch(error){if(stillEditing())mediaForm._saveNeedsRetry=true;throw error;}
       if(!stillEditing())return;
-      mediaForm._saveNeedsRetry=false;closeEditor();
+      mediaForm._saveNeedsRetry=false;
+      if(formValues()!==submittedValues){
+        showAppToast("Saved on this device. Tap Save again for your newer edits.");
+        return;
+      }
+      closeEditor();
       if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification});
     }catch(err){if(err?.code!=="duplicate"){console.error(err);if(stillEditing())alert(err.message||"Save failed. Your edit is still open.");}}
     finally{saveBtn.disabled=false;saveBtn.textContent="Save";}
