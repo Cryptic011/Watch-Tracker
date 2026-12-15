@@ -1168,7 +1168,10 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="collection"]').click();
   await searchTab.click();
   assert.equal(await page.locator('#discovery-view').isVisible(),true,'Search opens after leaving Settings');
-  assert.equal(await page.evaluate(()=>document.body.style.position),'fixed','the Library remains anchored behind the modal search backdrop');
+  assert.equal(await page.locator('#library-view').isVisible(),false,'the Library stays hidden while Search is open');
+  const outerSearchScroll=await page.evaluate(async()=>{window.scrollTo({top:300,behavior:'instant'});await new Promise(requestAnimationFrame);return window.scrollY;});
+  assert.equal(outerSearchScroll,0,'the Search screen itself does not scroll; only the results do');
+  await assertDockAligned('The dock stays put when entering Search after Settings');
   await navTab('collection').click();
   await page.locator('[data-tab="settings"]').click();
   await assertSettingsOnly();
