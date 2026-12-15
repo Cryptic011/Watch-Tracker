@@ -44,7 +44,7 @@ test("Actual editor save keeps legacy ticks and stored UTC while updating progre
     findTrackedDuplicate:()=>null,normalizeTitle:value=>value.toLowerCase(),sameRecordWithoutUpdateTime:()=>false,
     render(){},closeEditor(){},showAppToast(){},persistLibrary:async()=>{},alert:message=>{throw Error(message);}});
   $("next-episode-date").value=app.toLocalInput(previous.nextEpisodeDate);
-  vm.runInContext(html.slice(html.indexOf("async function submitMediaForm(e){"),html.indexOf("  mediaForm.addEventListener")),app);
+  vm.runInContext(extractFunction(html,"submitMediaForm"),app);
   await app.submitMediaForm({preventDefault(){}});
   assert.deepEqual(copy(app.mediaItems[0].watchedEpisodes),{1:[1,2,3,4,5,6]});
   assert.equal(app.mediaItems[0].nextEpisodeDate,previous.nextEpisodeDate);
@@ -202,7 +202,7 @@ test('Saving an older edit form preserves episode ticks received from another de
  const app=frontend({currentUser:{id:'test'},mediaForm:{_baseItem:{...base,platform:'Old'}},saveBtn:{},$,mediaItems:[remote],
   freshEditorVerification:()=>null,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},findTrackedDuplicate:()=>null,normalizeTitle:value=>value.toLowerCase(),sameRecordWithoutUpdateTime:()=>false,
   render(){},closeEditor(){},showAppToast(){},persistLibrary:async()=>{},alert:message=>{throw Error(message);}});
- vm.runInContext(html.slice(html.indexOf('async function submitMediaForm(e){'),html.indexOf('  mediaForm.addEventListener')),app);
+ vm.runInContext(extractFunction(html,"submitMediaForm"),app);
  await app.submitMediaForm({preventDefault(){}});
  assert.equal(app.mediaItems[0].platform,'New service');assert.deepEqual(copy(app.mediaItems[0].watchedEpisodes),remote.watchedEpisodes);assert.equal(app.mediaItems[0].curEp,6);
 });

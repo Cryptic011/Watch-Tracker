@@ -194,7 +194,11 @@ test("Announced episode totals do not become released episodes", () => {
 test("Browser scripts parse and notification links stay within the site", () => {
   const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0);
-  for(const [,source] of scripts)new vm.Script(source);
+  for(const [tag,source] of scripts){
+    if(tag.startsWith('<script type="application/json" id="watchlog-build">')){
+      assert.ok(JSON.parse(source).sha);
+    }else new vm.Script(source);
+  }
   const worker=fs.readFileSync(path.join(root,"sw.js"),"utf8");
   new vm.Script(worker);
   const context=vm.createContext({URL,self:{registration:{scope:"https://example.test/Watched-Tracker/"}}});
