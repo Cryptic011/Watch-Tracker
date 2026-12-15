@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 test('Workflow refresh joins deployment results by exact commit without replacing task notes',async()=>{
   const source=fs.readFileSync(new URL('../assets/js/app-core.js',import.meta.url),'utf8');
-  const code=source.slice(source.indexOf('  let pushStatusesInFlight=null;'),source.indexOf('  whatsNewButton.onclick='));
+  const code=source.slice(source.indexOf('  let pushStatusesInFlight=null;'),source.indexOf('  whatsNewButton.addEventListener'));
   const entries=[{commit:'a'.repeat(40),title:'Safari notification connection',changes:['Start subscription from the tap']},{commit:'b'.repeat(40),title:'Series navigation',changes:['Keep episode headings pinned']}];
   const run=(sha,number,path,conclusion)=>({head_sha:sha,head_branch:'main',run_number:number,run_attempt:1,id:number,path,conclusion,created_at:'2026-10-25T02:00:00Z',head_commit:{message:'Remote run title'}});
   const c=vm.createContext({AbortSignal,currentBuild:{commits:entries},APP_CHANGELOG_FULL:entries,statusBySha:new Map(),renderChangelogEntries(){},fetch:async url=>{assert.match(url,/workflows\/pages\.yml\/runs\?branch=main/);return {ok:true,json:async()=>({workflow_runs:[run(entries[0].commit,999,'.github/workflows/browser.yml','failure'),run(entries[0].commit,395,'.github/workflows/pages.yml','success'),run(entries[1].commit,394,'.github/workflows/pages.yml','failure')]})};}});
@@ -24,7 +24,7 @@ test('Curated release notes use commit hashes or explicit release-note trailer i
 
 test('A partial deploy history refresh keeps older packaged runs and release notes',async()=>{
  const source=fs.readFileSync(new URL('../assets/js/app-core.js',import.meta.url),'utf8');
- const code=source.slice(source.indexOf('  let pushStatusesInFlight=null;'),source.indexOf('  whatsNewButton.onclick='));
+ const code=source.slice(source.indexOf('  let pushStatusesInFlight=null;'),source.indexOf('  whatsNewButton.addEventListener'));
  const older={workflowRunNumber:375,workflowRunAttempt:1,workflowRunId:4,status:'failure'};
  const entries=[
   {commit:'a',workflowRuns:[older],workflowRunNumber:375,changes:['one']},

@@ -192,9 +192,8 @@
   function showDiscoveryDetail(item,trigger){
     if(!item)return;dismissTitleSearchKeyboard();discoveryDetailItem=item;discoveryReturnFocus=trigger;
     $("discovery-detail-title").textContent=item.title;
-    $("discovery-detail-body").innerHTML=`<div class="discovery-detail-intro">${discoveryPoster(item)}<div><p class="discovery-meta">${esc([item.year,item.format,item.detail].filter(Boolean).join(" · "))}</p>${discoveryDuplicate(item)?'<p class="discovery-added">✓ Already added</p>':""}</div></div><div data-discovery-description>${window.WatchLogGallery.descriptionMarkup(discoveryDescription(item)||"Checking verified sources…")}</div><p data-discovery-detail-source>${discoveryAttribution(item)}</p><button type="button" class="btn btn-primary btn-full" id="discovery-detail-add">${discoveryDuplicate(item)?"View in library":"Add to library"}</button>`;
+    $("discovery-detail-body").innerHTML=`<div class="discovery-detail-intro">${discoveryPoster(item)}<div><p class="discovery-meta">${esc([item.year,item.format,item.detail].filter(Boolean).join(" · "))}</p>${discoveryDuplicate(item)?'<p class="discovery-added">✓ Already added</p>':""}</div></div><div data-discovery-description>${window.WatchLogGallery.descriptionMarkup(discoveryDescription(item)||"Checking verified sources…")}</div><p data-discovery-detail-source>${discoveryAttribution(item)}</p><button type="button" class="btn btn-primary btn-full" id="discovery-detail-add" data-detail-add>${discoveryDuplicate(item)?"View in library":"Add to library"}</button>`;
     wireDiscoveryImages($("discovery-detail-body"));
-    $("discovery-detail-add").onclick=()=>addDiscoveryTitle(discoveryDetailItem);
     discoveryDialog.showModal();
     $("discovery-detail-body").querySelector("[data-discovery-description] p").classList.add("discovery-full-description");
     window.WatchLogGallery.wireDescriptions($("discovery-detail-body"));
@@ -213,17 +212,23 @@
     if(discoveryLoading)discoveryTimer=setTimeout(()=>void runTitleSearch(),350);
   });
   $("discovery-form").addEventListener("submit",event=>{event.preventDefault();dismissTitleSearchKeyboard();void runTitleSearch();});
-  $("discovery-retry").onclick=()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});};
-  $("discovery-search-global").onclick=()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});};
+  $("discovery-retry").addEventListener('click',()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});});
+  $("discovery-search-global").addEventListener('click',()=>{dismissTitleSearchKeyboard();void runTitleSearch({global:true});});
   $("discovery-library-results").addEventListener("click",event=>{const button=event.target.closest("[data-library-open]");if(button&&mediaItems.some(item=>String(item.id)===button.dataset.libraryOpen)){dismissTitleSearchKeyboard();openMediaRow(button.dataset.libraryOpen,button);}});
-  $("discovery-manual").onclick=()=>{if(!currentUser)return;openAdd();titleInput.value=discoveryInput.value.trim();titleInput.focus();};
-  document.querySelectorAll("[data-discovery-filter]").forEach(button=>button.onclick=()=>{dismissTitleSearchKeyboard();discoveryFilter=button.dataset.discoveryFilter;renderTitleSearch();if(discoveryInput.value.trim().length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==discoveryQuery&&!discoveryLibraryMatches().length)void runTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation(true);});
+  $("discovery-manual").addEventListener('click',()=>{if(!currentUser)return;openAdd();titleInput.value=discoveryInput.value.trim();titleInput.focus();});
+  $('discovery-format-filters').addEventListener('click',event=>{
+    const button=event.target.closest('[data-discovery-filter]');
+    if(!button)return;
+    dismissTitleSearchKeyboard();discoveryFilter=button.dataset.discoveryFilter;renderTitleSearch();if(discoveryInput.value.trim().length>=2&&!discoveryLoading&&discoveryGlobalCompleteQuery!==discoveryQuery&&!discoveryLibraryMatches().length)void runTitleSearch();if(typeof recordAppNavigation==="function")recordAppNavigation(true);});
   discoveryResults.addEventListener("click",event=>{
     const add=event.target.closest("[data-discovery-add]");if(add){addDiscoveryTitle(discoveryRows[Number(add.dataset.discoveryAdd)]);return;}
     const open=event.target.closest("[data-discovery-open]");if(open)showDiscoveryDetail(discoveryRows[Number(open.dataset.discoveryOpen)],open);
   });
-  $("discovery-close").onclick=()=>discoveryDialog.close();
-  discoveryDialog.addEventListener("click",event=>{if(event.target===discoveryDialog)discoveryDialog.close();});
+  $("discovery-close").addEventListener('click',()=>discoveryDialog.close());
+  discoveryDialog.addEventListener("click",event=>{
+    if(event.target.closest('[data-detail-add]'))addDiscoveryTitle(discoveryDetailItem);
+    else if(event.target===discoveryDialog)discoveryDialog.close();
+  });
   discoveryDialog.addEventListener("close",()=>{if(discoveryReturnFocus?.isConnected)discoveryReturnFocus.focus({preventScroll:true});discoveryReturnFocus=null;});
 
   $("discovery-view").addEventListener("keydown",event=>{

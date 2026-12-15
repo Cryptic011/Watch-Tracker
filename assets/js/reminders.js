@@ -227,7 +227,7 @@
     }catch(error){if(token===cloudSessionToken){const temporary=backgroundReminderPreference()==='on'&&(error.code==='network'||error.code==='timeout'||error.status>=500);setBackgroundReminderStatus(temporary?'Reminder activation is saved. Retrying the connection automatically.':error.message||"Could not connect reminders. Try reconnecting.",temporary?'':'error',temporary?'pending':pushSupportError()?"blocked":"repair");}}
     finally{backgroundReminderBusy=false;if(token===cloudSessionToken){enableBackgroundReminders.disabled=backgroundReminderConnection==="blocked";disableBackgroundReminders.disabled=false;const test=document.getElementById("test-background-reminder");if(test)test.disabled=backgroundReminderConnection!=="on";}}
   }
-  enableBackgroundReminders.onclick=()=>runBackgroundReminderAction(async token=>{
+  enableBackgroundReminders.addEventListener('click',()=>runBackgroundReminderAction(async token=>{
     // Safari requires subscribe() in the tap itself, before network/worker
     // awaits. Reusing a valid subscription also avoids needless revocation.
     const prepared=backgroundPushPrepared;
@@ -237,11 +237,11 @@
     if(token!==cloudSessionToken)return;
     backgroundReminderPreference("on");
     setBackgroundReminderStatus("Enabled — alerts can arrive when Watch Tracker is closed.","ok","on");
-  });
-  disableBackgroundReminders.onclick=()=>runBackgroundReminderAction(async()=>{
+  }));
+  disableBackgroundReminders.addEventListener('click',()=>runBackgroundReminderAction(async()=>{
     setBackgroundReminderStatus("Turning reminders off…","","on");
     await removeBackgroundPush();
-  });
+  }));
   document.getElementById("test-background-reminder")?.addEventListener("click",()=>runBackgroundReminderAction(async token=>{
     setBackgroundReminderStatus("Sending test reminder…","","on");
     // A delivery test is independent of library saves. Repair a missing local
@@ -343,7 +343,7 @@
     authToggle.classList.toggle("hidden",enabled);
     if(enabled){authTitle.textContent="Under Maintenance";authSub.textContent=maintenanceOwnerAccess?"Owner sign-in remains available.":"Watch Tracker will be back shortly.";}
   }
-  maintenanceOwnerAccessButton.onclick=()=>{maintenanceOwnerAccess=true;isSignUp=false;authPin.value="";updateAuthMode();authEmail.focus();};
+  maintenanceOwnerAccessButton.addEventListener('click',()=>{maintenanceOwnerAccess=true;isSignUp=false;authPin.value="";updateAuthMode();authEmail.focus();});
   let publicMaintenanceInFlight=null,publicMaintenanceCheckedAt=0;
   function refreshPublicMaintenance(){
     if(publicMaintenanceInFlight)return publicMaintenanceInFlight;
@@ -384,7 +384,7 @@
       return false;
     }
   }
-  saveMaintenance.onclick=async()=>{
+  saveMaintenance.addEventListener('click',async()=>{
     const message=maintenanceMessage.value.trim();
     if(message.length<8){maintenanceAdminStatus.textContent="Enter a maintenance message of at least 8 characters.";return;}
     saveMaintenance.disabled=true;maintenanceAdminStatus.textContent="Saving…";
@@ -397,7 +397,7 @@
       showAppToast(publicMaintenance.enabled?"Maintenance mode enabled.":"Maintenance mode disabled.",publicMaintenance.enabled?"warn":"success");
     }catch(error){maintenanceAdminStatus.textContent=error.message||"Could not update maintenance mode.";}
     finally{saveMaintenance.disabled=false;}
-  };
+  });
 
   let latestLocalSnapshot=null;
   function cacheName(userIdHash){return `WatchLogLocal_${userIdHash.slice(0,48)}`;}

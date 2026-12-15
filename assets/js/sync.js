@@ -999,9 +999,9 @@
     authToggle.textContent=isSignUp?"Already have an account? Sign in":"Create an account";
     renderAuthMaintenance();
   }
-  authToggle.onclick=()=>{isSignUp=!isSignUp;authPin.value="";updateAuthMode();if(isSignUp)prefillLegacyAccount().catch(console.warn);};
+  authToggle.addEventListener('click',()=>{isSignUp=!isSignUp;authPin.value="";updateAuthMode();if(isSignUp)prefillLegacyAccount().catch(console.warn);});
 
-  authForm.onsubmit=async e=>{
+  authForm.addEventListener('submit',async e=>{
     e.preventDefault();hideMessage();
     if(publicMaintenance.enabled&&!maintenanceOwnerAccess){renderAuthMaintenance();return;}
     const email=normalizeEmail(authEmail.value),pin=authPin.value;
@@ -1011,9 +1011,9 @@
     try{if(isSignUp)await registerPinAccount(authName.value.trim()||"User",email,pin);else await loginPinAccount(email,pin);}
     catch(err){console.error(err);if(err.code==="maintenance"||err.maintenance){maintenanceOwnerAccess=false;publicMaintenance={enabled:true,message:err.message||publicMaintenance.message};updateAuthMode();}else showMessage(err.message||"PIN account operation failed.","error");}
     finally{authSubmit.disabled=false;authSubmit.textContent=isSignUp?"Create account":"Sign in";}
-  };
+  });
 
-  logoutBtn.onclick=async()=>{
+  logoutBtn.addEventListener('click',async()=>{
     logoutBtn.disabled=true;
     // Stop focus/online repair from reconnecting while sign-out pauses delivery.
     backgroundReminderBusy=true;++backgroundReminderGeneration;
@@ -1023,9 +1023,9 @@
     try{if(cloudSessionToken)await pinApi("logout");}catch(_){}
     localStorage.removeItem(PIN_SESSION_KEY);await clearUserState();authPin.value="";isSignUp=false;updateAuthMode();showAuth();
     }finally{backgroundReminderBusy=false;logoutBtn.disabled=false;}
-  };
+  });
 
-  syncNowBtn.onclick=async()=>{
+  syncNowBtn.addEventListener('click',async()=>{
     const shortcut=$("settings-sync-shortcut"),hint=$("settings-sync-hint");
     if(navigator.onLine===false){
       const message="Connect to the internet to sync.";
@@ -1043,7 +1043,7 @@
       syncNowBtn.disabled=false;
       if(shortcut)shortcut.disabled=false;
     }
-  };
+  });
 
   document.getElementById("export-library-backup")?.addEventListener("click",()=>{
     const backup={format:"watchlog-library-backup",version:1,exportedAt:new Date().toISOString(),items:cloneLibrarySnapshot(mediaItems)};
@@ -1066,7 +1066,7 @@
     void refreshRemovedEditExport();
     showAppToast("A title was removed on another device. Export your unsynced edits from Account & Sync.","warn",8000);
   }
-  $("export-removed-edits").onclick=async()=>{
+  $("export-removed-edits").addEventListener('click',async()=>{
     const context={accountId:String(currentUser?.id||""),token:cloudSessionToken,generation:persistenceGeneration};
     try{
       const record=await cacheGet("removed-title-edits");
@@ -1076,7 +1076,7 @@
       const link=document.createElement("a");link.href=url;link.download="watch-tracker-removed-title-edits.json";link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch(error){if(activePersistenceContext(context))showAppToast("Could not export edits to removed titles.","warn");}
-  };
+  });
   function mergeImportedLibrary(savedItems, importedItems){
     const merged=[...savedItems];
     for(const item of importedItems){
@@ -1123,16 +1123,16 @@
     }catch(error){if(active()&&status)status.textContent=error.message||"Could not import this file.";}
   });
 
-  changePinBtn.onclick=async()=>{
+  changePinBtn.addEventListener('click',async()=>{
     const pin=newPinInput.value;if(!validPin(pin)){setSync("New PIN must be exactly 4 digits.","warn");return;}
     changePinBtn.disabled=true;
     try{await pinApi("change_pin",{pin});newPinInput.value="";setSync("PIN changed. Use the new PIN when signing in on other devices.","ok");}
     catch(e){console.error(e);setSync(e.message||"Could not change PIN.","warn");}
     finally{changePinBtn.disabled=false;}
-  };
+  });
 
-  userPill.onclick=()=>{goToTabHome("settings");showSettingsCategory("account",{focus:true});};
-  $("appearance-mode").onchange=e=>{const mode=e.target.value;safeWriteJSON(APPEARANCE_KEY,mode);applyAppearance(mode);};
+  userPill.addEventListener('click',()=>{goToTabHome("settings");showSettingsCategory("account",{focus:true});});
+  $("appearance-mode").addEventListener('change',e=>{const mode=e.target.value;safeWriteJSON(APPEARANCE_KEY,mode);applyAppearance(mode);});
 
   const SORT_KEY="watched_logger_sort_v1";
   const titleCollator=new Intl.Collator(undefined,{sensitivity:"base",numeric:true});

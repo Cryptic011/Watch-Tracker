@@ -54,11 +54,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const persistentButton=document.createElement('button');
 persistentButton.type='button';persistentButton.className='btn btn-secondary btn-full';persistentButton.textContent='Keep offline data on this device';
 $('refresh-offline-copy').after(persistentButton);
-persistentButton.onclick=async()=>{
+persistentButton.addEventListener('click',async()=>{
   persistentButton.disabled=true;
   try{
     const kept=await navigator.storage?.persist?.();
     $('offline-status').textContent=kept?'Offline data is protected from automatic storage cleanup on this device.':'Offline data is saved. This browser manages how long it is retained.';
   }catch(_){$('offline-status').textContent='This browser manages offline storage automatically.';}
   finally{persistentButton.disabled=false;}
-};
+});

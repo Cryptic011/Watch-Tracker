@@ -29,10 +29,22 @@ for(const entry of commits){
   if(runs.length){entry.workflowRuns=runs;entry.workflowRunNumber=runs[0].workflowRunNumber;entry.status=runs[0].status;}
 }
 if(Number.isInteger(releaseNumber)&&commits[0])commits[0].number=releaseNumber;
-const script='window.WATCHLOG_BUILD='+JSON.stringify({count:commits.length,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits}).replaceAll('<','\\u003c')+';\n';
-writeFileSync('build-info.js',script);
+const metadata=JSON.stringify({count:commits.length,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits}).replaceAll('<','\\u003c');
+writeFileSync('build-info.js','window.WATCHLOG_BUILD='+metadata+';\n');
 // Embed metadata so the page and changelog cannot cache different revisions.
 let html=readFileSync('index.html','utf8');
+// Keep the cascade identical to the unbuilt development page.
+const styles=['assets/css/app.css','assets/css/dashboard.css','assets/css/discovery.css','library-gallery.css','assets/css/experience.css'];
+const links=[...html.matchAll(/<link rel="stylesheet" href="([^"?]+)(?:\?[^"]*)?">/g)]
+  .filter(link=>!link[1].includes('://'));
+if(links.length!==styles.length||links.some((link,i)=>link[1]!==styles[i])){
+  throw Error('Local stylesheet order changed. Update the Pages bundle list.');
+}
+const css=styles.map(path=>readFileSync(path,'utf8')).join('\n');
+writeFileSync('assets/css/app-bundle.css',css);
+for(const [index,link] of links.entries()){
+  html=html.replace(link[0],index===0?'<link rel="stylesheet" href="assets/css/app-bundle.css">':'');
+}
 // Sync calls the library migration and identity helpers on every write.
 // Ship them as one deferred classic script so a missing request cannot
 // leave persistence running without its dependencies.
@@ -54,7 +66,7 @@ if(!html.includes(marker))throw new Error('Build metadata script marker missing'
 // hand-written query version was not changed. Keep external URLs untouched.
 const versionedHtml=html.replace(/\b(src|href)="([^"?#]+\.(?:js|css))(?:\?[^"#]*)?"/g,(attribute,name,path)=>
   /^(?:[a-z]+:|\/\/)/i.test(path)?attribute:`${name}="${path}?v=${commits[0].commit}"`);
-writeFileSync('index.html',versionedHtml.replace(`<script defer src="build-info.js?v=${commits[0].commit}"></script>`,()=>'<script>'+script+'</script>'));
+writeFileSync('index.html',versionedHtml.replace(`<script defer src="build-info.js?v=${commits[0].commit}"></script>`,()=>'<script type="application/json" id="watchlog-build">'+metadata+'</script>'));
 
 const builtHtml=readFileSync('index.html','utf8');
 const shellAssets=['index.html',...new Set([...builtHtml.matchAll(/\b(?:src|href)="([^"#]+\.(?:js|css|png|svg|webmanifest)(?:\?[^"#]*)?)"/g)].map(match=>match[1]).filter(path=>! /^(?:[a-z]+:|\/\/)/i.test(path)&&!path.startsWith('build-info.js')))];

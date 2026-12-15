@@ -151,9 +151,11 @@
       dialog.showModal();
     }catch(error){if(active())$('library-backup-status').textContent=error.message;}
   };
-  dialog.querySelector('[data-trakt-cancel]').onclick=()=>dialog.close();
-  dialog.querySelector('[data-trakt-confirm]').onclick=async event=>{
-    const button=event.currentTarget;button.disabled=true;
+  dialog.addEventListener('click',async event=>{
+    if(event.target.closest('[data-trakt-cancel]'))return dialog.close();
+    const button=event.target.closest('[data-trakt-confirm]');
+    if(!button||button.disabled)return;
+    button.disabled=true;
     const account=owner,sessionGeneration=generation;
     const active=()=>Boolean(account)&&String(currentUser?.id||'')===account&&persistenceGeneration===sessionGeneration;
     try{
@@ -168,6 +170,6 @@
       pending=[];
     }catch(error){if(active())dialog.querySelector('[data-trakt-status]').textContent=error.message||'Import could not be saved. Retry when storage is available.';}
     finally{button.disabled=false;}
-  };
+  });
   dialog.addEventListener('close',()=>{pending=[];setTimeout(applyPendingAppUpdate,0);});
 })(typeof window==='undefined'?globalThis:window);

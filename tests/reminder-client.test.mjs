@@ -32,7 +32,7 @@ function harness({permission='granted',missing=false}={}){
   vm.runInContext(source,context);
   return {context,enable,disable,status,testButton,label,calls,worker,
     check:()=>context.refreshBackgroundReminderStatus(),
-    reconnect:()=>enable.onclick(),test:()=>testButton.listeners.click(),off:()=>disable.onclick(),
+    reconnect:()=>enable.listeners.click(),test:()=>testButton.listeners.click(),off:()=>disable.listeners.click(),
     loseSubscription:()=>subscription=null,failStatus:()=>failStatus=true,expireTest:()=>expireTest=true,failLocal:()=>localFailure=true,
     disconnectServer:()=>serverEnabled=false,
     gateStatus:()=>{let release;statusGate=new Promise(resolve=>release=resolve);return release;},
@@ -152,11 +152,11 @@ test('A fresh device with granted browser permission still needs its own initial
 test('Sign-out pauses server delivery and preserves the same activated phone connection for sign-in',async()=>{
  const h=harness();await h.check();const original=h.stats().subscription;
  let finishLogout;const logoutGate=new Promise(resolve=>finishLogout=resolve);
- Object.assign(h.context,{logoutBtn:{},localSaveInFlight:null,cloudSaveInFlight:null,authPin:{value:''},updateAuthMode(){},showAuth(){},pinApi:async action=>{assert.equal(action,'logout');await logoutGate;},clearUserState:async()=>{h.context.currentUser=null;h.context.cloudSessionToken='';}});
+ Object.assign(h.context,{logoutBtn:{addEventListener(name,fn){this[name]=fn;}},localSaveInFlight:null,cloudSaveInFlight:null,authPin:{value:''},updateAuthMode(){},showAuth(){},pinApi:async action=>{assert.equal(action,'logout');await logoutGate;},clearUserState:async()=>{h.context.currentUser=null;h.context.cloudSessionToken='';}});
  h.context.localStorage.removeItem=()=>{};h.context.PIN_SESSION_KEY='session';
  const sync=fs.readFileSync(new URL('../assets/js/sync.js',import.meta.url),'utf8');
- vm.runInContext(sync.slice(sync.indexOf('  logoutBtn.onclick='),sync.indexOf('  syncNowBtn.onclick=')),h.context);
- const signingOut=h.context.logoutBtn.onclick();await new Promise(resolve=>setImmediate(resolve));
+ vm.runInContext(sync.slice(sync.indexOf('  logoutBtn.addEventListener'),sync.indexOf('  syncNowBtn.addEventListener')),h.context);
+ const signingOut=h.context.logoutBtn.click();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(await h.check(),false,'a foreground repair cannot re-enable delivery during sign-out');
  assert.equal(h.stats().serverEnabled,false);
  finishLogout();await signingOut;

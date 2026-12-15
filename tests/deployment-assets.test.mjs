@@ -8,8 +8,13 @@ import {execFileSync} from 'node:child_process';
 test('Each deployed script and stylesheet uses the current commit URL',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'watchlog-build-'));
   try{
+    const styles=["assets/css/app.css","assets/css/dashboard.css","assets/css/discovery.css","library-gallery.css","assets/css/experience.css"];
+    const styleTags=styles.map(file=>'<link rel="stylesheet" href="'+file+'">').join('\n');
+    fs.mkdirSync(path.join(dir,'assets/css'),{recursive:true});
+    for(const file of styles)fs.copyFileSync(new URL('../'+file,import.meta.url),path.join(dir,file));
     const original=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8')
-      .replace(/<script>window\.WATCHLOG_BUILD=[\s\S]*?<\/script>/,'<script defer src="build-info.js"></script>')
+      .replace(/<script type="application\/json" id="watchlog-build">[\s\S]*?<\/script>/,'<script defer src="build-info.js"></script>')
+      .replace(/<link rel="stylesheet" href="assets\/css\/app-bundle\.css[^"]*">/,styleTags)
       .replace(/<script defer src="assets\/js\/library-runtime\.js(?:\?[^"]*)?"><\/script>/,['sync','library','catalogue'].map(name=>'<script defer src="assets/js/'+name+'.js"></script>').join('\n'));
     fs.mkdirSync(path.join(dir,'assets/js'),{recursive:true});
     for(const name of ['sync','library','catalogue']){
@@ -29,7 +34,16 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
       const assets=[...built.matchAll(/(?:src|href)="([^"?]+\.(?:js|css))\?v=([^"#]+)"/g)].filter(m=>!m[1].startsWith('https:'));
       const build=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
       assert.ok(built.includes('<span id="quick-build" class="quick-status-chip">v'+(build.runNumber||build.releaseNumber)+':'+sha.slice(0,7)+'</span>'));
-      assert.equal(assets.length,21);
+      assert.equal(assets.length,17);
+      assert.match(built,/script-src 'self';/);
+      assert.doesNotMatch(built,/\son(?:click|change|submit|error|load|toggle|keydown)\s*=/i);
+      assert.deepEqual(assets.filter(asset=>asset[1].endsWith('.css')).map(asset=>asset[1]),['assets/css/app-bundle.css']);
+      assert.equal(fs.readFileSync(path.join(dir,'assets/css/app-bundle.css'),'utf8'),styles.map(file=>fs.readFileSync(path.join(dir,file),'utf8')).join('\n'));
+      const manifest=JSON.parse(fs.readFileSync(path.join(dir,'asset-manifest.json'),'utf8'));
+      assert.deepEqual(manifest.assets.filter(file=>file.includes('.css')),['assets/css/app-bundle.css?v='+sha]);
+      const embedded=built.match(/<script type="application\/json" id="watchlog-build">([\s\S]*?)<\/script>/);
+      assert.deepEqual(JSON.parse(embedded[1]),build);
+      assert.doesNotMatch(built,/<script>window\.WATCHLOG_BUILD/);
       assert.equal(assets.filter(m=>m[1]==='assets/js/library-runtime.js').length,1);
       const runtime=fs.readFileSync(path.join(dir,'assets/js/library-runtime.js'),'utf8');
       for(const fn of ['migratePlannedStatuses','cleanLibraryRecords','persistLibrary','render'])assert.ok(runtime.includes('function '+fn+'('));

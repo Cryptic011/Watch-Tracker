@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const source=fs.readFileSync(process.env.GALLERY_SOURCE||new URL('../library-gallery.js',import.meta.url),'utf8');
 function gallery({observer=true,results=[],item={id:'film',type:'Film',title:'The Batman',releaseYear:2022,imdbId:'tt1877830'},fetchImpl=()=>{throw Error('Unexpected direct lookup');}}={}){
   const observed=[],lookups=[];
-  const img={hidden:true,dataset:{art:`${item.type}:${item.imdbId||item.tvmazeShowId||item.id}`} ,set src(url){this.url=url;this.onload?.();}};
+  const img={addEventListener(name,fn){this[name]=fn;},getAttribute(){return this.url;},hidden:true,dataset:{art:`${item.type}:${item.imdbId||item.tvmazeShowId||item.id}`} ,set src(url){this.url=url;this.load?.();}};
   const box={querySelector:()=>img};img.parentElement=box;
   const host={classList:{add(){}},addEventListener(){},querySelectorAll:()=>[img]};
   let clock=Date.now();
@@ -36,7 +36,7 @@ test('Hidden images load when their visible poster cards enter the viewport',asy
 test('Both calendars keep watching offscreen covers through Home renders',async()=>{
   let intersect,disconnects=0;
   const watched=new Set(),requests=[],images=[12,13].map(id=>{
-    const img={hidden:true,isConnected:true,dataset:{art:`Series:${id}`},set src(url){assert.equal(this.loading,'eager');this.url=url;this.onload();}};
+    const img={addEventListener(name,fn){this[name]=fn;},getAttribute(){return this.url;},hidden:true,isConnected:true,dataset:{art:`Series:${id}`},set src(url){assert.equal(this.loading,'eager');this.url=url;this.load();}};
     img.parentElement={getClientRects:()=>[{}],querySelector:()=>img};return img;
   });
   const items=[12,13].map(id=>({id:String(id),type:'Series',title:'Show '+id,tvmazeShowId:String(id)}));
@@ -150,7 +150,7 @@ test('A sharp verified show cover falls back to its own smaller image on failure
  const app=gallery({item:reboot,fetchImpl:response({id:83211,name:reboot.title,image})});
  await new Promise(setImmediate);
  assert.equal(app.img.url,image.original);
- app.img.onerror();
+ app.img.error();
  assert.equal(app.img.url,image.medium);
  assert.equal(app.img.hidden,false);
 });

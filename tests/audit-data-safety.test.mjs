@@ -20,7 +20,7 @@ function load(names,globals={}){
 function registerImport(context){
  let handle;
  context.document={getElementById:id=>id==='import-library-backup'?{addEventListener(name,fn){handle=fn;}}:{textContent:''}};
- vm.runInContext(sync.slice(sync.indexOf('  document.getElementById("import-library-backup")'),sync.indexOf('  changePinBtn.onclick=')),context);
+ vm.runInContext(sync.slice(sync.indexOf('  document.getElementById("import-library-backup")'),sync.indexOf('  changePinBtn.addEventListener')),context);
  return handle;
 }
 const backup={format:'watchlog-library-backup',version:1,items:[{id:'original',title:'Example',type:'Series',releaseYear:'2003',imdbId:'tt0364845',notes:'Keep me',status:'Watching',date:'2026-11-01',watchedEpisodes:{1:[1,2]},episodeHistory:[{id:'event',season:1,episode:2,kind:'mark'}]}]};
@@ -188,14 +188,14 @@ test('Preview matching separates distinct TVDB and Trakt IDs when titles match',
 test('Importing into a completed series preserves its status and fills missing notes',async()=>{
  const nodes=new Map();
  const node=key=>{if(!nodes.has(key))nodes.set(key,{dataset:{},textContent:''});return nodes.get(key);};
- const dialog={dataset:{},setAttribute(){},querySelector:node,showModal(){},close(){},addEventListener(){}};
+ const dialog={dataset:{},setAttribute(){},querySelector:node,showModal(){},close(){},addEventListener(name,fn){if(name==="click")this.click=fn;}};
  const watched={...backup.items[0],status:'Watched',notes:'',watchedEpisodes:{1:[1,2,3]}};
  const c=load(['mergeEpisodeSetChanges','mergeEpisodeHistory','itemsAreDuplicate','mediaIdentityKind','identityReleaseYear','mergeImportedLibrary'],{document:{createElement:()=>dialog,body:{append(){}}},$:node,
   currentUser:{id:'A'},persistenceGeneration:1,mediaItems:[watched],cloneLibrarySnapshot:structuredClone,
   render(){},persistLibrary:async()=>{},deduplicateLibrary:items=>({items}),normalizeTitle:s=>s.toLowerCase(),toMillis:s=>Date.parse(s)||0,setTimeout});
  vm.runInContext(fs.readFileSync(new URL('../assets/js/library-import.js',import.meta.url),'utf8'),c);
  await c.WatchLogTrakt.previewFiles([{name:'example.json',size:100,text:async()=>JSON.stringify(backup)}]);
- await node('[data-trakt-confirm]').onclick({currentTarget:{}});
+ await dialog.click({target:{closest:selector=>selector==='[data-trakt-confirm]'?node(selector):null}});
  assert.equal(c.mediaItems[0].status,'Watched');
  assert.equal(c.mediaItems[0].notes,'Keep me');
 });

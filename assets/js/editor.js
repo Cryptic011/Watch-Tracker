@@ -320,7 +320,7 @@
     },280);
   });
   document.addEventListener("click",e=>{if(!titleInput.contains(e.target)&&!suggestList.contains(e.target)){clearTimeout(searchTimer);titleSuggestionsWanted=false;activeTitleSearchKey="";activeCatalogueController?.abort();activeCatalogueController=null;cancelSuggestionProgress();suggestList.classList.add("hidden");}});
-  typeSelect.onchange=()=>{
+  typeSelect.addEventListener('change',()=>{
     resetUKAvailability();
     clearTimeout(searchTimer);searchRequestId++;activeTitleSearchKey="";titleSuggestionsWanted=false;activeCatalogueController?.abort();activeCatalogueController=null;cancelSuggestionProgress();editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
     const film=typeSelect.value==="Film";
@@ -329,7 +329,7 @@
     filmSection.style.display=film?"flex":"none";
     if(film){clearAiringFields();if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";}
     else{setFilmReleaseInputs("");filmReleaseSource.value="";}
-  };
+  });
   const filmReleaseChanged=()=>{editorApplyRevision++;editorVerification=null;if(typeSelect.value==="Film")filmReleaseSource.value="Manual";updateFilmVerifyNote();};
   filmReleaseDate.addEventListener("input",filmReleaseChanged);
   $('film-release-time').addEventListener('input',filmReleaseChanged);
@@ -404,11 +404,11 @@
     // Let the submit handler enqueue its save before considering a reload.
     setTimeout(()=>applyPendingAppUpdate(),0);
   }
-  closeModal.onclick=closeEditor;modal.addEventListener("click",e=>{if(e.target===modal)closeEditor();});
+  closeModal.addEventListener('click',closeEditor);modal.addEventListener("click",e=>{if(e.target===modal)closeEditor();});
   modal.addEventListener("cancel",event=>{event.preventDefault();closeEditor();});
   saveBtn.addEventListener("click",event=>{event.preventDefault();mediaForm.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));});
 
-  mediaForm.onsubmit=async e=>{
+  async function submitMediaForm(e){
     e.preventDefault();if(!currentUser)return;saveBtn.disabled=true;saveBtn.textContent="Saving…";
     try{
       const existingId=$("item-id").value,id=existingId||uuid(),title=$("title").value.trim(),type=$("type").value;
@@ -492,8 +492,9 @@
       if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification});
     }catch(err){if(err?.code!=="duplicate"){console.error(err);alert(err.message||"Save failed.");}}
     finally{saveBtn.disabled=false;saveBtn.textContent="Save";}
-  };
-  deleteBtn.onclick=async()=>{
+  }
+  mediaForm.addEventListener('submit',submitMediaForm);
+  deleteBtn.addEventListener('click',async()=>{
     const id=$("item-id").value,index=mediaItems.findIndex(x=>String(x.id)===String(id)),item=mediaItems[index];if(!item)return;
     const generation=persistenceGeneration;
     confirmedLibraryDeletes.add(String(id));mediaItems=mediaItems.filter(x=>String(x.id)!==String(id));render();closeEditor();
@@ -506,7 +507,7 @@
         await persistLibrary(mediaItems,{background:true,precleaned:true});showAppToast("Title restored.");
       });
     }catch(error){showAppToast("Deletion could not be saved. Tap Sync Now to retry.","warn");}
-  };
+  });
 
   function pageScriptsReady(){
     // Retry the original document once, before login or edits. Keep deferred

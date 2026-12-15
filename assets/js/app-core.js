@@ -120,6 +120,12 @@
   let pendingDeploymentSha = "";
   let appUpdateApplyTimer = null;
   let appUpdateRetryTimer = null;
+  // Local development loads build-info.js. Pages embeds non-executable JSON.
+  const buildMetadata=document.getElementById('watchlog-build');
+  if(buildMetadata?.textContent){
+    try{window.WATCHLOG_BUILD=JSON.parse(buildMetadata.textContent);}
+    catch(error){console.warn('Build metadata unavailable',error);}
+  }
   const currentDeploymentSha = String(window.WATCHLOG_BUILD?.sha||"");
 
   function appHasOpenDraft(){
@@ -269,7 +275,7 @@
   if(reminderActivitySection)document.querySelector('#settings-view [data-settings-panel="reminders"]')?.appendChild(reminderActivitySection);
   const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h3>Import &amp; export</h3><p class="small-note">Import Trakt ZIP, JSON or CSV exports, or a Watch Tracker export. Export your library and watched history for safekeeping.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
   $("account-sync-card").appendChild(backupSection);
-  $("choose-library-backup").onclick=()=>$("import-library-backup").click();
+  $("choose-library-backup").addEventListener('click',()=>$("import-library-backup").click());
   const whatsNewButton=document.createElement("button");
   whatsNewButton.id="whats-new-button";whatsNewButton.type="button";whatsNewButton.className="whats-new-button";
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");
@@ -372,8 +378,8 @@
     })().finally(()=>{pushStatusesInFlight=null;});
     return pushStatusesInFlight;
   };
-  whatsNewButton.onclick=()=>{if(!changelogDialog._entriesRendered)renderChangelogEntries();changelogDialog.showModal();document.documentElement.classList.add("changelog-open");void loadPushStatuses();};
-  $("close-changelog").onclick=()=>changelogDialog.close();
+  whatsNewButton.addEventListener('click',()=>{if(!changelogDialog._entriesRendered)renderChangelogEntries();changelogDialog.showModal();document.documentElement.classList.add("changelog-open");void loadPushStatuses();});
+  $("close-changelog").addEventListener('click',()=>changelogDialog.close());
   changelogDialog.addEventListener("click",event=>{if(event.target===changelogDialog)changelogDialog.close();});
   changelogDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");whatsNewButton.focus();});
   const maintenanceEnabled=$("maintenance-enabled"),maintenanceMessage=$("maintenance-message"),saveMaintenance=$("save-maintenance"),maintenanceAdminStatus=$("maintenance-admin-status");
@@ -560,7 +566,7 @@
     clearTimeout(appToastTimer);appToast.textContent=text;appToast.className=`app-toast ${type}`;
     if(undo){
       const button=document.createElement("button");button.type="button";button.textContent="Undo";
-      button.onclick=async()=>{button.disabled=true;try{await undo();}catch(error){showAppToast(error.message||"Could not undo. Please try again.","warn");}};
+      button.addEventListener('click',async()=>{button.disabled=true;try{await undo();}catch(error){showAppToast(error.message||"Could not undo. Please try again.","warn");}});
       appToast.appendChild(button);
     }
     requestAnimationFrame(()=>appToast.classList.add("show"));
@@ -578,7 +584,7 @@
     if(duplicate)showDuplicateWarning(duplicate);else hideDuplicateWarning();
     return duplicate;
   }
-  openDuplicateBtn.onclick=()=>{const id=duplicateWarningItemId;hideDuplicateWarning();if(id){closeEditor();openMediaRow(id);}};
+  openDuplicateBtn.addEventListener('click',()=>{const id=duplicateWarningItemId;hideDuplicateWarning();if(id){closeEditor();openMediaRow(id);}});
   function uuid(){return crypto.randomUUID?crypto.randomUUID():`item_${Date.now()}_${Math.random().toString(36).slice(2)}`;}
   function toMillis(v){const n=new Date(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(v)?v+'Z':v||0).getTime();return Number.isFinite(n)?n:0;}
   function isEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v||"").trim());}

@@ -18,7 +18,7 @@ function harness(){
     modal:{classList:{add:()=>hidden=true}},
   });
   vm.runInContext(core.slice(core.indexOf('  function appHasOpenDraft('),core.indexOf('  async function checkForAppUpdate(')),c);
-  vm.runInContext(editor.slice(editor.indexOf('  function closeEditor('),editor.indexOf('  closeModal.onclick=')),c);
+  vm.runInContext(editor.slice(editor.indexOf('  function closeEditor('),editor.indexOf('  closeModal.addEventListener')),c);
   return {c,reloads:()=>reloads,flush:()=>{while(timers.length)timers.shift()();}};
 }
 test('Closing an editor retries a deferred refresh without waiting for focus',()=>{

@@ -240,16 +240,16 @@
     episodeTrackerLast.classList.toggle("unmarked",!watchedTotal&&!feedback);
     episodeTrackerLast.textContent=feedback?.label||(watchedTotal?`✓ ${watchedTotal} episode${watchedTotal===1?"":"s"} marked watched`:"No episodes have been marked watched yet.");
   }
-  document.getElementById("episode-watch-next").onclick=()=>{
+  document.getElementById("episode-watch-next").addEventListener('click',()=>{
     const item=mediaItems.find(row=>String(row.id)===activeEpisodeTrackerId),next=item&&nextWatchEpisode(item);
     if(next)void toggleEpisodeWatched(item.id,next.season,next.episode);
-  };
-  closeEpisodeTracker.onclick=closeEpisodeTrackerSheet;
+  });
+  closeEpisodeTracker.addEventListener('click',closeEpisodeTrackerSheet);
   episodeTrackerModal.addEventListener("click",event=>{if(event.target===episodeTrackerModal)closeEpisodeTrackerSheet();});
   document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!episodeTrackerModal.classList.contains("hidden"))closeEpisodeTrackerSheet();});
-  episodeTrackerSeason.onchange=()=>{activeEpisodeTrackerSeason=Number(episodeTrackerSeason.value||0);updateEpisodeTracker();};
+  episodeTrackerSeason.addEventListener('change',()=>{activeEpisodeTrackerSeason=Number(episodeTrackerSeason.value||0);updateEpisodeTracker();});
   episodeTrackerGrid.addEventListener("click",event=>{const button=event.target.closest("button[data-season][data-episode]");if(!button||!activeEpisodeTrackerId)return;toggleEpisodeWatched(activeEpisodeTrackerId,Number(button.dataset.season),Number(button.dataset.episode));});
-  episodeTrackerEdit.onclick=()=>{const id=activeEpisodeTrackerId;closeEpisodeTrackerSheet();if(id)openEdit(id);};
+  episodeTrackerEdit.addEventListener('click',()=>{const id=activeEpisodeTrackerId;closeEpisodeTrackerSheet();if(id)openEdit(id);});
   function recentAdditionTime(item){
     const time=Date.parse(item?.createdAt||'');
     return Number.isFinite(time)?time:0;
@@ -488,7 +488,10 @@
     }
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
-  tabBtns.forEach(button=>button.onclick=()=>goToTabHome(button.dataset.tab,button.dataset.tab==='collection'?'Series':''));
+  bottomTabs.addEventListener('click',event=>{
+    const button=event.target.closest('[data-tab]');
+    if(button&&tabBtns.includes(button))goToTabHome(button.dataset.tab,button.dataset.tab==='collection'?'Series':'');
+  });
   libraryView.addEventListener('click',event=>{
     const category=event.target.closest('[data-gallery-category]');
     if(category){
@@ -513,8 +516,8 @@
       document.querySelector('[data-gallery-category="'+type+'"]')?.focus({preventScroll:true});
     }
   });
-  pillBtns.forEach(b=>b.onclick=()=>{pillBtns.forEach(x=>x.classList.remove("active"));b.classList.add("active");if(typeof saveNavigationPosition==="function")saveNavigationPosition();activeFilter=b.dataset.filter;render();if(typeof recordAppNavigation==="function")recordAppNavigation();});
-  sortMode.onchange=e=>{activeSort=e.target.value;safeWriteJSON(SORT_KEY,activeSort);render();if(typeof recordAppNavigation==="function")recordAppNavigation();};
+  pillBtns.forEach(b=>b.addEventListener('click',()=>{pillBtns.forEach(x=>x.classList.remove("active"));b.classList.add("active");if(typeof saveNavigationPosition==="function")saveNavigationPosition();activeFilter=b.dataset.filter;render();if(typeof recordAppNavigation==="function")recordAppNavigation();}));
+  sortMode.addEventListener('change',e=>{activeSort=e.target.value;safeWriteJSON(SORT_KEY,activeSort);render();if(typeof recordAppNavigation==="function")recordAppNavigation();});
 
   const mediaSearchTextCache=new WeakMap();
   let renderFrame=0;
