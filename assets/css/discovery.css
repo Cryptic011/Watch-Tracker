@@ -26,7 +26,9 @@ html:has(#discovery-view:not(.hidden)),body:has(#discovery-view:not(.hidden)){ov
 
 .discovery-full-description{white-space:pre-line}
 
-html:has(#discovery-view:not(.hidden)),body:has(#discovery-view:not(.hidden)){overflow:hidden}
+/* Search has its own results scroller; don't lock the root viewport it
+   shares with the fixed bottom dock. The other page content is hidden. */
+body:has(#discovery-view:not(.hidden)){min-height:100dvh;padding-bottom:0}
 /* Keep the search field in place while results scroll behind the shared dock. */
 .discovery-view{position:fixed;left:0;right:0;top:0;height:100dvh;display:flex;align-items:flex-start;justify-content:center;padding:0;overflow:hidden;background:var(--bg);z-index:90;overscroll-behavior:none}
 .search-sheet{display:flex;flex-direction:column;width:min(100%,760px);height:var(--search-viewport-height,100dvh);max-height:calc(100% - var(--search-viewport-top,0px));margin-top:var(--search-viewport-top,0px);min-height:0;border:0;border-radius:0;background:var(--bg);overflow:hidden}

@@ -446,7 +446,16 @@ const server=http.createServer((req,res)=>{
   assert.ok(fixedDock.scroll>800,'the Library actually scrolled during the fixed-control test');
   assert.deepEqual(fixedDock.after,fixedDock.before,'the shared dock stays fixed while Library scrolls');
   const libraryScrollBeforeSearch=await page.evaluate(async()=>{window.scrollTo(0,160);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));return window.scrollY;});
+  const dock=page.locator('.bottom-tabs');
+  const dockBeforeSearch=await dock.boundingBox();
+  const rootOverflowBeforeSearch=await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY);
+  const assertDockAligned=async label=>{
+    const bounds=await dock.boundingBox();
+    for(const edge of ['x','y','width','height'])assert.ok(Math.abs(bounds[edge]-dockBeforeSearch[edge])<=1,label+': '+edge);
+  };
   await searchTab.click();
+  await assertDockAligned('Search opens with the same dock as Library');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),rootOverflowBeforeSearch,'Search does not lock the shared root viewport');
   assert.equal(await page.locator('#discovery-view').getAttribute('role'),'region');
   assert.equal(await searchTab.getAttribute('aria-current'),'page');
   assert.equal(new URL(page.url()).hash,'#/search');
@@ -469,7 +478,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('#discovery-query').value==='B');
   assert.equal(await searchTab.getAttribute('aria-current'),'page','Forward restores the Search query and tab');
   await searchTab.click();
-  assert.equal(await page.evaluate(()=>document.body.style.position),'fixed','Search controls its own scrolling');
+  assert.notEqual(await page.evaluate(()=>document.body.style.position),'fixed','Search keeps its own scroll area without fixing the whole body');
   await page.evaluate(()=>{
     window._searchOriginalViewport=Object.getOwnPropertyDescriptor(window,'visualViewport');
     window._searchKeyboardViewport={height:380,offsetTop:40};
@@ -492,7 +501,8 @@ const server=http.createServer((req,res)=>{
     window._searchKeyboardViewport.height=window.innerHeight;window._searchKeyboardViewport.offsetTop=40;
     window.dispatchEvent(new Event('resize'));
   });
-  assert.equal(await page.locator('.bottom-tabs').isVisible(),true,'navigation returns after keyboard dismissal');
+  assert.equal(await dock.isVisible(),true,'navigation returns after keyboard dismissal');
+  await assertDockAligned('Keyboard dismissal restores the dock to the same position');
   assert.equal(await page.locator('#discovery-view').evaluate(node=>node.style.getPropertyValue('--search-viewport-top')),'0px','stale iOS keyboard offsets are cleared');
   await page.evaluate(()=>{
     if(window._searchOriginalViewport)Object.defineProperty(window,'visualViewport',window._searchOriginalViewport);else delete window.visualViewport;
@@ -505,7 +515,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#discovery-view').isVisible(),true,'Escape leaves the Search page open');
   assert.equal(await page.locator('#discovery-query').evaluate(input=>input===document.activeElement),false,'closing search dismisses keyboard input');
   await navTab('calendar').click();
-  assert.notEqual(await page.evaluate(()=>document.body.style.position),'fixed','leaving Search releases the background scroll lock');
+  await assertDockAligned('Calendar uses the same dock position after Search');
   assert.equal(await searchTab.isVisible(),true,'Search remains in the dock on Calendar');
   await searchTab.click();
   assert.equal(await page.locator('[data-browse-format]').count(),0,'Search has no Movies/Series selection cards');
@@ -1158,7 +1168,10 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="collection"]').click();
   await searchTab.click();
   assert.equal(await page.locator('#discovery-view').isVisible(),true,'Search opens after leaving Settings');
-  assert.equal(await page.evaluate(()=>document.body.style.position),'fixed','the Library remains anchored behind the modal search backdrop');
+  assert.equal(await page.locator('#library-view').isVisible(),false,'the Library stays hidden while Search is open');
+  const outerSearchScroll=await page.evaluate(async()=>{window.scrollTo({top:300,behavior:'instant'});await new Promise(requestAnimationFrame);return window.scrollY;});
+  assert.equal(outerSearchScroll,0,'the Search screen itself does not scroll; only the results do');
+  await assertDockAligned('The dock stays put when entering Search after Settings');
   await navTab('collection').click();
   await page.locator('[data-tab="settings"]').click();
   await assertSettingsOnly();
