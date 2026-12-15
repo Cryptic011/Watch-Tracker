@@ -1,5 +1,5 @@
 /* Home, saved-library navigation and device continuity. */
-let homeRecommendationRequest=null,homeRecommendationRetryAt=0;
+let homeRecommendationRequest=null,homeRecommendationRetryAt=0,homeRecommendationFailure=null;
 function homeIsVisible(){return Boolean(currentUser&&currentTab==='library'&&!libraryOnlyPage&&!calendarOnlyPage);}
 function homeArtworkItem(item){return {...item,type:item.type||item.format||'Series',id:item.id||item.externalId||item.tvmazeId||item.imdbId,tvmazeShowId:item.tvmazeShowId||item.tvmazeId||(item.source==='tvmaze'?item.externalId:'')};}
 function homePoster(item,attributes,subtitle=''){
@@ -68,7 +68,11 @@ function renderHomeDashboard(){
   const cached=safeReadJSON(cacheKey,null);
   const recommendations=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
-  const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty">${navigator.onLine===false?'Connect to discover recommendations based on your library.':items.length?'Finding shows based on your library…':'Save a few shows to discover recommendations.'}</p>`;
+  const recommendationStatus=!items.length?'Save a few shows to discover recommendations.':
+    navigator.onLine===false?'Connect to discover recommendations based on your library.':
+    homeRecommendationFailure?.account===account&&homeRecommendationFailure.signature===signature?'Recommendations are temporarily unavailable.':
+    cached?.signature===signature?'No new recommendations match your library yet.':'Finding shows based on your library…';
+  const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty">${recommendationStatus}</p>`;
   const lead=continued[0],next=lead?.rank.next;
   const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${esc(lead.item.title)}</button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
   const fresh=new Map();
@@ -89,14 +93,14 @@ function renderHomeDashboard(){
     homeRecommendationRetryAt=Date.now()+60000;
     homeRecommendationRequest=pinApi('recommendations',{seeds,country:typeof releaseViewingCountry==='function'?releaseViewingCountry():'GB',exclude:items.slice(0,1000).map(item=>({title:item.title,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId}))}).then(result=>{
       if(String(currentUser?.id)!==account)return;
-      if(Array.isArray(result.results))safeWriteJSON(cacheKey,{items:result.results,savedAt:Date.now(),signature});
-    }).catch(()=>{}).finally(()=>{
+      if(!Array.isArray(result.results))throw Error('Invalid recommendation results');
+      homeRecommendationFailure=null;
+      safeWriteJSON(cacheKey,{items:result.results,savedAt:Date.now(),signature});
+    }).catch(()=>{
+      if(String(currentUser?.id)===account)homeRecommendationFailure={account,signature};
+    }).finally(()=>{
       homeRecommendationRequest=null;
-      if(String(currentUser?.id)===account&&homeIsVisible()){
-        renderHomeDashboard();
-        const empty=root.querySelector('.home-section .home-empty');
-        if(empty)empty.textContent='Recommendations are temporarily unavailable. Your library is ready to browse.';
-      }
+      if(String(currentUser?.id)===account&&homeIsVisible())renderHomeDashboard();
     });
   }
 }

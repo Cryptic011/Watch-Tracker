@@ -20,3 +20,27 @@ test('Film library genres influence show recommendations and feed failures keep 
  const result=await getRecommendations([{title:'Saved crime film',type:'Film',genres:['Crime'],weight:3}],async url=>{if(url.includes('/schedule'))throw Error('Provider unavailable');return [candidate];});
  assert.equal(result[0].title,candidate.name);assert.match(result[0].reason,/Saved crime film/);
 });
+
+test('Only the recommendation shelf reports an empty or failed recommendation lookup',async()=>{
+ const fs=await import('node:fs'),vm=await import('node:vm');
+ const source=fs.readFileSync(new URL('../assets/js/experience.js',import.meta.url),'utf8');
+ for(const result of [[{title:'New recommendation'}],[],new Error('Unavailable')]){
+  let wrongShelfMessage='';
+  const root={innerHTML:'',firstElementChild:true,addEventListener(){},
+   querySelector:()=>({set textContent(text){wrongShelfMessage=text;}})};
+  const cache=new Map();
+  const c=vm.createContext({$:()=>root,currentUser:{id:'a'},currentTab:'library',libraryOnlyPage:false,calendarOnlyPage:false,
+   navigator:{onLine:true},window:{},mediaItems:[{id:'saved',title:'Saved'}],recentAdditionTime:()=>1,isEpisodeTrackable:()=>false,
+   esc:String,calendarEvents:()=>({events:[]}),discoveryDuplicate:()=>false,
+   safeReadJSON:key=>cache.get(key),safeWriteJSON:(key,value)=>cache.set(key,value),
+   pinApi:async()=>{if(result instanceof Error)throw result;return {results:result};}});
+  vm.runInContext(source,c);
+  c.renderHomeDashboard();
+  await new Promise(setImmediate);
+  assert.equal(wrongShelfMessage,'','a recommendation response cannot rewrite the Continue Watching or Coming Up shelves');
+  assert.match(root.innerHTML,/Mark an episode watched to continue that show here/);
+  assert.match(root.innerHTML,/No saved releases in the next seven days/);
+  assert.match(root.innerHTML,result instanceof Error?/Recommended for you<\/h2><p[^>]*>Recommendations are temporarily unavailable/:
+   result.length?/Recommended for you.*New recommendation/:/Recommended for you<\/h2><p[^>]*>No new recommendations/);
+ }
+});
