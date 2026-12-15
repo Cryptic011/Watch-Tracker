@@ -36,12 +36,12 @@
         const line=document.createElement('div');line.className='notification-actions';
         const label=document.createElement('span');label.textContent=row.label+' · '+formatLocalDate(new Date(row.created_at));
         const remove=document.createElement('button');remove.type='button';remove.className='btn btn-secondary';remove.textContent='Remove';
-        remove.onclick=async()=>{remove.disabled=true;try{await pinApi('passkey_remove',{id:row.id});await list();}catch(error){$('passkey-status').textContent=message(error);remove.disabled=false;}};
+        remove.addEventListener('click',async()=>{remove.disabled=true;try{await pinApi('passkey_remove',{id:row.id});await list();}catch(error){$('passkey-status').textContent=message(error);remove.disabled=false;}});
         line.append(label,remove);$('passkey-list').append(line);
       }
     }catch(error){if(active())$('passkey-status').textContent=message(error);}
   }
-  button.onclick=async()=>{
+  button.addEventListener('click',async()=>{
     if(navigator.onLine===false){showMessage('Passkey sign-in needs a connection. Your saved session can reopen offline.');return;}
     button.disabled=true;hideMessage();
     try{
@@ -52,8 +52,8 @@
       await establishCloudSession(result,result.items||[],result.items||[]);
     }catch(error){showMessage(message(error));}
     finally{button.disabled=false;}
-  };
-  $('passkey-create').onclick=async()=>{
+  });
+  $('passkey-create').addEventListener('click',async()=>{
     const create=$('passkey-create'),pin=$('passkey-current-pin');create.disabled=true;
     try{
       const data=await pinApi('passkey_register_options',{pin:pin.value});pin.value='';
@@ -64,7 +64,7 @@
       await list();
     }catch(error){$('passkey-status').textContent=message(error);}
     finally{pin.value='';create.disabled=!supported;}
-  };
+  });
   window.refreshAccountPasskeys=list;
   newPinInput.addEventListener('input',()=>{$('passkey-status').textContent='Changing or resetting your PIN also revokes existing passkeys.';});
 })();

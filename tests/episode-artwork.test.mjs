@@ -163,10 +163,10 @@ test('A broken episode poster falls back to its own frame, then a placeholder if
   const context={esc:value=>String(value)};
   vm.runInNewContext(gallery.slice(gallery.indexOf('  function paintTrackerImage('),gallery.indexOf('  function episodeTitle(')),context);
   let image;
-  const container={set innerHTML(value){this.html=value;image=value.startsWith('<img')?{}:null;},querySelector:()=>image};
+  const container={set innerHTML(value){this.html=value;image=value.startsWith('<img')?{addEventListener(name,fn){this[name]=fn;}}:null;},querySelector:()=>image};
   context.paintTrackerImage(container,poster,'E1',still);
-  assert.ok(container.html.includes(poster));image.onerror();
-  assert.ok(container.html.includes(still));image.onerror();
+  assert.ok(container.html.includes(poster));image.error();
+  assert.ok(container.html.includes(still));image.error();
   assert.match(container.html,/No artwork available/);assert.match(container.html,/>E1</);
   assert.doesNotMatch(container.html,/<img/);
 });
@@ -210,13 +210,13 @@ test('A late image error cannot replace the current image',()=>{
   const context={esc:value=>String(value)};
   vm.runInNewContext(gallery.slice(gallery.indexOf('  function paintTrackerImage('),gallery.indexOf('  function episodeTitle(')),context);
   let image;
-  const container={set innerHTML(value){this.html=value;image=value.startsWith('<img')?{}:null;},querySelector:()=>image};
+  const container={set innerHTML(value){this.html=value;image=value.startsWith('<img')?{addEventListener(name,fn){this[name]=fn;}}:null;},querySelector:()=>image};
   context.paintTrackerImage(container,still,'E1');
   const oldImage=image;
   context.paintTrackerImage(container,poster,'E1',still);
-  oldImage.onerror();
+  oldImage.error();
   assert.ok(container.html.includes(poster));
-  image.onerror();
+  image.error();
   assert.ok(container.html.includes(still));
 });
 

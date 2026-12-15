@@ -9,7 +9,7 @@ import { introducedDuplicate, mayChangeTitleIdentity } from "./duplicate-titles.
 import { searchTMDbArtwork } from "./catalogue-artwork.mjs";
 
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-watchlog-session",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
@@ -24,7 +24,7 @@ const PIN_ITERATIONS = 350000;
 const SESSION_DAYS = 30;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
-const MAINTENANCE_ADMIN_HASH = "a9db2ce561a8b3d65766ef4d26ee235e58c269407104d13865546c5d5299420b";
+const MAINTENANCE_ADMIN_HASH = Deno.env.get("WATCHLOG_MAINTENANCE_ADMIN_HASH") ?? "";
 const DEFAULT_MAINTENANCE_MESSAGE = "Watched Logger is currently under maintenance. Please try again shortly.";
 const MAINTENANCE_CACHE_MS = 2_000;
 const CATALOG_CACHE_MS = 5 * 60 * 1000;
@@ -183,7 +183,13 @@ async function readMaintenance(fresh = false) {
   return value;
 }
 
+function matchesMaintenanceAdmin(candidate: string) {
+  if (!MAINTENANCE_ADMIN_HASH) return false;
+  return safeEqual(candidate, MAINTENANCE_ADMIN_HASH);
+}
+
 async function isMaintenanceAdmin(accountId: string) {
+  if (!MAINTENANCE_ADMIN_HASH) return false;
   const { data, error } = await db
     .from("watchlog_pin_accounts")
     .select("email")
@@ -191,7 +197,7 @@ async function isMaintenanceAdmin(accountId: string) {
     .single();
   if (error || !data) return false;
   const candidate = await sha256(`watchlog-maintenance-admin:${normalizeEmail(data.email)}`);
-  return safeEqual(candidate, MAINTENANCE_ADMIN_HASH);
+  return matchesMaintenanceAdmin(candidate);
 }
 
 async function createSession(accountId: string) {
@@ -261,7 +267,23 @@ function replacementChanges(before: any[],after: any[]) {
   return changes;
 }
 
+function allowedOrigin(origin: string | null): string | null {
+  if (origin === "https://cryptic011.github.io") return origin;
+  if (!origin || !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(origin)) return null;
+  return Number(origin.split(":")[2] ?? 80) <= 65535 ? origin : null;
+}
+
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  const allowed = allowedOrigin(origin);
+  // Jobs and non-browser clients send no Origin and still require normal authentication.
+  if (origin !== null && !allowed) return json({ error: "Origin not allowed" }, 403);
+  const response = await handleRequest(req);
+  if (allowed) response.headers.set("Access-Control-Allow-Origin", allowed);
+  return response;
+});
+
+async function handleRequest(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -360,7 +382,7 @@ Deno.serve(async (req: Request) => {
       // Do not reveal which email is allowed through maintenance before the PIN
       // has been verified successfully.
       const ownerCandidate = await sha256(`watchlog-maintenance-admin:${email}`);
-      const isOwnerLogin = safeEqual(ownerCandidate, MAINTENANCE_ADMIN_HASH);
+      const isOwnerLogin = matchesMaintenanceAdmin(ownerCandidate);
       if (maintenance.enabled && !isOwnerLogin) {
         return json({ error: maintenance.message, code: "maintenance", maintenance: true }, 503);
       }
@@ -559,4 +581,4 @@ Deno.serve(async (req: Request) => {
     }
     return json({ error: "WatchLog cloud service error." }, 500);
   }
-});
+}

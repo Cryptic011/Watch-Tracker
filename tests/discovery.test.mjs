@@ -71,7 +71,7 @@ test('Filters retain the query and full descriptions expand using native details
   const {c,$,filters}=harness();$('discovery-query').value='Title';
   c.searchAllTitles=async()=>[{title:'Series title',format:'Series',description:'Full description &amp; more.'},{title:'Film title',format:'Film'}];
   await c.runTitleSearch();assert.match($('discovery-results').innerHTML,/<details/);
-  filters[1].onclick();assert.match($('discovery-results').innerHTML,/Film title/);assert.doesNotMatch($('discovery-results').innerHTML,/Series title/);
+  $('discovery-format-filters').listeners.click({target:{closest:()=>filters[1]}});assert.match($('discovery-results').innerHTML,/Film title/);assert.doesNotMatch($('discovery-results').innerHTML,/Series title/);
   assert.equal($('discovery-query').value,'Title');assert.equal(c.discoveryDescription({description:'A &amp; B'}),'A & B');
 });
 test('Unchanged results do not rebuild posters or focused controls',async()=>{
@@ -210,7 +210,7 @@ test('A missing local match runs global search, while a one-character local quer
 });
 test('Format filters search globally when that format has no local match',async()=>{
  const {c,$,filters}=harness();let remote=0;c.mediaItems=[{id:'s',title:'Reacher',type:'Series'}];c.searchAllTitles=async()=>{remote++;return [{title:'Reacher film',format:'Film'}];};
- $('discovery-query').value='Reacher';await c.runTitleSearch();filters[1].onclick();
+ $('discovery-query').value='Reacher';await c.runTitleSearch();$('discovery-format-filters').listeners.click({target:{closest:()=>filters[1]}});
  await new Promise(resolve=>setImmediate(resolve));assert.equal(remote,1);assert.equal($('discovery-library').classList.hidden,true);assert.match($('discovery-results').innerHTML,/Reacher film/);
 });
 test('Opening a local result uses the saved record directly',()=>{

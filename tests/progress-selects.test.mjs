@@ -73,14 +73,14 @@ test("Saving a new show records zero ticks, then only the selected season's epis
     findTrackedDuplicate:()=>null,normalizeTitle:value=>value.toLowerCase(),sameRecordWithoutUpdateTime:()=>false,
     render(){},closeEditor(){},showAppToast(){},persistLibrary:async()=>{},alert:message=>{throw Error(message);}});
   const names=["toMillis","toLocalInput","storedDateFromInput","storedReleaseInput","episodeReleaseTimestamp","positiveEpisodeMap","isEpisodeTrackable","releasedEpisodeMap","normalizeWatchedEpisodeMap","progressWatchedEpisodeMap","highestWatchedEpisode","migratePlannedStatuses","knownSeasonTotal","isWeakFilmRecord"];
-  vm.runInContext(names.map(name=>extractFunction(html,name)).join("\n")+"\n"+html.slice(html.indexOf("mediaForm.onsubmit=async e=>{"),html.indexOf("  deleteBtn.onclick=")),app);
+  vm.runInContext(names.map(name=>extractFunction(html,name)).join("\n")+"\n"+extractFunction(html,"submitMediaForm"),app);
   $("title").value="Example";$("type").value="Series";$("status").value="Planned";
   app.applySeasonDataResult(schedule);
-  await app.mediaForm.onsubmit({preventDefault(){}});
+  await app.submitMediaForm({preventDefault(){}});
   assert.equal(app.mediaItems[0].watchedSeasons,0);
   assert.deepEqual(JSON.parse(JSON.stringify(app.mediaItems[0].watchedEpisodes)),{});
   $("item-id").value="new-show";$("cur-season").value="2";app.refreshEpisodeOptions(0);$("cur-ep").value="4";
-  await app.mediaForm.onsubmit({preventDefault(){}});
+  await app.submitMediaForm({preventDefault(){}});
   assert.equal(app.mediaItems[0].curSeason,2);assert.equal(app.mediaItems[0].curEp,4);
   assert.deepEqual(JSON.parse(JSON.stringify(app.mediaItems[0].watchedEpisodes)),{2:[1,2,3,4]});
 });

@@ -67,7 +67,7 @@ function renderLibraryFeatures(){
   root.classList.toggle('hidden',!continueVisible||!continueTotal);
   updateDashboardMarkup(root,rows.length?`<details class="dashboard-section continue-watching-section" data-dashboard-section="continue" aria-labelledby="continue-watching-title"><summary><h2 id="continue-watching-title">Continue Watching</h2><span class="continue-chevron" aria-hidden="true">⌄</span></summary><div class="continue-list">${shown.map(({item,next})=>`<article class="continue-row"><button type="button" class="continue-open" data-continue-open="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>Next · S${next.season} E${next.episode}</span>${progressStrip(item)}</button><button type="button" class="episode-quick-button" data-continue-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>${episodeLogBusy.has(String(item.id))?'Saving…':'Mark watched'}</button></article>`).join('')}</div>${continueTotal>8?`<button type="button" class="btn btn-secondary" data-continue-more>${continueExpanded?'Show fewer':'Show all '+continueTotal+' shows'}</button>`:''}</details>`:'');
 }
-$('library-collection-select').onchange=event=>{saveNavigationPosition();libraryScope=event.target.value;render();recordAppNavigation();};
+$('library-collection-select').addEventListener('change',event=>{saveNavigationPosition();libraryScope=event.target.value;render();recordAppNavigation();});
 $('continue-watching').addEventListener('click',event=>{
   const open=event.target.closest('[data-continue-open]');if(open){openMediaRow(open.dataset.continueOpen,open);return;}
   const mark=event.target.closest('[data-continue-mark]');if(mark){void toggleEpisodeWatched(mark.dataset.continueMark,Number(mark.dataset.season),Number(mark.dataset.episode));return;}
@@ -79,22 +79,22 @@ function openTitleLists(id){
   $('title-lists-options').innerHTML=collectionNames().map(name=>`<label class="list-choice"><input type="checkbox" value="${esc(name)}"${(item.lists||[]).includes(name)?' checked':''}><span>${esc(name)}</span></label>`).join('')||'<p>No custom lists yet. Create one below.</p>';
   $('title-new-list').value='';$('title-lists-status').textContent='';dialog.showModal();
 }
-$('save-title-lists').onclick=async()=>{
+$('save-title-lists').addEventListener('click',async()=>{
   const button=$('save-title-lists'),dialog=$('title-lists-dialog'),name=$('title-new-list').value.trim();
   const lists=[...new Set([...dialog.querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value).concat(name?[name]:[]))];
   if(lists.length>20||lists.some(value=>value.length>40)){ $('title-lists-status').textContent='Use up to 20 lists per title, with names up to 40 characters.';return; }
   button.disabled=true;
   try{if(await saveTitleOrganisation(dialog.dataset.item,{lists}))dialog.close();}
   finally{button.disabled=false;}
-};
-$('close-title-lists').onclick=()=>$('title-lists-dialog').close();
+});
+$('close-title-lists').addEventListener('click',()=>$('title-lists-dialog').close());
 
 let displayedRecoveryCode='';
 function showRecoveryCode(code){
   displayedRecoveryCode=String(code||'');$('recovery-code-output').textContent=displayedRecoveryCode;
   $('recovery-code-saved').checked=false;$('close-recovery-code').disabled=true;$('recovery-copy-status').textContent='';$('recovery-code-dialog').showModal();
 }
-$('generate-recovery-code').onclick=async()=>{
+$('generate-recovery-code').addEventListener('click',async()=>{
   const button=$('generate-recovery-code'),input=$('recovery-current-pin'),status=$('recovery-status');
   if(navigator.onLine===false){status.textContent='Connect to the internet to create a recovery code.';return;}
   if(!/^\d{4}$/.test(input.value)){status.textContent='Enter your current 4-digit PIN.';return;}
@@ -102,18 +102,18 @@ $('generate-recovery-code').onclick=async()=>{
   try{const result=await pinApi('recovery_generate',{pin:input.value});input.value='';status.textContent='Recovery code created. Creating another replaces the previous code.';showRecoveryCode(result.recoveryCode);}
   catch(error){status.textContent=error.message||'Recovery code could not be created.';}
   finally{input.value='';button.disabled=false;}
-};
-$('recovery-code-saved').onchange=event=>{$('close-recovery-code').disabled=!event.target.checked;};
-$('copy-recovery-code').onclick=async()=>{
+});
+$('recovery-code-saved').addEventListener('change',event=>{$('close-recovery-code').disabled=!event.target.checked;});
+$('copy-recovery-code').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(displayedRecoveryCode);$('recovery-copy-status').textContent='Copied. Store this somewhere safe outside Watch Tracker.';}
   catch(_){$('recovery-copy-status').textContent='Select and copy the code above.';}
-};
-$('close-recovery-code').onclick=()=>{displayedRecoveryCode='';$('recovery-code-output').textContent='';$('recovery-code-dialog').close();};
+});
+$('close-recovery-code').addEventListener('click',()=>{displayedRecoveryCode='';$('recovery-code-output').textContent='';$('recovery-code-dialog').close();});
 $('recovery-code-dialog').addEventListener('cancel',event=>{if(!$('recovery-code-saved').checked)event.preventDefault();});
 $('recovery-code-dialog').addEventListener('close',()=>{displayedRecoveryCode='';$('recovery-code-output').textContent='';setTimeout(applyPendingAppUpdate,0);});
-$('forgot-pin').onclick=()=>{$('recover-email').value=authEmail.value;$('recover-status').textContent='';$('recover-code').value='';$('recover-pin').value='';$('recover-account-dialog').showModal();};
-$('close-recover-account').onclick=()=>$('recover-account-dialog').close();
-$('recover-account-form').onsubmit=async event=>{
+$('forgot-pin').addEventListener('click',()=>{$('recover-email').value=authEmail.value;$('recover-status').textContent='';$('recover-code').value='';$('recover-pin').value='';$('recover-account-dialog').showModal();});
+$('close-recover-account').addEventListener('click',()=>$('recover-account-dialog').close());
+$('recover-account-form').addEventListener('submit',async event=>{
   event.preventDefault();const button=$('recover-submit'),status=$('recover-status');
   if(navigator.onLine===false){status.textContent='Account recovery needs an internet connection.';return;}
   button.disabled=true;status.textContent='Checking recovery code…';
@@ -123,7 +123,7 @@ $('recover-account-form').onsubmit=async event=>{
     showMessage('PIN reset. Sign in with your new PIN. Your old sessions and recovery code have been replaced.','success');showRecoveryCode(result.recoveryCode);
   }catch(error){status.textContent=error.message||'Account could not be recovered.';}
   finally{button.disabled=false;$('recover-code').value='';$('recover-pin').value='';}
-};
+});
 $('recover-account-dialog').addEventListener('close',()=>{$('recover-code').value='';$('recover-pin').value='';});
 
 function requestOfflineStatus(){
@@ -136,10 +136,10 @@ if(navigator.serviceWorker){
   navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='offline-status')$('offline-status').textContent=event.data.ready&&event.data.build===window.WATCHLOG_BUILD?.sha?'Ready for offline use on this device. Changes save locally and sync when connected.':event.data.ready?'A previous offline copy is ready. Update the offline copy to save this version.':'Preparing the offline copy. Keep the app open while connected.';});
   navigator.serviceWorker.addEventListener('controllerchange',requestOfflineStatus);requestOfflineStatus();
 }
-$('refresh-offline-copy').onclick=async()=>{
+$('refresh-offline-copy').addEventListener('click',async()=>{
   try{const registration=await navigator.serviceWorker?.getRegistration();if(registration)await registration.update();requestOfflineStatus();}
   catch(_){$('offline-status').textContent='Could not update the offline copy. Try again when connected.';}
-};
+});
 
 document.querySelectorAll('dialog[data-block-refresh]').forEach(dialog=>dialog.addEventListener('close',()=>setTimeout(applyPendingAppUpdate,0)));
 
@@ -154,20 +154,20 @@ function setupViewer(){
   if(!box){
     box=document.createElement('section');box.id='viewer-options';box.className='profile-card';
     panel.querySelector('h3').after(box);
-    box.onchange=e=>{
+    box.addEventListener('change',e=>{
       const field=e.target.dataset.pref;
       if(!field)return;
       viewerPrefs[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;
       safeWriteJSON(viewerKey,viewerPrefs);applyViewer();
-    };
-    box.onclick=e=>{
+    });
+    box.addEventListener('click',e=>{
       const move=e.target.closest('[data-move]');if(!move)return;
       const order=tabBtns.map(b=>b.dataset.tab),i=order.indexOf(move.dataset.name),j=i+Number(move.dataset.move);
       if(j<0||j>=order.length)return;
       [order[i],order[j]]=[order[j],order[i]];
       viewerPrefs.order=order;safeWriteJSON(viewerKey,viewerPrefs);applyViewer();
       box.querySelector('[data-name="'+move.dataset.name+'"]:not(:disabled)')?.focus();
-    };
+    });
   }
   box.innerHTML='<h3>Viewing preferences</h3><label>Open on <select data-pref="start">'+Object.entries(viewerTabs).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>'+
     [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<h3>Tab order</h3><div id="viewer-order"></div>';

@@ -10,7 +10,7 @@ import {
 } from "npm:web-push-neo@0.1.2";
 
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-watchlog-session",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
@@ -757,7 +757,23 @@ async function processCron(req: Request) {
   });
 }
 
+function allowedOrigin(origin: string | null): string | null {
+  if (origin === "https://cryptic011.github.io") return origin;
+  if (!origin || !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(origin)) return null;
+  return Number(origin.split(":")[2] ?? 80) <= 65535 ? origin : null;
+}
+
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  const allowed = allowedOrigin(origin);
+  // Jobs and non-browser clients send no Origin and still require normal authentication.
+  if (origin !== null && !allowed) return json({ error: "Origin not allowed" }, 403);
+  const response = await handleRequest(req);
+  if (allowed) response.headers.set("Access-Control-Allow-Origin", allowed);
+  return response;
+});
+
+async function handleRequest(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -1000,5 +1016,4 @@ Deno.serve(async (req: Request) => {
     console.error(error);
     return json({ error: "WatchLog reminder service error." }, 500);
   }
-});
-
+}

@@ -21,18 +21,22 @@ window.WatchLogGallery=(()=>{
     if(!url)return;
     if(img.getAttribute?.('src')===url&&(!img._galleryImageFailedAt||Date.now()-img._galleryImageFailedAt<60000))return;
     img._galleryImageFailedAt=0;
-    img.onload=()=>{img.hidden=false;img._galleryImageFailedAt=0;};
-    img.onerror=()=>{
-      img.hidden=true;img._galleryImageFailedAt=Date.now();
-      const id=img.dataset?.art,entry=cache.get(id);
-      if(!id||entry?.url!==url)return;
-      const alternate=safeImage(entry.alternate)||savedArt(img._galleryItem);
-      if(alternate&&alternate!==url){
-        cache.set(id,{url:alternate,checkedAt:Date.now()});
-        for(const target of artTargets.get(id)||[])applyImage(target,alternate);
-      }else cache.delete(id);
-      persistArt();
-    };
+    if(!img._artListeners){
+      img._artListeners=true;
+      img.addEventListener('load',()=>{img.hidden=false;img._galleryImageFailedAt=0;});
+      img.addEventListener('error',()=>{
+        const url=img.getAttribute('src');
+        img.hidden=true;img._galleryImageFailedAt=Date.now();
+        const id=img.dataset?.art,entry=cache.get(id);
+        if(!id||entry?.url!==url)return;
+        const alternate=safeImage(entry.alternate)||savedArt(img._galleryItem);
+        if(alternate&&alternate!==url){
+          cache.set(id,{url:alternate,checkedAt:Date.now()});
+          for(const target of artTargets.get(id)||[])applyImage(target,alternate);
+        }else cache.delete(id);
+        persistArt();
+      });
+    }
     // The parent card is observed for visibility. A hidden lazy image never
     // starts loading, so it cannot fire the load event that reveals it.
     img.loading='eager';img.decoding='async';img.src=url;
@@ -202,11 +206,11 @@ window.WatchLogGallery=(()=>{
     container._trackerImage=url;
     container.innerHTML=url?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`:placeholder;
     const image=container.querySelector('img');
-    if(image)image.onerror=()=>{
+    if(image)image.addEventListener('error',()=>{
       if(container.querySelector('img')!==image)return;
       if(fallback&&fallback!==url){container._trackerImage=null;paintTrackerImage(container,fallback,label);}
       else container.innerHTML=placeholder;
-    };
+    });
   }
   function episodeTitle(value){
     const title=String(value||'').trim();
@@ -431,14 +435,14 @@ window.WatchLogGallery=(()=>{
   function bindHistory(item){
     const history=dialog.querySelector('.watch-history');
     if(!history)return;
-    history.ontoggle=()=>{
+    history.addEventListener('toggle',()=>{
       if(!history.open||history.lastElementChild.childElementCount)return;
       const rows=(Array.isArray(item.episodeHistory)?item.episodeHistory:[]).filter(row=>row&&Number(row.season)>0&&Number(row.episode)>0).reverse();
       history.lastElementChild.innerHTML=rows.map(row=>{
         const time=new Date(row.watchedAt);
         return `<p>S${Number(row.season)} E${Number(row.episode)} · ${row.kind==='unmark'?'Unmarked':'Watched'} <time>${Number.isFinite(time.getTime())?time.toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short',timeZone:'UTC'}):'Date unknown'}</time></p>`;
       }).join('')||'<p>No dated episode activity recorded.</p>';
-    };
+    });
   }
   async function changeProgress(item,button,save){
     const section=dialog.querySelector('.gallery-season-list'),scrollTop=dialog.scrollTop;
@@ -509,7 +513,6 @@ window.WatchLogGallery=(()=>{
           nextButton.dataset.galleryWatchNext=`${next.season}:${next.episode}`;
           nextButton.setAttribute('aria-label',`Mark S${next.season} E${next.episode} watched`);
           nextButton.textContent=`Mark S${next.season} E${next.episode} watched`;
-          nextButton.onclick=()=>{const current=api.items().find(row=>String(row.id)===String(fresh.id)),candidate=current&&api.next?.(current);if(candidate)return changeProgress(current,nextButton,()=>api.toggleEpisode?.(current.id,candidate.season,candidate.episode));};
         }else{
           nextButton?.remove();
           if(Object.keys(releases).length&&!summary.querySelector('.gallery-caught-up')){const caughtUp=document.createElement('p');caughtUp.className='gallery-caught-up';caughtUp.setAttribute('role','status');caughtUp.textContent='All released episodes watched';summary.prepend(caughtUp);}
@@ -540,11 +543,9 @@ window.WatchLogGallery=(()=>{
       ].filter(([,value])=>value!=='');
       target.innerHTML=`<h3>${esc(item.title)}</h3>${descriptionMarkup(description||'A verified description is temporarily unavailable.')}${facts.length?`<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
       wireDescriptions(target);
-      const retry=target.querySelector('[data-gallery-retry-details]');if(retry)retry.onclick=()=>loadTitleDetails(item);
     }catch(_){
       if(target!==dialog.querySelector('[data-gallery-details]'))return;
       target.innerHTML='<p>Details are temporarily unavailable.</p><button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>';
-      target.querySelector('button').onclick=()=>loadTitleDetails(item);
     }
   }
   let episodeDescriptionDialog=null,episodeDescriptionSequence=0;
@@ -565,7 +566,7 @@ window.WatchLogGallery=(()=>{
     if(!descriptionObserver&&typeof ResizeObserver!=='undefined')descriptionObserver=new ResizeObserver(entries=>{for(const entry of entries)measure(entry.target.parentElement);});
     for(const node of root.querySelectorAll('.description-text')){
       const p=node.querySelector('p'),button=node.querySelector('[data-description-toggle]');
-      button.onclick=()=>{const expanded=node.classList.toggle('expanded');button.textContent=expanded?'Less':'More';button.setAttribute('aria-expanded',String(expanded));measure(node);};
+      if(!descriptionNodes.has(p))button.addEventListener('click',()=>{const expanded=node.classList.toggle('expanded');button.textContent=expanded?'Less':'More';button.setAttribute('aria-expanded',String(expanded));measure(node);});
       if(!descriptionNodes.has(p)){descriptionNodes.add(p);descriptionObserver?.observe(p);}
       requestAnimationFrame(()=>measure(node));
     }
@@ -696,23 +697,22 @@ window.WatchLogGallery=(()=>{
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
     const editTitle=()=>{if(closeDetail())api.edit(item.id);};
-    dialog.querySelector('[data-gallery-edit]').onclick=editTitle;
+    dialog.querySelector('[data-gallery-edit]').addEventListener('click',editTitle);
     if(show){
-      dialog.querySelector('[data-series-edit]').onclick=editTitle;
       dialog.querySelector('.gallery-art-meta').remove();
       dialog.querySelector('.gallery-detail-tabs').prepend(dialog.querySelector('#gallery-info-tab'));
     }
     const menu=dialog.querySelector('[data-gallery-action-menu]'),notes=dialog.querySelector('[data-gallery-notes-field]'),saveNotes=dialog.querySelector('[data-gallery-save-notes]');
     const editor=dialog.querySelector('[data-gallery-notes-editor]'),preview=dialog.querySelector('[data-gallery-notes-preview]'),notesStatus=dialog.querySelector('[data-gallery-notes-status]'),cancelNotes=dialog.querySelector('[data-gallery-cancel-notes]');
     const menuButton=dialog.querySelector('[data-gallery-menu]');
-    menuButton.onclick=event=>{event.preventDefault();event.stopPropagation();menu.classList.toggle('hidden');menuButton.setAttribute('aria-expanded',String(!menu.classList.contains('hidden')));};
-    dialog.querySelector('[data-gallery-notes]').onclick=()=>{
+    menuButton.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();menu.classList.toggle('hidden');menuButton.setAttribute('aria-expanded',String(!menu.classList.contains('hidden')));});
+    dialog.querySelector('[data-gallery-notes]').addEventListener('click',()=>{
       menu.classList.add('hidden');menuButton.setAttribute('aria-expanded','false');
       notes.value=savedNotes;notesStatus.textContent='';preview.classList.add('hidden');editor.classList.remove('hidden');
       editor.scrollIntoView({block:'start'});notes.focus({preventScroll:true});
-    };
-    cancelNotes.onclick=()=>{notes.value=savedNotes;editor.classList.add('hidden');preview.classList.toggle('hidden',!savedNotes);refreshCurrent();dialog.querySelector('[data-gallery-menu]')?.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();};
-    saveNotes.onclick=async()=>{
+    });
+    cancelNotes.addEventListener('click',()=>{notes.value=savedNotes;editor.classList.add('hidden');preview.classList.toggle('hidden',!savedNotes);refreshCurrent();dialog.querySelector('[data-gallery-menu]')?.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();});
+    saveNotes.addEventListener('click',async()=>{
       saveNotes.disabled=true;cancelNotes.disabled=true;saveNotes.textContent='Saving…';notesStatus.textContent='';
       try{
         const value=notes.value.trim();
@@ -721,11 +721,10 @@ window.WatchLogGallery=(()=>{
         if(value)preview.scrollIntoView({block:'start'});menuButton.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();
       }catch(_){notesStatus.textContent='Notes could not be saved. Your text is still here; please retry.';}
       finally{saveNotes.disabled=false;cancelNotes.disabled=false;saveNotes.textContent='Save notes';}
-    };
+    });
     if(show){
       preview.tabIndex=0;preview.setAttribute('role','button');preview.setAttribute('aria-label','View or edit notes');
-      preview.onclick=()=>dialog.querySelector('[data-gallery-notes]').click();
-      preview.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();preview.click();}};
+      preview.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();preview.click();}});
     }
     const tabs=[...dialog.querySelectorAll('[data-gallery-view]')];
     let detailsRequested=false;
@@ -735,26 +734,24 @@ window.WatchLogGallery=(()=>{
       for(const panel of dialog.querySelectorAll('[data-gallery-panel]'))panel.classList.toggle('hidden',panel.dataset.galleryPanel!==name);
     };
     tabs.forEach((tab,index)=>{
-      tab.onclick=()=>selectView(tab.dataset.galleryView);
-      tab.onkeydown=event=>{
+      tab.addEventListener('keydown',event=>{
         if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
         event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
         selectView(tabs[next].dataset.galleryView,true);
-      };
+      });
     });
-    dialog.querySelector('[data-gallery-delete]').onclick=async()=>{
+    dialog.querySelector('[data-gallery-delete]').addEventListener('click',async()=>{
       if(!confirm(`Delete ${item.title} from your library?`))return;
       const button=dialog.querySelector('[data-gallery-delete]');button.disabled=true;
       if(await api.remove?.(item.id))dialog.close();else{button.disabled=false;button.textContent='Delete failed — retry';}
-    };
+    });
     const retryEpisodes=dialog.querySelector('[data-gallery-retry-episodes]');
-    if(retryEpisodes)retryEpisodes.onclick=async()=>{
+    if(retryEpisodes)retryEpisodes.addEventListener('click',async()=>{
       retryEpisodes.disabled=true;retryEpisodes.textContent='Checking episode sources…';
       const updated=await Promise.resolve(api.refreshEpisodes?.(item,true)).catch(()=>false);
       if(!updated&&retryEpisodes.isConnected){retryEpisodes.disabled=false;retryEpisodes.textContent='Retry episode lookup';}
-    };
-    const watchNext=dialog.querySelector('[data-gallery-watch-next]');
-    if(watchNext)watchNext.onclick=()=>{
+    });
+    const markNext=watchNext=>{
       const current=api.items().find(row=>String(row.id)===String(item.id));if(!current)return;
       const candidate=api.next?.(current);if(!candidate){detail(current);return;}
       return changeProgress(current,watchNext,()=>api.toggleEpisode?.(current.id,candidate.season,candidate.episode));
@@ -766,7 +763,18 @@ window.WatchLogGallery=(()=>{
       if(event.target.matches('.gallery-season[open]'))dialog._populateSeason(event.target);
       updateSeriesHeaders();
     },true);
-    dialog.onclick=event=>{
+    // This body is replaced on each render. Delegate once for this title,
+    // including buttons inserted after metadata or progress updates.
+    dialog.querySelector('.gallery-detail-body').addEventListener('click',event=>{
+      const target=event.target;
+      if(target.closest('[data-series-edit]'))return editTitle();
+      if(target.closest('[data-gallery-lists]'))return api.lists?.(item.id);
+      if(target.closest('[data-gallery-retry-details]'))return loadTitleDetails(item);
+      if(show&&target.closest('[data-gallery-notes-preview]'))return dialog.querySelector('[data-gallery-notes]').click();
+      const tab=target.closest('[data-gallery-view]');
+      if(tab)return selectView(tab.dataset.galleryView);
+      const nextButton=target.closest('[data-gallery-watch-next]');
+      if(nextButton&&!nextButton.disabled)return markNext(nextButton);
       const heading=event.target.closest('.gallery-season>summary');
       if(heading&&!event.target.closest('button')){
         event.preventDefault();toggleSeasonDetails(heading.parentElement);return;
@@ -781,12 +789,11 @@ window.WatchLogGallery=(()=>{
         return changeProgress(item,button,()=>api.toggleEpisode?.(item.id,season,episode));
       }
       return changeProgress(item,button,()=>api.toggleSeason?.(item.id,Number(button.dataset.gallerySeason)));
-    };
+    });
     for(const [selector,field,on,off] of [['[data-gallery-favourite]','favorite','Remove favourite','Add to favourites'],['[data-gallery-archive]','archived','Unarchive','Archive']]){
       const button=dialog.querySelector(selector);
-      button.onclick=async()=>{const current=api.items().find(row=>String(row.id)===String(item.id));if(!current)return;button.disabled=true;const value=!current[field];try{if(await api.organise?.(item.id,{[field]:value}))button.textContent=value?on:off;}finally{button.disabled=false;}};
+      button.addEventListener('click',async()=>{const current=api.items().find(row=>String(row.id)===String(item.id));if(!current)return;button.disabled=true;const value=!current[field];try{if(await api.organise?.(item.id,{[field]:value}))button.textContent=value?on:off;}finally{button.disabled=false;}});
     }
-    dialog.querySelector('[data-gallery-lists]').onclick=()=>api.lists?.(item.id);
     observe(dialog,[item]);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;refreshDetailReminder();void loadTrackerArtwork(item);
     if(show){requestAnimationFrame(updateSeriesHeaders);void api.refreshEpisodes?.(item);}
   }
