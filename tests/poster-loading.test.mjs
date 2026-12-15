@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(process.env.GALLERY_SOURCE||new URL('../library-gallery.js',import.meta.url),'utf8');
-function gallery({observer=true,results=[],item={id:'film',type:'Film',title:'The Batman',releaseYear:2022,imdbId:'tt1877830'},fetchImpl=()=>{throw Error('Unexpected direct lookup');}}={}){
+function gallery({observer=true,imageEvent='load',results=[],item={id:'film',type:'Film',title:'The Batman',releaseYear:2022,imdbId:'tt1877830'},fetchImpl=()=>{throw Error('Unexpected direct lookup');}}={}){
   const observed=[],lookups=[];
-  const img={addEventListener(name,fn){this[name]=fn;},getAttribute(){return this.url;},hidden:true,dataset:{art:`${item.type}:${item.imdbId||item.tvmazeShowId||item.id}`} ,set src(url){this.url=url;this.load?.();}};
+  const img={addEventListener(name,fn){this[name]=fn;},getAttribute(){return this.url;},hidden:true,dataset:{art:`${item.type}:${item.imdbId||item.tvmazeShowId||item.id}`} ,set src(url){this.url=url;this[imageEvent]?.();}};
   const box={querySelector:()=>img};img.parentElement=box;
   const host={classList:{add(){}},addEventListener(){},querySelectorAll:()=>[img]};
   let clock=Date.now();
@@ -17,6 +17,23 @@ function gallery({observer=true,results=[],item={id:'film',type:'Film',title:'Th
   return {img,box,observed,lookups,mount,advance:ms=>{clock+=ms;}};
 }
 const poster='https://m.media-amazon.com/images/M/batman.jpg';
+test('The poster shimmer ends after a missing result, a cached load or an image error',async()=>{
+  let finish;
+  const pending=gallery({results:()=>new Promise(resolve=>{finish=resolve;})});
+  await new Promise(setImmediate);
+  assert.equal(pending.img.dataset.loading,'');
+  finish([]);
+  await new Promise(setImmediate);
+  assert.equal(pending.img.dataset.loading,undefined);
+
+  const item={id:'film',type:'Film',title:'The Batman',posterUrl:poster};
+  const saved=gallery({item});
+  assert.equal(saved.img.hidden,false);
+  assert.equal(saved.img.dataset.loading,undefined);
+  const broken=gallery({item,imageEvent:'error'});
+  assert.equal(broken.img.hidden,true);
+  assert.equal(broken.img.dataset.loading,undefined);
+});
 test('Saved teaser artwork is replaced by the current poster for the exact IMDb identity',async()=>{
   const app=gallery({item:{id:'film',type:'Film',title:'The Batman',releaseYear:2022,imdbId:'tt1877830',posterUrl:'https://m.media-amazon.com/teaser.jpg'},results:[{imdbId:'tt1877830',title:'The Batman',format:'Film',year:'2022',posterUrl:poster}]});
   await new Promise(setImmediate);assert.equal(app.img.url,poster);assert.deepEqual(app.lookups,['tt1877830']);

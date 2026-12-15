@@ -23,9 +23,10 @@ window.WatchLogGallery=(()=>{
     img._galleryImageFailedAt=0;
     if(!img._artListeners){
       img._artListeners=true;
-      img.addEventListener('load',()=>{img.hidden=false;img._galleryImageFailedAt=0;});
+      img.addEventListener('load',()=>{delete img.dataset.loading;img.hidden=false;img._galleryImageFailedAt=0;});
       img.addEventListener('error',()=>{
         const url=img.getAttribute('src');
+        delete img.dataset.loading;
         img.hidden=true;img._galleryImageFailedAt=Date.now();
         const id=img.dataset?.art,entry=cache.get(id);
         if(!id||entry?.url!==url)return;
@@ -39,6 +40,7 @@ window.WatchLogGallery=(()=>{
     }
     // The parent card is observed for visibility. A hidden lazy image never
     // starts loading, so it cannot fire the load event that reveals it.
+    if(img.hidden)img.dataset.loading='';
     img.loading='eager';img.decoding='async';img.src=url;
   }
   async function fetchArt(item,options){
@@ -103,10 +105,15 @@ window.WatchLogGallery=(()=>{
     while(active<3&&queue.length){const item=queue.shift(),id=key(item),targets=artTargets.get(id);
     if(!targets?.size||![...targets].some(img=>typeof img.parentElement?.getClientRects!=='function'||img.parentElement.getClientRects().length)){pending.delete(id);continue;}
     const options={};
+    // Keep any saved poster visible while checking for a newer one.
+    for(const img of targets)if(!img.getAttribute('src'))img.dataset.loading='';
     active++;fetchArt(item,options).catch(()=>'').then(url=>{
     cache.set(id,{url,...options,checkedAt:Date.now()});if(cache.size>250)cache.delete(cache.keys().next().value);
     if(url)persistArt();
-    artTargets.get(id)?.forEach(img=>applyImage(img,url));
+    artTargets.get(id)?.forEach(img=>{
+      if(!url&&!img.getAttribute('src'))delete img.dataset.loading;
+      applyImage(img,url);
+    });
   }).finally(()=>{active--;pending.delete(id);pump();});}}
   function observe(root,items){
     // Keep observing the other calendar and the Library when one surface
@@ -204,9 +211,13 @@ window.WatchLogGallery=(()=>{
     const placeholder=`<span class="gallery-artwork-placeholder" aria-label="No artwork available">${esc(label)}</span>`;
     if(container._trackerImage===url)return;
     container._trackerImage=url;
-    container.innerHTML=url?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`:placeholder;
+    container.innerHTML=url?`<img data-loading src="${esc(url)}" alt="" loading="lazy" decoding="async">`:placeholder;
     const image=container.querySelector('img');
-    if(image)image.addEventListener('error',()=>{
+    if(!image)return;
+    const reveal=()=>delete image.dataset.loading;
+    if(image.complete&&image.naturalWidth)reveal();
+    else image.addEventListener('load',reveal,{once:true});
+    image.addEventListener('error',()=>{
       if(container.querySelector('img')!==image)return;
       if(fallback&&fallback!==url){container._trackerImage=null;paintTrackerImage(container,fallback,label);}
       else container.innerHTML=placeholder;

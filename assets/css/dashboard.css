@@ -1,4 +1,5 @@
 .dashboard-section{margin:0 0 20px;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+.dashboard-section:not(.calendar-agenda),.schedule-shortcut,.release-card{box-shadow:var(--card-shadow)}
 .dashboard-section h2{font-size:1.1rem;margin:0 0 10px}.dashboard-section h3{font-size:.85rem;margin:12px 0 6px}
 .dashboard-note,.calendar-day p{font-size:.78rem;color:var(--muted);line-height:1.5;margin:7px 0}
 .dashboard-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
@@ -37,7 +38,7 @@
 @media(max-width:350px){.schedule-shortcuts{gap:9px}.schedule-shortcut{padding:13px;min-height:151px;border-radius:20px}.schedule-shortcut-copy strong{font-size:.92rem}}
 
 /* Weekly releases: compact, date-led schedule designed for narrow mobile screens. */
-.weekly-releases{padding:0!important;overflow:hidden;background:linear-gradient(180deg,#171a21 0%,var(--card) 170px);border-radius:24px!important}
+.weekly-releases{padding:0!important;overflow:hidden;background:linear-gradient(180deg,var(--inner),var(--card) 170px);border-radius:24px!important}
 .weekly-releases-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 17px 17px;border-bottom:1px solid var(--border)}
 .weekly-releases-heading h2{font-size:1.2rem;letter-spacing:-.035em;margin:3px 0 0}
 .weekly-eyebrow{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--blue2)}
@@ -63,7 +64,7 @@
 .release-progress-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--amber)}
 .release-progress-dot[data-behind-level="green"]{background:#39ff14;box-shadow:0 0 5px #39ff1466}
 .release-progress-dot[data-behind-level="red"]{background:var(--red)}
-.release-episode{font-size:.75rem;color:#b5bdca;line-height:1.35}
+.release-episode{font-size:.75rem;color:var(--muted);line-height:1.35}
 .release-platform{display:flex;align-items:center;gap:5px;min-width:0;margin-top:2px;color:var(--muted);font-size:.7rem;line-height:1.35;overflow-wrap:anywhere}
 .release-platform-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:var(--blue2)}
 .release-chevron{justify-self:end;color:#778296;font-size:1.35rem;line-height:1}
@@ -171,7 +172,7 @@
 .calendar-period{margin:0;padding:12px 0 2px;color:var(--muted);font-size:.78rem;font-weight:600}
 .calendar-agenda .release-week-list{padding:0}
 .calendar-agenda .release-day,.calendar-agenda .release-day.is-today{margin:18px 0 25px}
-.calendar-agenda .release-card{background:var(--inner);border-radius:14px;box-shadow:none}
+.calendar-agenda .release-card{background:var(--inner);border-radius:14px}
 .calendar-agenda .prior-releases{margin:22px 0 0;padding:0}
 .calendar-agenda .prior-releases .release-tba-count{background:none;border-radius:0;min-width:0;color:var(--muted)}
 
@@ -183,7 +184,11 @@
 .calendar-agenda .release-day-name{font-size:clamp(1.08rem,4.9vw,1.35rem);line-height:1.25;letter-spacing:-.025em}
 .calendar-agenda .release-card-copy{padding:14px 12px 14px 0;gap:5px}
 .calendar-agenda .release-card-copy strong{font-size:1.05rem}
-html[data-theme="light"] .calendar-agenda .release-card{background:#eef1f5}
+html[data-theme="light"] .release-card{background:var(--card);border-color:var(--border)}
+html[data-theme="light"] .release-card:active{background:var(--inner)}
+html[data-theme="light"] .release-state-badge{background:var(--selected-bg);color:var(--selected-text)}
+html[data-theme="light"] .release-state-badge[data-release-state="released"]{background:#dff7ec;color:var(--green)}
+html[data-theme="light"] .release-state-badge[data-release-state="excluded"]{background:#fff2d8;color:var(--amber)}
 @media(min-width:620px){.calendar-agenda .release-card{grid-template-columns:92px minmax(0,1fr);min-height:138px}.calendar-agenda .calendar-poster{width:92px;min-height:138px}}
 
 /* Keep Calendar compact while retaining the full poster and release details. */

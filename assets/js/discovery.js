@@ -62,7 +62,7 @@
   }
   function discoveryPoster(item){
     const image=discoveryImage(item.posterUrl),initials=String(item.title||"?").split(/\s+/).slice(0,2).map(word=>word[0]).join("");
-    return `<span class="discovery-poster"><span aria-hidden="true">${esc(initials)}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:""}</span>`;
+    return `<span class="discovery-poster"><span aria-hidden="true">${esc(initials)}</span>${image?`<img data-loading src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:""}</span>`;
   }
   function discoveryDescriptionMarkup(item){
     const description=discoveryDescription(item);
@@ -73,7 +73,12 @@
     return `<article class="discovery-card" data-discovery-row="${index}"><button type="button" class="discovery-poster-button" data-discovery-open="${index}" aria-label="Details for ${esc(item.title)}">${discoveryPoster(item)}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-discovery-open="${index}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${discoveryDescriptionMarkup(item)}<div class="discovery-actions"><span class="discovery-added${duplicate?"":" hidden"}" data-discovery-badge="${index}">✓ Already added</span><button type="button" data-discovery-add="${index}">${duplicate?"View in library":"+ Add"}</button></div></div></article>`;
   }
   function wireDiscoveryImages(root){
-    root.querySelectorAll(".discovery-poster img").forEach(img=>img.addEventListener("error",()=>{img.hidden=true;},{once:true}));
+    root.querySelectorAll(".discovery-poster img").forEach(img=>{
+      const reveal=()=>delete img.dataset.loading;
+      if(img.complete&&img.naturalWidth)reveal();
+      else img.addEventListener("load",reveal,{once:true});
+      img.addEventListener("error",()=>{img.hidden=true;reveal();},{once:true});
+    });
   }
   function renderTitleSearch(){
     $("discovery-format-filters")?.classList.toggle("hidden",!discoveryQuery.trim());
