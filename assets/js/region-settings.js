@@ -52,12 +52,12 @@ function releaseTimelineItem(original){
   if(!original||releaseClockItems.has(original))return original;
   const item=regionalScheduleItem(original);
   const rows=Array.isArray(item.scheduledEpisodeReleases)?item.scheduledEpisodeReleases:[];
-  const event=(raw,kind,season,number)=>regionalScheduleEvent(item,{raw,kind,season,number}).raw;
+  const event=(raw,kind,season,number,releaseTimeConfirmed)=>regionalScheduleEvent(item,{raw,kind,season,number,releaseTimeConfirmed}).raw;
   const episodeSeason=(raw,number)=>Number(rows.find(row=>String(row.raw||'')===String(raw||'')&&Number(row.number)===Number(number))?.season||item.airingSeason||item.curSeason||item.nextSeasonNum)||null;
   const result={...item,
-    nextEpisodeDate:event(item.nextEpisodeDate,'episode',episodeSeason(item.nextEpisodeDate,item.nextEpisodeNum),item.nextEpisodeNum),
-    latestEpisodeDate:event(item.latestEpisodeDate,'episode',episodeSeason(item.latestEpisodeDate,item.latestEpisodeNum),item.latestEpisodeNum),
-    nextSeasonDate:event(item.nextSeasonDate,'season',item.nextSeasonNum,item.nextSeasonNum),
+    nextEpisodeDate:event(item.nextEpisodeDate,'episode',episodeSeason(item.nextEpisodeDate,item.nextEpisodeNum),item.nextEpisodeNum,item.nextEpisodeTimeConfirmed===true),
+    latestEpisodeDate:event(item.latestEpisodeDate,'episode',episodeSeason(item.latestEpisodeDate,item.latestEpisodeNum),item.latestEpisodeNum,item.latestEpisodeTimeConfirmed===true),
+    nextSeasonDate:event(item.nextSeasonDate,'season',item.nextSeasonNum,item.nextSeasonNum,item.nextSeasonTimeConfirmed===true),
     seriesReleaseDate:event(item.seriesReleaseDate,'episode',1,1),
     scheduledEpisodeReleases:rows.map(row=>regionalScheduleEvent(item,{...row,kind:'episode'}))};
   releaseClockItems.add(result);
@@ -70,12 +70,13 @@ function releaseAvailableEpisodeMap(item,map,now=Date.now()){
     if(row.streamingUnconfirmed||Date.parse(row.raw)>now)pending.add(Number(row.season)+':'+Number(row.number));
   }
   for(const prefix of ['latest','next']){
-    const event=regionalScheduleEvent(item,{raw:item[prefix+'EpisodeDate']});
-    if(event.streamingUnconfirmed||Date.parse(timeline[prefix+'EpisodeDate'])>now){
-      const number=Number(item[prefix+'EpisodeNum']);
-      const row=(item.scheduledEpisodeReleases||[]).find(row=>Number(row.number)===number&&row.raw===item[prefix+'EpisodeDate']);
-      pending.add(Number(row?.season||item.airingSeason||item.curSeason||item.nextSeasonNum)+':'+number);
-    }
+    const raw=item[prefix+'EpisodeDate'],number=Number(item[prefix+'EpisodeNum']);
+    if(!raw||!number)continue;
+    const row=(item.scheduledEpisodeReleases||[]).find(row=>Number(row.number)===number&&row.raw===raw);
+    const season=Number(row?.season||item.airingSeason||item.curSeason||item.nextSeasonNum);
+    const event=regionalScheduleEvent(item,{...row,raw,kind:'episode',season,number,
+      releaseTimeConfirmed:row?.releaseTimeConfirmed===true||item[prefix+'EpisodeTimeConfirmed']===true});
+    if(event.streamingUnconfirmed||Date.parse(event.raw)>now)pending.add(season+':'+number);
   }
   // Release corrections must never erase a person's existing watch history.
   const watched=(season,number)=>(Array.isArray(item.watchedEpisodes?.[season])?item.watchedEpisodes[season].includes(number):Boolean(item.watchedEpisodes?.[season]?.[number]))||

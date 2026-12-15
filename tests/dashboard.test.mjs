@@ -594,3 +594,14 @@ test('Calendar timer reuses its precomputed boundary instead of rescanning episo
  assert.equal(c.recurringScheduleDelay([],now,[],next),6*60*60*1000);
  assert.equal(scans,0);
 });
+
+test('Calendar keeps a confirmed noon airtime when only the latest episode pointer is saved',()=>{
+ const c=app();vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const item={id:'noon',type:'Series',title:'Noon release',platform:'Disney+',broadcastPlatform:'Disney+',airingSeason:1,
+  latestEpisodeNum:2,latestEpisodeDate:'2026-12-16T12:00:00.000Z',latestEpisodeTimeConfirmed:true};
+ const now=new Date('2026-12-16T00:00:00.000Z'),result=c.calendarEvents([item],now,14);
+ assert.equal(result.events.length,1);
+ assert.equal(result.events[0].date.toISOString(),item.latestEpisodeDate);
+ assert.equal(result.events[0].dateOnly,false);
+});
