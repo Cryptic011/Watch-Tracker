@@ -242,14 +242,14 @@
 
   // Keyboard and browser chrome resize the visual viewport independently of
   // the layout viewport. Keep only results scrollable and preserve the page.
-  let titleSearchViewportState=null;
+  let titleSearchSheetOpen=false;
   function titleSearchViewportBounds(viewport,layoutHeight){
     const height=Math.max(1,Number(viewport?.height)||Number(layoutHeight)||1);
     const maximumOffset=Math.max(0,Number(layoutHeight)-height);
     return {height,top:Math.max(0,Math.min(Number(viewport?.offsetTop)||0,maximumOffset))};
   }
   function updateTitleSearchViewport(){
-    if(!titleSearchViewportState)return;
+    if(!titleSearchSheetOpen)return;
     const layoutHeight=Math.max(window.innerHeight||0,document.documentElement.clientHeight||0);
     const bounds=titleSearchViewportBounds(window.visualViewport,layoutHeight),sheet=$("discovery-view");
     sheet.style.setProperty('--search-viewport-top',bounds.top+'px');
@@ -257,20 +257,15 @@
     document.documentElement.classList?.toggle('search-keyboard-open',layoutHeight-bounds.height>120);
   }
   function setTitleSearchSheetOpen(open){
-    const body=document.body,sheet=$("discovery-view");
     if(open){
-      if(!titleSearchViewportState){
-        const properties=['position','top','left','width','overflow'];
-        titleSearchViewportState={x:window.scrollX||0,y:window.scrollY||0,styles:Object.fromEntries(properties.map(key=>[key,body.style[key]]))};
-        Object.assign(body.style,{position:'fixed',top:-titleSearchViewportState.y+'px',left:-titleSearchViewportState.x+'px',width:'100%',overflow:'hidden'});
-      }
+      titleSearchSheetOpen=true;
       updateTitleSearchViewport();
-    }else if(titleSearchViewportState){
-      const previous=titleSearchViewportState;titleSearchViewportState=null;
-      Object.assign(body.style,previous.styles);
-      sheet.style.removeProperty('--search-viewport-top');sheet.style.removeProperty('--search-viewport-height');
+    }else if(titleSearchSheetOpen){
+      titleSearchSheetOpen=false;
+      const sheet=$("discovery-view");
+      sheet.style.removeProperty('--search-viewport-top');
+      sheet.style.removeProperty('--search-viewport-height');
       document.documentElement.classList?.remove('search-keyboard-open');
-      window.scrollTo({left:previous.x,top:previous.y,behavior:'instant'});
     }
   }
   if(typeof window!=='undefined'){
