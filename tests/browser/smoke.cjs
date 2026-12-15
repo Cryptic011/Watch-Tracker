@@ -640,6 +640,52 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>mediaItems[0]?.platform==='Cinema'&&!cloudSaveInFlight&&!localSaveInFlight&&!queuedCloudSnapshot&&!queuedLocalSnapshot,null,{timeout:10000});assert.equal(items[0].platform,'Cinema');
   assert.equal(items[0].filmReleaseDate,'2020-02-14T08:30:00.000Z','the real film form saves the confirmed GMT instant');
   await page.evaluate(()=>openEdit(mediaItems[0].id));assert.equal(await page.locator('#film-release-date').inputValue(),'2020-02-14');assert.equal(await page.locator('#film-release-time').inputValue(),'08:30');await page.locator('#close-modal').click();
+  phase='editor local write races';
+  const editor=page.locator('#modal'),save=page.locator('#save-btn'),platform=page.locator('#platform');
+  const holdLocalWrite=()=>page.evaluate(()=>{
+   const original=saveCache;
+   window.finishEditorWrite=null;
+   saveCache=async (...args)=>{
+    saveCache=original;
+    const succeeds=await new Promise(resolve=>{window.finishEditorWrite=resolve;});
+    if(!succeeds)throw new Error('Test: on-device save failed');
+    return original(...args);
+   };
+  });
+  const waitForHeldWrite=()=>page.waitForFunction(()=>typeof window.finishEditorWrite==='function');
+  const finishLocalWrite=succeeds=>page.evaluate(value=>window.finishEditorWrite(value),succeeds);
+  const waitForSync=()=>page.waitForFunction(()=>!localSaveInFlight&&!cloudSaveInFlight&&!queuedCloudSnapshot&&!queuedLocalSnapshot);
+  await page.evaluate(()=>openEdit(mediaItems[0].id));
+  await platform.fill('First platform');
+  await holdLocalWrite();await save.click();await waitForHeldWrite();
+  assert.equal(await save.isDisabled(),true,'the same draft cannot submit twice during a write');
+  await platform.fill('Cinema'); // An intentional revert to the value from before the first save.
+  await finishLocalWrite(true);await waitForSync();
+  assert.equal(await editor.isVisible(),true,'a newer platform edit must stay open');
+  assert.equal(await platform.inputValue(),'Cinema');
+  assert.equal(items[0].platform,'First platform','only the submitted value was in the first write');
+  await save.click();await editor.waitFor({state:'hidden'});await waitForSync();
+  assert.equal(items[0].platform,'Cinema','the next Save persists the revert rather than confusing it with a stale field');
+
+  await page.evaluate(()=>openEdit(mediaItems[0].id));
+  await platform.fill('Retry platform');
+  await holdLocalWrite();await save.click();await waitForHeldWrite();
+  await page.locator('#film-release-date').fill('2020-02-15');
+  await page.locator('#film-release-date').fill('2020-02-14');
+  const failedWriteNotice=page.waitForEvent('dialog',{timeout:5000}).then(async dialog=>{
+   const message=dialog.message();await dialog.accept();return message;
+  });
+  const [failureMessage]=await Promise.all([failedWriteNotice,finishLocalWrite(false)]);
+  assert.equal(failureMessage,'Test: on-device save failed');
+  await page.waitForFunction(()=>!document.querySelector('#save-btn').disabled);
+  assert.equal(await editor.isVisible(),true,'a failed write still belongs to this draft after its fields change');
+  assert.equal(items[0].platform,'Cinema');
+  await holdLocalWrite();await save.click();await waitForHeldWrite();
+  assert.equal(await editor.isVisible(),true,'retry must wait for a new local write even when the optimistic value matches');
+  await finishLocalWrite(true);await editor.waitFor({state:'hidden'});await waitForSync();
+  assert.equal(items[0].platform,'Retry platform');
+  assert.equal(items[0].filmReleaseDate,'2020-02-14T08:30:00.000Z');
+
   // Seed a verified schedule through the same persistence code used by imports.
   phase='episode tracking';
   await page.evaluate(async()=>{

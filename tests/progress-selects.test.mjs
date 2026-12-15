@@ -67,12 +67,12 @@ test("Opening an existing show populates options before restoring saved progress
 
 test("Saving a new show records zero ticks, then only the selected season's episodes",async()=>{
   const {app,$}=harness();
-  Object.assign(app,{currentUser:{id:"test"},mediaForm:{},saveBtn:{},mediaItems:[],uuid:()=>"new-show",
+  Object.assign(app,{currentUser:{id:"test"},editorApplyRevision:0,mediaForm:{querySelectorAll:()=>[]},saveBtn:{},mediaItems:[],uuid:()=>"new-show",
     nowISO:()=>"2026-09-08T12:00:00Z",localISODate:()=>"2026-09-08",
     freshEditorVerification:()=>schedule,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},
     findTrackedDuplicate:()=>null,normalizeTitle:value=>value.toLowerCase(),sameRecordWithoutUpdateTime:()=>false,
     render(){},closeEditor(){},showAppToast(){},persistLibrary:async()=>{},alert:message=>{throw Error(message);}});
-  const names=["toMillis","toLocalInput","storedDateFromInput","storedReleaseInput","storedReleaseTimeConfirmed","episodeReleaseTimestamp","positiveEpisodeMap","isEpisodeTrackable","releasedEpisodeMap","normalizeWatchedEpisodeMap","progressWatchedEpisodeMap","highestWatchedEpisode","migratePlannedStatuses","knownSeasonTotal","isWeakFilmRecord"];
+  const names=["canonicalRecordJSON","sameSyncValue","mergeEpisodeSetChanges","mergeEpisodeHistory","mergeRecordChanges","toMillis","toLocalInput","storedDateFromInput","storedReleaseInput","storedReleaseTimeConfirmed","episodeReleaseTimestamp","positiveEpisodeMap","isEpisodeTrackable","releasedEpisodeMap","normalizeWatchedEpisodeMap","progressWatchedEpisodeMap","highestWatchedEpisode","migratePlannedStatuses","knownSeasonTotal","isWeakFilmRecord"];
   vm.runInContext(names.map(name=>extractFunction(html,name)).join("\n")+"\n"+extractFunction(html,"submitMediaForm"),app);
   $("title").value="Example";$("type").value="Series";$("status").value="Planned";
   app.applySeasonDataResult(schedule);

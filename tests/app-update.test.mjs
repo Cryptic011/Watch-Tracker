@@ -15,7 +15,7 @@ function harness(){
     resetUKAvailability(){},hideDuplicateWarning(){},cancelSuggestionProgress(){},searchTimer:null,
     activeCatalogueController:null,searchRequestId:0,editorApplyRevision:0,editorVerificationInFlight:null,
     titleSuggestionsWanted:false,activeTitleSearchKey:'',suggestList:{classList:{add(){}}},
-    modal:{classList:{add:()=>hidden=true}},
+    mediaForm:{},modal:{classList:{add:()=>hidden=true}},
   });
   vm.runInContext(core.slice(core.indexOf('  function appHasOpenDraft('),core.indexOf('  async function checkForAppUpdate(')),c);
   vm.runInContext(editor.slice(editor.indexOf('  function closeEditor('),editor.indexOf('  closeModal.addEventListener')),c);
