@@ -355,7 +355,7 @@
     $("modal-title").focus({preventScroll:true});
   }
   function openAdd(){
-    mediaForm._baseItem=null;
+    mediaForm._baseItem=null;mediaForm._saveNeedsRetry=false;
     clearTimeout(searchTimer);cancelSuggestionProgress();activeCatalogueController?.abort();activeCatalogueController=null;searchRequestId++;editorApplyRevision++;activeTitleSearchKey="";titleSuggestionsWanted=false;editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
     mediaForm.reset();
     resetUKAvailability();
@@ -370,7 +370,7 @@
 
   async function openEdit(id){
     const item=mediaItems.find(x=>String(x.id)===String(id));if(!item)return;
-    mediaForm._baseItem=cloneLibrarySnapshot([item])[0];
+    mediaForm._baseItem=cloneLibrarySnapshot([item])[0];mediaForm._saveNeedsRetry=false;
     clearTimeout(searchTimer);activeCatalogueController?.abort();activeCatalogueController=null;cancelSuggestionProgress();const editRequestId=++searchRequestId,editApplyRevision=++editorApplyRevision;activeTitleSearchKey="";titleSuggestionsWanted=false;editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
     const shouldApply=()=>editRequestId===searchRequestId&&editApplyRevision===editorApplyRevision&&String($("item-id").value)===String(item.id)&&!modal.classList.contains("hidden");
     $("item-id").value=item.id;$("tvmaze-id").value=item.tvmazeShowId||"";$("imdb-id").value=item.imdbId||"";$("release-year").value=item.releaseYear||"";
@@ -409,7 +409,9 @@
   saveBtn.addEventListener("click",event=>{event.preventDefault();mediaForm.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));});
 
   async function submitMediaForm(e){
-    e.preventDefault();if(!currentUser)return;saveBtn.disabled=true;saveBtn.textContent="Saving…";
+    e.preventDefault();if(!currentUser||saveBtn.disabled)return;saveBtn.disabled=true;saveBtn.textContent="Saving…";
+    const account=String(currentUser.id),draftRevision=typeof editorApplyRevision==="number"?editorApplyRevision:null;
+    const stillEditing=()=>String(currentUser?.id)===account&&(draftRevision===null||editorApplyRevision===draftRevision);
     try{
       const existingId=$("item-id").value,id=existingId||uuid(),title=$("title").value.trim(),type=$("type").value;
       if(!title)throw new Error("Enter a title.");
@@ -450,9 +452,9 @@
         airingSeason:type==="Film"?null:numOrNull("airing-season"),latestEpisodeNum:type==="Film"?null:numOrNull("latest-episode-num"),latestEpisodeTitle:type==="Film"?"":$("latest-episode-title").value||"",
         latestEpisodeDate:type==="Film"?"":(verified?.latestEpisodeDate||previous?.latestEpisodeDate||""),latestEpisodeTimeConfirmed:type==="Film"?false:(verified?.episodeScheduleAvailable===true?verified.latestEpisodeTimeConfirmed===true:previous?.latestEpisodeTimeConfirmed===true),seriesReleaseDate:type==="Film"?"":(verified?.seriesReleaseDate||previous?.seriesReleaseDate||""),
         nextEpisodeNum:type==="Film"?null:numOrNull("next-episode-num"),nextEpisodeTitle:type==="Film"?"":$("next-episode-title").value||"",nextEpisodeDate:type==="Film"?"":storedReleaseInput($("next-episode-date"),verified?.nextEpisode?episodeReleaseTimestamp(verified.nextEpisode):(previous?.nextEpisodeDate||"")),
-        nextEpisodeTimeConfirmed:type==="Film"?false:(verified?.episodeScheduleAvailable===true?verified.nextEpisodeTimeConfirmed===true:storedReleaseTimeConfirmed($("next-episode-date"),previous?.nextEpisodeDate||"")),
+        nextEpisodeTimeConfirmed:type==="Film"?false:(storedReleaseTimeConfirmed($("next-episode-date"))),
         nextSeasonNum:type==="Film"?"":($("next-season-num").value?Number($("next-season-num").value):""),nextSeasonDate:type==="Film"?"":storedReleaseInput($("next-season-date"),verified?.upcoming?(verified.nextEpisode&&Number(verified.nextEpisode.season)===Number(verified.upcoming.number)?episodeReleaseTimestamp(verified.nextEpisode):(verified.upcoming.premiereDate||"")):(previous?.nextSeasonDate||"")),
-        nextSeasonTimeConfirmed:type==="Film"?false:(verified?.episodeScheduleAvailable===true?verified.nextSeasonTimeConfirmed===true:storedReleaseTimeConfirmed($("next-season-date"),previous?.nextSeasonDate||"")),
+        nextSeasonTimeConfirmed:type==="Film"?false:(storedReleaseTimeConfirmed($("next-season-date"))),
         filmReleaseDate:type==="Film"?storedFilmRelease():"",filmReleaseSource:type==="Film"?(filmReleaseDate.value?(filmReleaseSource.value||"Manual"):""):"",filmReleaseTimeConfirmed:type==="Film"?Boolean($("film-release-time")?.value):false,
         verifiedCompletedSeasons:type==="Film"?null:(Number.isFinite(Number(verified?.completedSeasons))?Number(verified.completedSeasons):Number(previous?.verifiedCompletedSeasons||0)),
         episodeHistory:type==="Film"?[]:episodeHistory,...(type==="Film"?{watchedEpisodes:{}}:(Object.prototype.hasOwnProperty.call(previous||{},"watchedEpisodes")?{watchedEpisodes:normalizeWatchedEpisodeMap(previous.watchedEpisodes)}:{})),lastEpisodeWatchedAt:type==="Film"?"":(previous?.lastEpisodeWatchedAt||""),
@@ -480,17 +482,21 @@
         const duplicateError=new Error(`“${duplicate.title}” is already tracked.`);duplicateError.code="duplicate";throw duplicateError;
       }
       if(previous&&current&&previous!==current)item=mergeRecordChanges(previous,item,current);
-      if(current&&sameRecordWithoutUpdateTime(item,current)){
+      if(current&&!mediaForm._saveNeedsRetry&&sameRecordWithoutUpdateTime(item,current)){
         closeEditor();showAppToast("No changes to save.","success");return;
       }
       item={...item,updatedAt:nowISO()};
       const idx=mediaItems.findIndex(x=>String(x.id)===String(id));if(idx>=0)mediaItems[idx]=item;else mediaItems.unshift(item);
-      /* Display the edit immediately, save it on this device, then sync it.
-         Metadata checks run after the editor closes. */
-      render();closeEditor();
-      void persistLibrary(mediaItems,{background:true,precleaned:true}).catch(error=>console.warn("Background title save failed",error));
+      // Keep the optimistic Library update, but keep the draft open until
+      // the local write finishes. A retry must reuse the same title ID.
+      $("item-id").value=String(id);
+      render();
+      try{await persistLibrary(mediaItems,{background:true,precleaned:true});}
+      catch(error){if(stillEditing())mediaForm._saveNeedsRetry=true;throw error;}
+      if(!stillEditing())return;
+      mediaForm._saveNeedsRetry=false;closeEditor();
       if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification});
-    }catch(err){if(err?.code!=="duplicate"){console.error(err);alert(err.message||"Save failed.");}}
+    }catch(err){if(err?.code!=="duplicate"){console.error(err);if(stillEditing())alert(err.message||"Save failed. Your edit is still open.");}}
     finally{saveBtn.disabled=false;saveBtn.textContent="Save";}
   }
   mediaForm.addEventListener('submit',submitMediaForm);
