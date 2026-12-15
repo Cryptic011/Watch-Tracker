@@ -560,7 +560,7 @@ window.WatchLogGallery=(()=>{
       const released=api.released?.(item)||item.releasedEpisodes||{};
       const releasedCount=Object.values(released).filter(episodes=>Array.isArray(episodes)&&episodes.length>0).length;
       const releasedSeasons=releasedCount||item.episodeScheduleVerified===true?releasedCount:(details.releasedSeasons??'Unconfirmed');
-      const premiere=details.premiered||item.seriesReleaseDate||item.filmReleaseDate||'';
+      const premiere=item.type==='Film'?(item.filmReleaseDate||details.premiered||''):(details.premiered||item.seriesReleaseDate||'');
       const facts=[
         ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
         ['Released seasons',isFilm(item)?'':releasedSeasons],['Status',details.status||dialog._trackerArtwork?.details?.status||'Unconfirmed']

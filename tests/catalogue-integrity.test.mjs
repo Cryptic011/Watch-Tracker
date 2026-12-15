@@ -87,3 +87,38 @@ test('A film date-only refresh in the editor preserves a confirmed clock only fo
  assert.equal(verified.date,selected.seedDate);assert.equal(verified.releaseTimeConfirmed,true);
  assert.equal((await c.verifiedFilmReleaseData('Example',{...selected,seedDate:'2099-03-09T09:30:00Z'})).date,'2099-03-10');
 });
+
+test('The UK cinema lookup rejects other parts, shows, mismatched IDs, remakes and ambiguous dates',async()=>{
+ const c=filmVerifier();
+ c.document=c.window={addEventListener(){}};
+ c.WATCHLOG_BUILD={ukCinema:[{title:'First & Last',date:'2027-03-03'},{title:'Again',date:'2027-03-12'},
+   {title:'Again',date:'2027-03-05'},{title:'Impossible',date:'2027-02-29'}]};
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/region-settings.js',import.meta.url),'utf8'),c);
+ const item={type:'Film',title:'Dune - Part Three',releaseYear:'2026',imdbId:'tt31378509'};
+ assert.equal(c.ukCinemaRelease(item).date,'2026-12-18');
+ for(const changes of [{title:'Dune: Part Two'},{type:'Series'},{imdbId:'tt9999999'},{releaseYear:'1984'},{releaseYear:'',imdbId:''}]){
+   assert.equal(c.ukCinemaRelease({...item,...changes}),null);
+ }
+ const check=title=>c.verifiedFilmReleaseData(title,{year:'2027'});
+ assert.equal((await check('First & Last')).date,'2027-03-03');
+ assert.equal((await check('Again')).date,'');
+ assert.equal((await check('Impossible')).date,'');
+ const timed=await c.verifiedFilmReleaseData(item.title,{year:'2026',seedDate:'2026-12-18T18:30:00Z',seedTimeConfirmed:true});
+ assert.equal(timed.date,'2026-12-18T18:30:00Z');
+ assert.equal(timed.releaseTimeConfirmed,true);
+});
+
+test('An already released UK film can fill an empty date without replacing a saved date',async()=>{
+ const c=filmVerifier(films,[{format:'Film',country:'GB',title:'Example',year:'2020',releaseDate:'2020-03-20'}]);
+ assert.equal((await c.verifiedFilmReleaseData('Example',{year:'2020'})).date,'2020-03-20');
+ assert.equal((await c.verifiedFilmReleaseData('Example',{year:'2020',seedDate:'2020-02-01'})).date,'');
+});
+
+test('A TVMaze year can identify a show without inventing a January premiere',async()=>{
+ const c=vm.createContext({searchTVMaze:async()=>[{title:'Example',year:'2020',tvmazeId:'12'}]});
+ vm.runInContext(functions('normalizeTitle','titleTokens','exactTVMazeShow'),c);
+ const result=await c.exactTVMazeShow('Example',{year:'2020'});
+ assert.equal(result.id,'12');
+ assert.equal(result.premiered,undefined);
+ assert.equal(await c.exactTVMazeShow('Example',{year:'1990'}),null);
+});

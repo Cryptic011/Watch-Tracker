@@ -63,6 +63,7 @@ const server=http.createServer((req,res)=>{
    }
    if(req.url().includes('/functions/v1/watchlog-pin')){
     const body=req.postDataJSON();let data={ok:true};
+    if(body.action==='uk_availability'&&body.title==='Dune: Part Three')data={ok:true,state:'none',providers:[]};
     if(body.action==='episode_artwork')data={ok:true,state:'ready',artworkPolicy:'publisher-labelled-posters-v2',episodeImages:body.tvmazeShowId==='12'?{1:{1:'https://wwwimage-us.pplusstatic.com/episode-poster.jpg'}}:{}};
     if(body.action==='recommendations'){recommendationRequests.push(body);data={ok:true,results:[{title:'Library recommendation',format:'Series',source:'tvmaze',tvmazeId:'14',posterUrl:'https://static.tvmaze.com/recommendation.jpg',reason:'Like Test Series'}]};}
     if(['login','load'].includes(body.action)){loads++;data={ok:true,account,items,revision,sessionToken:'test-token'};}
@@ -648,6 +649,27 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'the compact facts panel omits source rows');
   await page.locator('[data-gallery-close]').click();
   await page.locator('[data-filter="All"]').click();await page.locator('[data-library-back]').click();
+  // Cinema dates are available independently of the streaming provider response.
+  await page.evaluate(async()=>{
+   openAdd();
+   await selectSuggestion({title:'Dune: Part Three',format:'Film',year:'2026',imdbId:'tt31378509',source:'imdb'});
+  });
+  await page.waitForFunction(()=>document.querySelector('#uk-platform-note').textContent.includes('No UK streaming'));
+  assert.equal(await page.locator('#film-release-date').inputValue(),'2026-12-18');
+  assert.equal(await page.locator('#film-release-time').inputValue(),'');
+  assert.match(await page.locator('#film-verify-note').textContent(),/UK cinema/);
+  assert.equal(await page.locator('#uk-platform option[value="Cinema"]').count(),1);
+  assert.equal(await page.locator('#platform').inputValue(),'');
+  assert.equal(await page.locator('.weekly-release-preference').isVisible(),false);
+  await page.locator('#close-modal').click();
+  await page.evaluate(async()=>{
+   const item={id:'legacy-film',title:'Dune: Part Three',type:'Film',releaseYear:'2026',imdbId:'tt31378509',
+    status:'Planned',filmReleaseDate:'',metadataUpdatedAt:new Date().toISOString()};
+   mediaItems.push(item);
+   try{await openEdit(item.id);}finally{mediaItems=mediaItems.filter(row=>row.id!==item.id);}
+  });
+  assert.equal(await page.locator('#film-release-date').inputValue(),'2026-12-18','a fresh but blank saved record is checked again');
+  await page.locator('#close-modal').click();
   await page.evaluate(()=>openEdit(mediaItems[0].id));await page.locator('#platform').fill('Cinema');await page.locator('#film-release-time').fill('08:30');await page.locator('#save-btn').click();
   await page.waitForFunction(()=>mediaItems[0]?.platform==='Cinema'&&!cloudSaveInFlight&&!localSaveInFlight&&!queuedCloudSnapshot&&!queuedLocalSnapshot,null,{timeout:10000});assert.equal(items[0].platform,'Cinema');
   assert.equal(items[0].filmReleaseDate,'2020-02-14T08:30:00.000Z','the real film form saves the confirmed GMT instant');

@@ -85,3 +85,36 @@ function releaseAvailableEpisodeMap(item,map,now=Date.now()){
     (item.episodeHistory||[]).some(event=>event.kind==='mark'&&Number(event.season)===season&&Number(event.episode)===number);
   return Object.fromEntries(Object.entries(map).map(([season,numbers])=>[season,numbers.filter(number=>!pending.has(Number(season)+':'+number)||watched(Number(season),number))]).filter(([,numbers])=>numbers.length));
 }
+
+// BBFC cinema classifications stay available even when a build cannot reach
+// the Film Distributors' Association calendar. Do not infer a screening time.
+const classifiedUKFilms=[
+  // https://www.bbfc.co.uk/release/dune-part-three-q29sbgvjdglvbjpwwc0xmteyntq4
+  {title:'Dune: Part Three',imdbId:'tt31378509',date:'2026-12-18'},
+  // https://www.bbfc.co.uk/release/avengers-doomsday-q29sbgvjdglvbjpwwc0xmdm0nzi1
+  {title:'Avengers: Doomsday',imdbId:'tt21357150',date:'2026-12-16'}
+];
+const cinemaKey=title=>String(title||'').normalize('NFKC').toLowerCase()
+  .replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const ukOpenings=new Map();
+for(const {title,date} of globalThis.WATCHLOG_BUILD?.ukCinema||[]){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)continue;
+  const key=date.slice(0,4)+' '+cinemaKey(title);
+  // Two dates under one title and year are ambiguous.
+  ukOpenings.set(key,ukOpenings.has(key)&&ukOpenings.get(key)!==date?null:date);
+}
+function ukCinemaRelease(item){
+  if((item.format||item.type)!=='Film'||releaseViewingCountry()!=='GB')return null;
+  const year=String(item.year||item.releaseYear||'');
+  const id=String(item.imdbId||(item.source==='imdb'?item.externalId:'')||'');
+  const name=cinemaKey(item.title);
+  if(!name)return null;
+  const classified=classifiedUKFilms.find(row=>cinemaKey(row.title)===name||row.imdbId===id);
+  if(classified){
+    if(cinemaKey(classified.title)!==name||(id&&id!==classified.imdbId)||
+       (year?year!==classified.date.slice(0,4):!id))return null;
+    return {date:classified.date,source:'UK cinema · BBFC',imdbId:classified.imdbId};
+  }
+  const date=ukOpenings.get(year+' '+name);
+  return date?{date,source:'UK cinema · Film Distributors’ Association',imdbId:id}:null;
+}

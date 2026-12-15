@@ -848,6 +848,10 @@
     const due=candidates.filter(row=>row.due).sort((a,b)=>a.dueTime-b.dueTime||b.score-a.score);
     const stale=candidates.filter(row=>!row.due).sort((a,b)=>b.score-a.score).slice(0,MAX_STALE_SERIES_PER_SWEEP);
     const queue=[...due,...stale].map(row=>row.item),account=String(currentUser.id);
+    // Repair previously blank films only when the offline UK list has a match.
+    for(const item of mediaItems){
+      if(item.type==="Film"&&!item.filmReleaseDate&&item.filmReleaseSource!=="Manual"&&globalThis.ukCinemaRelease?.(item))queue.push(item);
+    }
     if(!queue.length)return Promise.resolve(false);
     const task=(async()=>{
       let cursor=0,updated=0;

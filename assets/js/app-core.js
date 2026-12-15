@@ -399,7 +399,7 @@
   const markEditorUserChange=event=>{if(event.isTrusted){editorApplyRevision++;editorVerification=null;}};
   const ukPlatformGroup=document.createElement("div");
   ukPlatformGroup.className="form-group";
-  ukPlatformGroup.innerHTML='<label for="uk-platform">Currently available in the UK</label><select id="uk-platform" aria-describedby="uk-platform-note"><option value="">Choose a title first</option></select><p id="uk-platform-note" class="small-note" role="status"></p><a id="uk-platform-link" class="small-note" target="_blank" rel="noopener noreferrer">Check on JustWatch UK</a>';
+  ukPlatformGroup.innerHTML='<label for="uk-platform">UK availability</label><select id="uk-platform" aria-describedby="uk-platform-note"><option value="">Choose a title first</option></select><p id="uk-platform-note" class="small-note" role="status"></p><a id="uk-platform-link" class="small-note" target="_blank" rel="noopener noreferrer">Check on JustWatch UK</a>';
   const watchedPlatformGroup=$("platform").closest(".form-group");
   watchedPlatformGroup.before(ukPlatformGroup);
   watchedPlatformGroup.querySelector("label").textContent="Watched on";
@@ -444,12 +444,24 @@
     resetUKAvailability();
     const title=$("title").value.trim();if(!title)return;
     const revision=ukAvailabilityRevision,controller=new AbortController();ukAvailabilityController=controller;
-    ukPlatform.innerHTML='<option value="">Checking UK availability…</option>';
-    ukPlatformNote.textContent="Checking subscription, free, rental and purchase options…";
-    try{
-      const result=await pinApi("uk_availability",{title,type:$("type").value,imdbId:$("imdb-id").value,year:$("release-year").value},cloudSessionToken,"",controller.signal);
-      if(revision!==ukAvailabilityRevision)return;
+    const selected={title,type:$("type").value,imdbId:$("imdb-id").value,year:$("release-year").value};
+    const cinema=globalThis.ukCinemaRelease?.(selected);
+    const cinemaLabel=cinema?"UK cinema release "+cinema.date.split("-").reverse().join("/"):"";
+    if(cinema){
       ukPlatform.innerHTML='<option value="">Select where you watched it</option>';
+      const option=document.createElement("option");
+      option.value="Cinema";option.textContent="Cinema · "+cinemaLabel;ukPlatform.appendChild(option);
+      ukPlatform.disabled=false;
+      if($("platform").value==="Cinema")ukPlatform.value=selectedUKPlatform="Cinema";
+      ukPlatformNote.textContent=cinemaLabel+". Checking streaming services…";
+    }else{
+      ukPlatform.innerHTML='<option value="">Checking UK availability…</option>';
+      ukPlatformNote.textContent="Checking subscription, free, rental and purchase options…";
+    }
+    try{
+      const result=await pinApi("uk_availability",selected,cloudSessionToken,"",controller.signal);
+      if(revision!==ukAvailabilityRevision)return;
+      if(!cinema)ukPlatform.innerHTML='<option value="">Select where you watched it</option>';
       if(result.state==="available"){
         for(const row of ukServiceChoices(result.providers)){
           const option=document.createElement("option");option.value=row.name;option.textContent=row.name;ukPlatform.appendChild(option);
@@ -458,6 +470,8 @@
         const savedPlatform=normalizeTitle($("platform").value||"");
         const matching=[...ukPlatform.options].find(option=>normalizeTitle(option.value)===savedPlatform);
         if(matching){ukPlatform.value=matching.value;selectedUKPlatform=matching.value;}
+      }else if(cinema){
+        ukPlatformNote.textContent=cinemaLabel+(result.state==="none"?". No UK streaming services listed yet.":". Streaming availability unconfirmed.");
       }else if(result.state==="none"){
         const option=document.createElement("option");option.value="N/A";option.textContent="N/A — No UK providers found";ukPlatform.appendChild(option);
         ukPlatform.disabled=false;ukPlatformNote.textContent="N/A — No current UK streaming providers found. You can keep a previous platform below.";
@@ -470,6 +484,7 @@
       else ukPlatformLink.textContent="Check on JustWatch UK";
     }catch(error){
       if(revision!==ukAvailabilityRevision||controller.signal.aborted)return;
+      if(cinema){ukPlatformNote.textContent=cinemaLabel+". Streaming availability unconfirmed.";return;}
       ukPlatform.innerHTML='<option value="">UK availability unavailable</option>';
       ukPlatformNote.textContent="Could not check UK availability. Use JustWatch UK or enter your platform below.";
     }

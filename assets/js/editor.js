@@ -12,8 +12,13 @@
     const date=filmReleaseDate.value,time=$('film-release-time')?.value||'';
     return date?(time?storedDateFromInput(date+'T'+time):date):'';
   }
-  function updateFilmVerifyNote(result){
-    if(filmVerifyNote)filmVerifyNote.textContent=$('film-release-time')?.value?'Release time saved in GMT. Planned films can receive timed reminders.':'Release date only. Add a confirmed GMT release time to receive timed film reminders.';
+  function updateFilmVerifyNote(){
+    if(!filmVerifyNote)return;
+    const source=filmReleaseSource.value||"";
+    if(!filmReleaseDate.value)filmVerifyNote.textContent="No UK release date confirmed. You can enter a date below.";
+    else if($("film-release-time")?.value)filmVerifyNote.textContent="Release time saved in GMT. Planned films can receive timed reminders.";
+    else if(source.startsWith("UK cinema"))filmVerifyNote.textContent=source+". Showtimes vary by cinema.";
+    else filmVerifyNote.textContent=(source==="Manual"?"Your release date. ":"Release date only. ")+"Add a confirmed GMT time for timed reminders.";
   }
 
   function editorVerificationKey(type=typeSelect.value,title=titleInput.value){
@@ -50,12 +55,12 @@
   async function fillFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",seedTimeConfirmed=false,preserveManual=false,year="",platform="",shouldApply=()=>true}={}){
     const canApply=typeof shouldApply==="function"?shouldApply:()=>true;
     if(preserveManual&&filmReleaseDate.value){
-      if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";
+      updateFilmVerifyNote();
       const manual={date:storedFilmRelease(),source:"Manual",sources:[]};
       if(canApply())rememberEditorVerification("Film",manual);
       return manual;
     }
-    if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";
+    if(filmVerifyNote)filmVerifyNote.textContent="Checking UK release dates…";
     const promise=verifiedFilmReleaseData(title,{imdbId,seedDate,seedSource,year,seedTimeConfirmed});
     const pending={type:"Film",title:normalizeTitle(title),imdbId:String(imdbId||""),showId:"",resolvedImdbId:"",resolvedShowId:"",year:String(year||""),platform:normalizeTitle(platform),promise};
     editorVerificationInFlight=pending;
@@ -64,11 +69,12 @@
       pending.resolvedImdbId=String(result.imdbId||"");
       if(!canApply())return result;
       if(result.imdbId)$("imdb-id").value=result.imdbId;
+      if(result.year)$("release-year").value=result.year;
       // An unavailable provider result cannot erase a previously saved date
       // or confirmed clock time just because the editor was opened.
       if(result.date){setFilmReleaseInputs(result.date,result.releaseTimeConfirmed===true);filmReleaseSource.value=result.source||"Verified sources";}
       else if(seedDate){setFilmReleaseInputs(seedDate,seedTimeConfirmed===true);filmReleaseSource.value=seedSource||"Saved release";}
-      updateFilmVerifyNote(result);
+      updateFilmVerifyNote();
       rememberEditorVerification("Film",result);
       return result;
     }finally{
@@ -120,6 +126,8 @@
       // TVMaze descriptions are not editorial title sources, even when a
       // stale gateway cache supplies one. Keep its show ID for episode data.
       const scored={...item,description:item.source==="tvmaze"?"":(item.description||""),imdbId:itemImdbId,tvmazeId:item.tvmazeId||(item.source==="tvmaze"?item.externalId:""),score:suggestionScore(item,query),sources:[item.source]};
+      // The secondary US search supplies artwork and identity only.
+      if(item.source==="apple"&&item.country&&item.country!=="GB")scored.releaseDate="";
       const format=String(scored.format||""),name=normalizeTitle(scored.title),year=String(scored.year||"");
       const candidates=new Set();
       for(const set of [
@@ -227,7 +235,8 @@
       const tracked=findTrackedDuplicate({title:item.title,type:item.format,imdbId:item.imdbId, tvmazeShowId:item.tvmazeId,releaseYear:item.year},mediaItems,$("item-id").value);
       const sourceNames=(item.sources||[item.source]).map(src=>src==="imdb"?"IMDb":src==="apple"?"Apple":src==="tvmaze"?"TVMaze":"Media");
       const sourceLabel=Array.from(new Set(sourceNames)).join(" + ");
-      const exactRelease=item.format==="Film"&&item.releaseDate?formatLocalDate(item.releaseDate):"";
+      const cinema=globalThis.ukCinemaRelease?.(item);
+      const exactRelease=cinema?"UK cinema "+formatLocalDate(cinema.date):item.format==="Film"&&item.releaseDate?formatLocalDate(item.releaseDate):"";
       const meta=[exactRelease||item.year,item.format,item.detail&&item.detail!==item.format?item.detail:"",item.platform,String(item.status||"").toLowerCase()==="running"?"Currently running":""] .filter(Boolean).join(" • ");
       return `<div class="suggest-item" data-suggestion-index="${index}"><div><div class="suggest-name">${esc(item.title)}</div><div class="suggest-meta">${esc(meta)}${tracked?' · In your library':''}</div></div><span class="suggest-network">${esc(sourceLabel)}</span></div>`;
     }).join("");
@@ -289,6 +298,9 @@
     clearTimeout(searchTimer);cancelSuggestionProgress();activeCatalogueController?.abort();activeCatalogueController=null;
     editorVerification=null;editorVerificationInFlight=null;hideDuplicateWarning();
     $("tvmaze-id").value="";$("imdb-id").value="";$("release-year").value="";
+    if(typeSelect.value==="Film"&&filmReleaseSource.value!=="Manual"){
+      setFilmReleaseInputs("");filmReleaseSource.value="";updateFilmVerifyNote();
+    }
     const requestId=++searchRequestId;
     const q=titleInput.value.trim();
     titleSuggestionsWanted=q.length>=2;
@@ -327,7 +339,7 @@
     seriesSection.style.display=film?"none":"flex";
     upcomingSection.style.display=film?"none":"flex";
     filmSection.style.display=film?"flex":"none";
-    if(film){clearAiringFields();if(filmVerifyNote)filmVerifyNote.textContent="Films and series are checked through multiple sources.";}
+    if(film){clearAiringFields();updateFilmVerifyNote();}
     else{setFilmReleaseInputs("");filmReleaseSource.value="";}
   });
   const filmReleaseChanged=()=>{editorApplyRevision++;editorVerification=null;if(typeSelect.value==="Film")filmReleaseSource.value="Manual";updateFilmVerifyNote();};
@@ -385,7 +397,7 @@
     $("modal-title").textContent="Edit Title";deleteBtn.classList.remove("hidden");showEditor();
     const metadataAge=Date.now()-toMillis(item.metadataUpdatedAt);
     const metadataFresh=toMillis(item.metadataUpdatedAt)>0&&metadataAge<SERIES_METADATA_STALE_MS;
-    if((film&&(item.filmReleaseSource==="Manual"||metadataFresh))||(!film&&(item.tvmazeShowId||item.imdbId)&&!seriesMetadataRefreshCandidate(item,Date.now(),{ignoreRetry:true})))return;
+    if((film&&(item.filmReleaseSource==="Manual"||(item.filmReleaseDate&&metadataFresh)))||(!film&&(item.tvmazeShowId||item.imdbId)&&!seriesMetadataRefreshCandidate(item,Date.now(),{ignoreRetry:true})))return;
     if(film){
       try{await fillFilmReleaseData(item.title,{imdbId:item.imdbId||"",seedDate:item.filmReleaseDate||"",seedSource:item.filmReleaseSource||"",seedTimeConfirmed:item.filmReleaseTimeConfirmed===true,preserveManual:item.filmReleaseSource==="Manual",year:item.releaseYear||"",platform:item.platform||"",shouldApply});}
       catch(e){console.warn("Film release re-check failed",e);}

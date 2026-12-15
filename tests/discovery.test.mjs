@@ -315,3 +315,20 @@ test('An open description follows its result when providers reorder the search',
  finish([second,first]);await search;
  assert.deepEqual(opened.map(x=>x.open),[false,true]);
 });
+
+test('Quick add saves a UK cinema date before metadata requests, without assuming a viewing or clock time',async()=>{
+ const {c}=quickHarness();
+ c.document.addEventListener=()=>{};
+ c.window={addEventListener(){}};
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/region-settings.js',import.meta.url),'utf8'),c);
+ const film={format:'Film',title:'Dune: Part Three',year:'2026',source:'imdb',externalId:'tt31378509',releaseDate:''};
+ assert.equal(c.discoveryReleaseLabel(film),'UK cinema 18/12/2026');
+ const adding=c.addDiscoveryTitle(film);
+ const [saved]=c.mediaItems;
+ assert.equal(saved.filmReleaseDate,'2026-12-18');
+ assert.match(saved.filmReleaseSource,/UK cinema/);
+ assert.equal(saved.platform,'');
+ assert.equal(saved.status,'Planned');
+ assert.ok(!saved.filmReleaseTimeConfirmed);
+ assert.equal(await adding,true);
+});

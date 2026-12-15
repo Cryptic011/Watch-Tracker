@@ -29,7 +29,9 @@ for(const entry of commits){
   if(runs.length){entry.workflowRuns=runs;entry.workflowRunNumber=runs[0].workflowRunNumber;entry.status=runs[0].status;}
 }
 if(Number.isInteger(releaseNumber)&&commits[0])commits[0].number=releaseNumber;
-const metadata=JSON.stringify({count:commits.length,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits}).replaceAll('<','\\u003c');
+const ukCinema=process.env.GITHUB_ACTIONS==='true'&&existsSync('scripts/uk-cinema.mjs')
+  ?await (await import('./uk-cinema.mjs')).ukCinemaSchedule():[];
+const metadata=JSON.stringify({ukCinema,count:commits.length,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits}).replaceAll('<','\\u003c');
 writeFileSync('build-info.js','window.WATCHLOG_BUILD='+metadata+';\n');
 // Embed metadata so the page and changelog cannot cache different revisions.
 let html=readFileSync('index.html','utf8');

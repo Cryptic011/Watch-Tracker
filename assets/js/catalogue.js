@@ -383,7 +383,7 @@
     if(imdbId&&candidateImdbId&&candidateImdbId===String(imdbId))return true;
     const exactTitle=normalizeTitle(show.name)===normalizeTitle(title);
     if(!exactTitle)return false;
-    const candidateYear=String(show?.premiered?.slice?.(0,4)||"");
+    const candidateYear=String(show?.premiered?.slice?.(0,4)||show?.premiereYear||"");
     if(year&&candidateYear&&candidateYear!==String(year))return false;
     // Permit repairing an old mismatched IMDb link only if the selected
     // TVMaze entry independently agrees on both the exact name and year.
@@ -399,7 +399,7 @@
       fetchJSONWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(showId)}/episodes`,{credentials:"omit"})
     ]);
     const seasonsRaw=seasonResult.status==="fulfilled"&&Array.isArray(seasonResult.value)?seasonResult.value:[];
-    const show=showResult.status==="fulfilled"?showResult.value:fallbackShow;
+    let show=showResult.status==="fulfilled"?showResult.value:fallbackShow;
     let episodes=episodeResult.status==="fulfilled"&&Array.isArray(episodeResult.value)?episodeResult.value:[];
     const seasonAvailable=seasonResult.status==="fulfilled",showAvailable=showResult.status==="fulfilled";
     // TVMaze supports embedding its full episode list. Retry that verified
@@ -407,7 +407,10 @@
     if(!episodes.length){
       try{
         const embedded=await fetchJSONWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(showId)}?embed=episodes`,{credentials:"omit"},25000);
-        if(String(embedded?.id)===String(showId)&&Array.isArray(embedded?._embedded?.episodes)&&embedded._embedded.episodes.length)episodes=embedded._embedded.episodes;
+        if(String(embedded?.id)===String(showId)){
+          if(!showAvailable&&embedded.name)show=embedded;
+          if(Array.isArray(embedded?._embedded?.episodes)&&embedded._embedded.episodes.length)episodes=embedded._embedded.episodes;
+        }
       }catch(error){console.warn("TVMaze embedded episode fallback unavailable",error);}
     }
     const started=Boolean(show?.premiered&&new Date(`${show.premiered}T00:00:00Z`).getTime()<Date.now());
@@ -677,21 +680,21 @@
         }catch(_){}
       }
       const rows=await searchTVMaze(title),norm=normalizeTitle(title),wantedPlatform=normalizeTitle(platform);
-      let shows=(Array.isArray(rows)?rows:[]).map(item=>({id:item.tvmazeId||item.externalId,name:item.title,premiered:item.year?`${item.year}-01-01`:"",externals:{imdb:item.imdbId||""},network:item.platform?{name:item.platform}:null,webChannel:null,status:item.status||"",updated:item.updated||0}));
+      let shows=(Array.isArray(rows)?rows:[]).map(item=>({id:item.tvmazeId||item.externalId,name:item.title,premiereYear:String(item.year||""),externals:{imdb:item.imdbId||""},network:item.platform?{name:item.platform}:null,webChannel:null,status:item.status||"",updated:item.updated||0}));
       if(imdbId){
         const exact=shows.find(show=>String(show?.externals?.imdb||"")===String(imdbId));
         if(exact)return exact;
-        const titleAndYear=shows.filter(show=>year&&normalizeTitle(show.name)===norm&&show.premiered?.slice?.(0,4)===String(year));
+        const titleAndYear=shows.filter(show=>year&&normalizeTitle(show.name)===norm&&show.premiereYear===String(year));
         if(titleAndYear.length===1)return titleAndYear[0];
         shows=shows.filter(show=>!show?.externals?.imdb);
         if(!shows.length)return null;
       }
       // Refuse fuzzy matches for metadata identity. Partial franchise matches
       // are search suggestions, not safe sources for episode/watched data.
-      shows=shows.filter(show=>normalizeTitle(show.name||"")===norm&&(!year||!show.premiered||show.premiered.slice(0,4)===String(year)));
+      shows=shows.filter(show=>normalizeTitle(show.name||"")===norm&&(!year||!show.premiereYear||show.premiereYear===String(year)));
       if(!shows.length)return null;
       const candidates=shows.map(show=>{
-        const candidateTitle=normalizeTitle(show.name||""),candidateImdb=String(show?.externals?.imdb||""),candidateYear=show.premiered?.slice?.(0,4)||"";
+        const candidateTitle=normalizeTitle(show.name||""),candidateImdb=String(show?.externals?.imdb||""),candidateYear=show.premiereYear;
         const candidatePlatform=normalizeTitle(show.network?.name||show.webChannel?.name||"");
         let score=0;
         if(candidateTitle===norm)score+=2400;else if(candidateTitle.includes(norm)||norm.includes(candidateTitle))score+=1100;
@@ -1286,17 +1289,32 @@ function duplicateCleanupMessage(cleanup){
   }
 
   async function verifiedFilmReleaseData(title,{imdbId="",seedDate="",seedSource="",year="",seedTimeConfirmed=false}={}){
+    // A UK cinema opening is independent of digital store availability.
+    const cinemaResult=cinema=>{
+      const timed=seedTimeConfirmed&&String(seedDate).startsWith(cinema.date+"T")&&Number.isFinite(Date.parse(seedDate));
+      return {...cinema,year:cinema.date.slice(0,4),sources:[cinema.source],conflict:false,appleDate:"",
+        ...(timed?{date:seedDate,source:seedSource||cinema.source,releaseTimeConfirmed:true}:{})};
+    };
+    const cinema=globalThis.ukCinemaRelease?.({title,format:"Film",imdbId,year});
+    if(cinema)return cinemaResult(cinema);
     const [imdbResult,appleResult]=await Promise.allSettled([searchIMDbTitles(title),searchAppleMovies(title)]);
     const imdbRows=imdbResult.status==="fulfilled"?imdbResult.value:[];
     const appleRows=appleResult.status==="fulfilled"?appleResult.value:[];
     const imdbMatch=bestIMDbFilmMatch(imdbRows,title,imdbId,year);
     const resolvedImdbId=imdbId||imdbMatch?.imdbId||imdbMatch?.externalId||"";
     const expectedYear=String(year||imdbMatch?.year||"");
+    if(!year&&imdbMatch){
+      const identified=globalThis.ukCinemaRelease?.({title,format:"Film",imdbId:resolvedImdbId,year:expectedYear});
+      if(identified)return cinemaResult(identified);
+    }
     const appleMatch=imdbId&&!expectedYear?null:bestAppleFilmMatch(appleRows,title,expectedYear);
 
     const region=typeof releaseViewingCountry==="function"?releaseViewingCountry()||"GB":"GB";
     const localApple=appleMatch&&(!appleMatch.country||String(appleMatch.country).toUpperCase()===region);
-    const appleDate=localApple&&isFutureDateOnly(appleMatch.releaseDate)?appleMatch.releaseDate:"";
+    const pastDate=localApple&&!seedDate&&expectedYear&&appleMatch.releaseDate?.slice(0,4)===expectedYear&&
+      /^\d{4}-\d{2}-\d{2}$/.test(appleMatch.releaseDate)&&Number.isFinite(Date.parse(appleMatch.releaseDate))&&
+      new Date(appleMatch.releaseDate).toISOString().slice(0,10)===appleMatch.releaseDate;
+    const appleDate=localApple&&(pastDate||isFutureDateOnly(appleMatch.releaseDate))?appleMatch.releaseDate:"";
     const seedFuture=isFutureDateOnly(seedDate)?seedDate:"";
     const sources=[];
     if(imdbMatch)sources.push("IMDb");
