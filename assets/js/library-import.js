@@ -19,9 +19,9 @@
     if(!value||typeof value!=='object')throw Error('This is not a Trakt export.');
     const rows=[];
     for(const [name,entries]of Object.entries(value)){
-      if(Array.isArray(entries))rows.push(...rowsFrom(entries,label+' '+name,depth+1));
+      if(Array.isArray(entries)){for(const row of rowsFrom(entries,label+' '+name,depth+1))rows.push(row);}
       else if(entries&&typeof entries==='object'&&!['ids','user'].includes(name)){
-        try{rows.push(...rowsFrom(entries,label+' '+name,depth+1));}catch(error){if(/deeply/.test(error.message))throw error;}
+        try{for(const row of rowsFrom(entries,label+' '+name,depth+1))rows.push(row);}catch(error){if(/deeply/.test(error.message))throw error;}
       }
     }
     if(!rows.length)throw Error('No titles were found in this Trakt export.');
@@ -139,7 +139,7 @@
       const imported=[];
       for(const file of await readFiles(files)){
         if(!active())return;
-        try{const text=await file.text();if(!active())return;imported.push(...parse(text,file.name).items);}
+        try{const text=await file.text();if(!active())return;for(const item of parse(text,file.name).items)imported.push(item);}
         catch(error){if(!/No titles|No supported|not a Trakt export/.test(error.message))throw error;}
       }
       if(!active())return;
