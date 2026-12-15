@@ -150,16 +150,19 @@ window.WatchLogGallery=(()=>{
   }
   if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState!=='hidden')pump();});
   window.addEventListener?.('online',pump);
-  function art(item){
+  function art(item,overview=''){
     const initials=String(item.title||'?').split(/\s+/).slice(0,2).map(s=>s[0]).join('');
-    return `<div class="gallery-art"><span aria-hidden="true">${esc(initials)}</span><div class="gallery-art-title">${esc(item.title||'Untitled')}</div><div class="gallery-art-meta">${esc(isFilm(item)?'FILM':'SERIES')} · ${esc(item.releaseYear||'WATCH TRACKER')}</div><img hidden alt="" data-art="${esc(key(item))}" decoding="async"></div>`;
+    const title=`<div class="gallery-art-title">${esc(item.title||'Untitled')}</div>`;
+    const copy=overview?`<div class="hero-copy">${title}${overview}</div>`:
+      `${title}<div class="gallery-art-meta">${esc(isFilm(item)?'FILM':'SERIES')} · ${esc(item.releaseYear||'WATCH TRACKER')}</div>`;
+    return `<div class="gallery-art"><span aria-hidden="true">${esc(initials)}</span>${copy}<img hidden alt="" data-art="${esc(key(item))}" decoding="async"></div>`;
   }
   function showProgress(item){
     if(isFilm(item))return '';
     if(typeof api?.released!=='function'||typeof api?.watched!=='function')return '';
     const releases=api.released(item)||{},watched=api.watched(item,releases)||{};
     const {done,total}=episodeCounts(releases,watched);
-    return episodeMeter(done,total);
+    return total?`${episodeMeter(done,total)}<span class="meter-caption">${Math.round(done/total*100)}% · ${done}/${total} ep</span>` : '';
   }
   function episodeCounts(releases,watched){
     let total=0,done=0;
@@ -174,7 +177,14 @@ window.WatchLogGallery=(()=>{
   function episodeMeter(done,total){
     return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress>`;
   }
-  function stateBadge(item){const last=api.last(item);return last?`<span class="gallery-tile-status done">✓ S${esc(last.season)} E${esc(last.episode)} watched</span>`:`<span class="gallery-tile-status">${esc(item.status==='Saved'?'Planned':item.status||'Planned')}</span>`;}
+  function viewingStatus(item){
+    return item.status==='Saved'?'Planned':item.status||'Planned';
+  }
+  function stateBadge(item){
+    const last=api.last(item),status=viewingStatus(item);
+    const detail=last?` · S${esc(last.season)} E${esc(last.episode)} watched`:'';
+    return `<span class="gallery-tile-status badge ${esc(status.toLowerCase())}${last?' done':''}" title="${esc(status)}${detail}">${esc(status)}</span>`;
+  }
   function releaseTime(item){if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);const value=isFilm(item)?item.filmReleaseDate:item.seriesReleaseDate;const time=Date.parse(value?(/^\d{4}-\d{2}-\d{2}$/.test(String(value))?`${value}T12:00:00Z`:value):'');return Number.isFinite(time)?time:0;}
   function releaseYear(item){const time=releaseTime(item);return time?String(new Date(time).getUTCFullYear()):/^\d{4}$/.test(String(item.releaseYear||''))?String(item.releaseYear):'Date unknown';}
   function releaseGroups(items){
@@ -393,7 +403,7 @@ window.WatchLogGallery=(()=>{
   }
   // Keep a single accessible summary and watch control as the poster compacts.
   function updateSeriesHeaders(){
-    if(!dialog.open||!dialog.classList.contains('gallery-series-detail'))return;
+    if(!dialog.open)return;
     const edge=dialog.querySelector('.gallery-detail-header').getBoundingClientRect().bottom;
     const title=dialog.querySelector('.gallery-art-title').getBoundingClientRect();
     const pinned=[...dialog.querySelectorAll('.gallery-season[open]')].map(node=>[
@@ -510,7 +520,9 @@ window.WatchLogGallery=(()=>{
         }
         refreshEpisodeSummary(section,fresh,total,done);
         const summary=dialog.querySelector('[data-gallery-watch-summary]'),last=api.last(fresh,watched),next=api.next?.(fresh,releases,watched);
-        dialog.querySelector('[data-series-edit] span').textContent=fresh.status||'Planned';
+        const badge=dialog.querySelector('.hero-status');
+        badge.textContent=viewingStatus(fresh);
+        badge.dataset.status=viewingStatus(fresh);
         summary.querySelector('strong').textContent=fresh.status||'Planned';
         summary.querySelector('[data-gallery-watched-to]').textContent=`Watched to: ${last?`S${last.season} E${last.episode}`:'Not started'}`;
         renderWatchPreviews(fresh,releases,watched,next);
@@ -537,6 +549,7 @@ window.WatchLogGallery=(()=>{
   }
   async function loadTitleDetails(item){
     const target=dialog.querySelector('[data-gallery-details]');
+    target.setAttribute('aria-busy','true');
     target.textContent='Loading details…';
     try{
       const details=await api.titleDetails?.(item)||{};
@@ -557,7 +570,7 @@ window.WatchLogGallery=(()=>{
     }catch(_){
       if(target!==dialog.querySelector('[data-gallery-details]'))return;
       target.innerHTML='<p>Details are temporarily unavailable.</p><button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>';
-    }
+    }finally{target.setAttribute('aria-busy','false');}
   }
   let episodeDescriptionDialog=null,episodeDescriptionSequence=0;
   function descriptionText(value){
@@ -674,9 +687,16 @@ window.WatchLogGallery=(()=>{
       return sum;
     },0);
     const next=show?api.next?.(item,releases,watched):null;
-    const premiere=item.seriesReleaseDate||item.releaseYear||'';
+    const premiere=(show?item.seriesReleaseDate:item.filmReleaseDate)||item.releaseYear||'';
     const facts=[/^\d{4}-\d{2}-\d{2}/.test(premiere)?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):premiere,
       seasons.length?seasons.length+(seasons.length===1?' season':' seasons'):''].filter(Boolean);
+    const status=esc(viewingStatus(item));
+    const overview=`<div class="series-overview">
+      <div class="hero-facts"><span class="hero-status" data-status="${status}">${status}</span>
+        <p>${esc([show?'Series':'Film',...facts].join(' · '))}</p>
+      </div>
+      <button type="button" class="btn btn-primary" data-series-edit aria-label="Edit viewing status"><span>Edit viewing status</span></button>
+    </div>`;
     dialog.innerHTML=`<header class="gallery-detail-header">${show?'<button type="button" class="gallery-back" data-gallery-close aria-label="Back to Library">‹</button>':''}<h2>${esc(item.title)}</h2><div class="gallery-detail-header-actions">
       <button type="button" class="gallery-menu-button" data-gallery-edit aria-label="Edit ${show?'show':'film'}">
         <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -685,11 +705,7 @@ window.WatchLogGallery=(()=>{
       </button>
       <button type="button" class="gallery-menu-button" data-gallery-menu aria-label="Title actions" aria-expanded="false">•••</button>
       ${show?'':'<button type="button" class="gallery-back" data-gallery-close aria-label="Close details">×</button>'}</div></header>
-      <div class="gallery-detail-body">${art(item)}
-      ${show?`<div class="series-overview">
-        ${facts.length?`<p>${esc(facts.join('  ·  '))}</p>`:''}
-        <button type="button" data-series-edit aria-label="Edit viewing status"><span>${esc(item.status||'Planned')}</span> ⌄</button>
-      </div>`:''}
+      <div class="gallery-detail-body">${art(item,overview)}
       <section class="gallery-notes-preview${savedNotes?'':' hidden'}" data-gallery-notes-preview><h3>Notes</h3><p>${esc(savedNotes)}</p></section>
       <section class="gallery-notes-editor hidden" data-gallery-notes-editor aria-labelledby="gallery-notes-label">
         <h3 id="gallery-notes-label">Notes</h3><textarea class="gallery-notes" data-gallery-notes-field aria-label="Notes" placeholder="Personal notes about this show or film">${esc(savedNotes)}</textarea>
@@ -704,13 +720,12 @@ window.WatchLogGallery=(()=>{
         ${show?`<section class="gallery-season-list"><div class="gallery-episodes-heading"><h3>All Episodes</h3>${episodeTotal?`<span class="gallery-episodes-progress" role="img" aria-label="${watchedTotal} of ${episodeTotal} released episodes watched" style="--watched-progress:${Math.round(watchedTotal/episodeTotal*100)}%"></span>`:''}</div>${viewingSummary(item,episodeTotal,watchedTotal)}${seasons.map(season=>seasonRow(item,season,releases,watched)).join('')||'<p class="gallery-empty">Episode list unavailable or not yet released. Refresh verified episode data to check again.</p><button type="button" class="btn btn-secondary" data-gallery-retry-episodes>Refresh episodes</button>'}</section>`:''}
         <div class="gallery-detail-copy" data-gallery-watch-summary>${show?(!next&&seasons.length?'<p class="gallery-caught-up" role="status">All released episodes watched</p>':''):''}<strong>${esc(item.status||'Planned')}</strong>${show?`<p data-gallery-watched-to>Watched to: ${esc(watchedTo)}</p>`:''}<p>Watched on: ${esc(item.platform||'Not specified')}</p></div>
       </section>
-      <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><div data-gallery-details aria-live="polite">Loading details…</div></section>
+      <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><div data-gallery-details aria-live="polite" aria-busy="true">Loading details…</div></section>
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
     const editTitle=()=>{if(closeDetail())api.edit(item.id);};
     dialog.querySelector('[data-gallery-edit]').addEventListener('click',editTitle);
     if(show){
-      dialog.querySelector('.gallery-art-meta').remove();
       dialog.querySelector('.gallery-detail-tabs').prepend(dialog.querySelector('#gallery-info-tab'));
     }
     const menu=dialog.querySelector('[data-gallery-action-menu]'),notes=dialog.querySelector('[data-gallery-notes-field]'),saveNotes=dialog.querySelector('[data-gallery-save-notes]');
@@ -846,7 +861,7 @@ window.WatchLogGallery=(()=>{
   function showPoster({item,event,recent=false},now,queued=false){
     const label=event.kind==='season'?'Season '+String(event.number).padStart(2,'0'):event.kind==='episode'?'S'+String(event.season||'?').padStart(2,'0')+' · E'+String(event.number||'?').padStart(2,'0'):item.type||'Series';
     const caption=event.kind==='viewed'?new Date(event.time).toLocaleDateString('en-GB',{timeZone:'UTC'}):recent?(item.status==='Saved'?'Planned':item.status||'Planned'):queued?'Ready to watch':showCountdown(event,now);
-    return `<button type="button" class="shows-poster-card" data-shows-item="${esc(item.id)}" aria-label="Open ${esc(item.title)} ${esc(label)}">${art(item)}<span class="shows-poster-copy"><strong>${esc(item.title)}</strong><span>${esc(label)}</span><small>${esc(caption)}</small>${showProgress(item)}</span></button>`;
+    return `<button type="button" class="shows-poster-card" data-shows-item="${esc(item.id)}" aria-label="Open ${esc(item.title)} ${esc(label)}">${art(item)}<span class="shows-poster-copy"><strong>${esc(item.title)}</strong><span>${esc(label)}</span><small${recent?` class="badge ${esc(viewingStatus(item).toLowerCase())}"`:''}>${esc(caption)}</small>${showProgress(item)}</span></button>`;
   }
   function showsSection(label,rows,now,empty,queued=false){
     return `<section class="shows-section" data-shows-section="${esc(label)}"><h3><span aria-hidden="true">◈</span> ${esc(label)}</h3>${rows.length?`<div class="shows-poster-row">${rows.map(row=>showPoster(row,now,queued)).join('')}</div>`:`<div class="shows-empty"><strong><span aria-hidden="true">✓</span> ${esc(empty[0])}</strong><p>${esc(empty[1])}</p></div>`}</section>`;
@@ -911,7 +926,7 @@ window.WatchLogGallery=(()=>{
     const items=api.preparedRows?rows:rows.filter(item=>!category||category==='All'||(category==='Film'?isFilm(item):!isFilm(item)));
     const tracked=api.items().filter(item=>(!category||category==='All'||(category==='Film'?isFilm(item):!isFilm(item)))&&(!api.includes||api.includes(item)));
     const label=category==='Film'?'Movies':category==='Series'?'Series':'Library';
-    const markup=`<div class="gallery-library-summary"><span class="gallery-caption">${api.filter==='Recent'?'Newest additions first':items.length+' title'+(items.length===1?'':'s')}</span><span class="gallery-heading-actions"><span class="gallery-count" data-gallery-total-count aria-label="${tracked.length} tracked titles">${tracked.length}</span>${manageButton(tracked,label)}</span></div><div class="gallery-grid">${items.map(item=>tile(item)).join('')}</div>${items.length?'':'<p class="gallery-empty">No titles match your search or filter.</p>'}`;
+    const markup=`<div class="gallery-library-summary"><span class="gallery-caption">${api.filter==='Recent'?'Newest additions first':items.length+' title'+(items.length===1?'':'s')}</span><span class="gallery-heading-actions"><span class="gallery-count" data-gallery-total-count aria-label="${tracked.length} tracked titles">${tracked.length}</span>${manageButton(tracked,label)}</span></div><div class="gallery-grid">${items.map(item=>tile(item)).join('')}</div>${items.length?'':'<div class="gallery-empty"><strong>No matching titles</strong><p>Try another filter or find something to add.</p><button class="btn btn-primary" type="button" data-find-title>Search for a title</button></div>'}`;
     if(host._galleryMarkup!==markup){
       // Keep live collection/progress controls, listeners and disclosure state.
       if(api.features&&host.contains(api.features)){
@@ -936,5 +951,5 @@ window.WatchLogGallery=(()=>{
     observe(root,items);
   }
   function clearArtwork(){observer?.disconnect();artTargets.clear();queue.length=0;pending.clear();cache.clear();}
-  return {mount,open,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
+  return {mount,open,poster:art,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
 })();

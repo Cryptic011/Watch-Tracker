@@ -50,8 +50,9 @@
   function discoveryLibraryCard(item){
     const id=esc(item.id),image=item.posterUrl||item.imageUrl||item.poster||item.image?.original||item.image?.medium;
     const progress=item.type!=="Film"&&Number(item.curSeason)>0?`S${item.curSeason}${Number(item.curEp)>0?` E${item.curEp}`:""}`:"";
-    const meta=[item.releaseYear,item.type,item.status==="Saved"?"Planned":item.status,progress,item.archived?"Archived":""].filter(Boolean).join(" · ");
-    return `<article class="discovery-card" data-library-result="${id}"><button type="button" class="discovery-poster-button" data-library-open="${id}" aria-label="Open ${esc(item.title)}">${discoveryPoster({...item,posterUrl:image})}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-library-open="${id}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${item.platform?`<p class="discovery-meta">${esc(item.platform)}</p>`:""}<div class="discovery-actions"><span class="discovery-added">In your library</span><button type="button" data-library-open="${id}">View details</button></div></div></article>`;
+    const status=item.status==="Saved"?"Planned":item.status||"Planned";
+    const meta=[item.releaseYear,item.type,progress,item.archived?"Archived":""].filter(Boolean).join(" · ");
+    return `<article class="discovery-card" data-library-result="${id}"><button type="button" class="discovery-poster-button" data-library-open="${id}" aria-label="Open ${esc(item.title)}">${discoveryPoster({...item,posterUrl:image})}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-library-open="${id}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${item.platform?`<p class="discovery-meta">${esc(item.platform)}</p>`:""}<div class="discovery-actions"><span class="discovery-added badge ${esc(status.toLowerCase())}">${esc(status)}</span><button type="button" data-library-open="${id}">View details</button></div></div></article>`;
   }
   function discoveryAttribution(item){
     if(typeof titleDetailsSourceLinks==="function"){
@@ -125,6 +126,9 @@
   function resetTitleSearch(){
     pauseTitleSearch();$("search-sheet-results").scrollTop=0;discoveryRows=[];discoveryQuery="";discoveryOwner=String(currentUser?.id||"");discoveryInput.value="";discoveryInput.placeholder="Search movies and series";discoveryFilter="All";discoveryError=false;discoveryDetailItem=null;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
     discoveryResults.replaceChildren();discoveryResults._discoveryMarkup=null;$("discovery-library-results").replaceChildren();$("discovery-library-results")._discoveryMarkup=null;$("discovery-library").classList.add("hidden");$("discovery-detail-body").replaceChildren();
+    $("discovery-detail-art").replaceChildren();
+    $("discovery-detail-title").textContent="Title details";
+    $("discovery-detail-meta").textContent="";
   }
   function activateTitleSearch(){
     if(discoveryOwner!==String(currentUser?.id||""))resetTitleSearch();
@@ -204,8 +208,15 @@
   function showDiscoveryDetail(item,trigger){
     if(!item)return;dismissTitleSearchKeyboard();discoveryDetailItem=item;discoveryReturnFocus=trigger;
     $("discovery-detail-title").textContent=item.title;
-    $("discovery-detail-body").innerHTML=`<div class="discovery-detail-intro">${discoveryPoster(item)}<div><p class="discovery-meta">${esc([item.year,item.format,item.detail].filter(Boolean).join(" · "))}</p>${discoveryDuplicate(item)?'<p class="discovery-added">✓ Already added</p>':""}</div></div><div data-discovery-description>${window.WatchLogGallery.descriptionMarkup(discoveryDescription(item)||"Checking verified sources…")}</div><p data-discovery-detail-source>${discoveryAttribution(item)}</p><button type="button" class="btn btn-primary btn-full" id="discovery-detail-add" data-detail-add>${discoveryDuplicate(item)?"View in library":"Add to library"}</button>`;
-    wireDiscoveryImages($("discovery-detail-body"));
+    const saved=discoveryDuplicate(item);
+    $("discovery-detail-art").innerHTML=discoveryPoster(item);
+    wireDiscoveryImages($("discovery-detail-art"));
+    $("discovery-detail-meta").textContent=[item.year,item.format,item.detail].filter(Boolean).join(" · ");
+    $("discovery-detail-status").dataset.saved=String(Boolean(saved));
+    $("discovery-detail-status").textContent=saved?"✓ Already added":"Not in library";
+    $("discovery-detail-add").textContent=saved?"View in library":"Add to library";
+    $("discovery-detail-body").innerHTML=`<div data-discovery-description>${window.WatchLogGallery.descriptionMarkup(discoveryDescription(item)||"Checking verified sources…")}</div><p data-discovery-detail-source>${discoveryAttribution(item)}</p>`;
+    discoveryDialog.scrollTop=0;
     discoveryDialog.showModal();
     $("discovery-detail-body").querySelector("[data-discovery-description] p").classList.add("discovery-full-description");
     window.WatchLogGallery.wireDescriptions($("discovery-detail-body"));

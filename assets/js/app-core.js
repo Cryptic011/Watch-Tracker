@@ -599,7 +599,7 @@
     const resolved=mode==="system"?(appearanceQuery.matches?"dark":"light"):mode;
     document.documentElement.dataset.theme=resolved;
     const control=document.getElementById("appearance-mode");if(control)control.value=mode;
-    const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.content=resolved==="dark"?"#000000":"#f4f6f8";
+    const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.content=resolved==="dark"?"#090e19":"#f1f5fc";
     const statusMeta=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(statusMeta)statusMeta.content="black-translucent";
   }
   appearanceQuery.addEventListener?.("change",()=>{if(savedAppearance()==="system")applyAppearance("system");});

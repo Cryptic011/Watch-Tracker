@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Watch Tracker" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#090e19" />
   <link rel="apple-touch-icon" type="image/png" href="./assets/img/apple-touch-icon.png?v=2" />
   <link rel="icon" type="image/png" href="./assets/img/app-icon.png?v=4" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -46,7 +46,7 @@
       <div id="library-category-header" class="gallery-nav hidden"><button type="button" class="gallery-back" data-library-back aria-label="Back to Library">‹</button><h2 id="library-category-title" tabindex="-1"></h2><button type="button" class="shows-saved-link hidden" data-saved-shows>Saved shows</button></div>
       <div id="library-entry" class="library-page-links library-type-dock hidden" role="group" aria-label="Browse by type"><span class="library-type-indicator" aria-hidden="true"></span><button type="button" data-gallery-category="Series">Shows <span aria-hidden="true">›</span></button><button type="button" data-gallery-category="Film">Films <span aria-hidden="true">›</span></button></div>
       <div id="library-shows" class="hidden"></div><div id="list-toolbar" class="list-toolbar hidden"><div class="list-toolbar-row"><h2 id="list-label" class="section-label">Saved titles</h2><label class="sort-control" for="sort-mode"><span>Sort</span><select id="sort-mode" aria-label="Sort titles"><option value="current">Current</option><option value="recent">Recent activity</option><option value="lastViewed">Last watched</option><option value="latest">Latest release</option><option value="completion">Completion %</option><option value="release">Upcoming release</option><option value="title">Title A–Z</option><option value="platform">Platform watched on</option><option value="watched">Date watched</option></select></label></div>
-      <div class="filter-pills" aria-label="Filter titles by status"><button class="pill-btn active" data-filter="All">All</button><button class="pill-btn" data-filter="Recent">Recent</button><button class="pill-btn" data-filter="Planned">Planned</button><button class="pill-btn" data-filter="Watching">Watching</button><button class="pill-btn" data-filter="Watched">Watched</button></div></div><div id="library-features" class="hidden"><div id="library-collections" class="library-collections hidden"><label for="library-collection-select">Collection</label><select id="library-collection-select"><option value="">All titles</option></select></div><div id="continue-watching" class="hidden"></div></div><div id="media-list" class="titles-group"></div><div id="library-dashboard" class="hidden"></div><div id="empty-state" class="hidden" style="text-align:center;margin-top:40px;color:var(--muted)">No titles found. Tap <strong>Search</strong> to find a title.</div></div>
+      <div class="filter-pills" role="group" aria-label="Filter titles by status"><button class="pill-btn active" data-filter="All">All</button><button class="pill-btn" data-filter="Recent">Recent</button><button class="pill-btn" data-filter="Planned">Planned</button><button class="pill-btn" data-filter="Watching">Watching</button><button class="pill-btn" data-filter="Watched">Watched</button></div></div><div id="library-features" class="hidden"><div id="library-collections" class="library-collections hidden"><label for="library-collection-select">Collection</label><select id="library-collection-select"><option value="">All titles</option></select></div><div id="continue-watching" class="hidden"></div></div><div id="media-list" class="titles-group"></div><div id="library-dashboard" class="hidden"></div><div id="empty-state" class="hidden"><strong>No titles found</strong><button type="button" class="btn btn-primary" data-find-title>Search for a title</button></div></div>
     <div id="settings-view" class="hidden">
       <header class="preferences-heading"><h2>Settings</h2></header>
       <div id="settings-category-menu" class="settings-category-menu" aria-label="Settings categories">
@@ -77,7 +77,17 @@
       </div></div>
     </section>
   </main>
-  <dialog id="discovery-detail" class="discovery-detail" aria-labelledby="discovery-detail-title"><header><h2 id="discovery-detail-title">Title details</h2><button id="discovery-close" type="button" class="close-btn" aria-label="Close title details">&times;</button></header><div id="discovery-detail-body"></div></dialog>
+  <dialog id="discovery-detail" class="discovery-detail" aria-labelledby="discovery-detail-title">
+    <header class="discovery-detail-intro">
+      <button id="discovery-close" type="button" class="close-btn" aria-label="Close title details">&times;</button>
+      <div id="discovery-detail-art" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <h2 id="discovery-detail-title">Title details</h2>
+        <div class="hero-facts"><span class="discovery-added hero-status" id="discovery-detail-status"></span><p class="discovery-meta" id="discovery-detail-meta"></p></div>
+        <button type="button" class="btn btn-primary btn-full" id="discovery-detail-add" data-detail-add>Add to library</button>
+      </div>
+    </header>
+    <div id="discovery-detail-body"></div></dialog>
 
 
   <nav class="bottom-tabs" inert aria-label="Main navigation" data-active-tab="library">

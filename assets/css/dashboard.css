@@ -94,11 +94,22 @@
 /* Compact statistics overview; keeps labels readable at narrow phone widths. */
 .watch-statistics-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .watch-statistics-heading h2{margin-bottom:0}
-.watch-statistics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-.watch-stat{display:flex;flex-direction:column;gap:4px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--inner)}
-.watch-stat strong{font-size:1.3rem;line-height:1.2;font-variant-numeric:tabular-nums}
-.watch-stat span{color:var(--muted);font-size:.72rem;line-height:1.35;overflow-wrap:anywhere}
-@media(min-width:620px){.watch-statistics-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.watch-statistics-grid,.home-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.home-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin:6px 0 28px}
+.watch-stat{
+  --tone:var(--blue2);
+  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;
+  gap:6px;min-width:0;padding:14px;border-radius:19px;border:1px solid var(--border);
+  background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--tone) 15%,transparent),transparent 85%),var(--card);
+  box-shadow:var(--card-shadow);
+}
+.watch-stat:nth-child(3n+2){--tone:var(--violet)}
+.watch-stat:nth-child(3n){--tone:var(--green)}
+.watch-stat strong,.schedule-shortcut-count{font-size:clamp(1.8rem,7.6vw,2.4rem);font-weight:850;letter-spacing:-.045em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--tone,var(--blue2));overflow-wrap:anywhere}
+.watch-stat span{color:var(--muted);font-size:.8rem;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.watch-statistics-grid .watch-stat:first-child strong{font-size:clamp(1.32rem,5.3vw,1.85rem)}
+@media(min-width:520px){.watch-statistics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:374px){.home-stats{gap:6px}.home-stats .watch-stat{padding:12px 9px}.home-stats .watch-stat strong{font-size:1.5rem}.home-stats .watch-stat span{font-size:.73rem}}
 @media(prefers-reduced-motion:reduce){.watch-statistics *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
 
@@ -176,8 +187,8 @@
 .calendar-agenda .prior-releases{margin:22px 0 0;padding:0}
 .calendar-agenda .prior-releases .release-tba-count{background:none;border-radius:0;min-width:0;color:var(--muted)}
 
-/* Reference treatment: black canvas, strong dates, flat neutral cards. */
-.calendar-agenda .release-card{background:#1e1e1e;gap:12px;grid-template-columns:74px minmax(0,1fr);min-height:111px}
+/* The compact agenda uses the same raised surface as the poster shelves. */
+.calendar-agenda .release-card{background:var(--card);outline:1px solid var(--border);outline-offset:-1px;gap:12px;grid-template-columns:74px minmax(0,1fr);min-height:111px}
 .calendar-agenda .calendar-poster{width:74px;min-height:111px}
 .calendar-agenda .release-day-heading{margin-bottom:18px}
 .calendar-agenda .release-day,.calendar-agenda .release-day.is-today{margin:24px 0 30px}

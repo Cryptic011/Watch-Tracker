@@ -1,16 +1,28 @@
-.home-section{margin:8px 0 24px}
-.home-section h2{font-size:1.1rem;margin:0 0 12px}
+.home-section{margin:8px 0 30px}
+.home-section h2,.home-welcome h2{font-size:1.35rem;font-weight:800;letter-spacing:-.032em;margin:0 0 14px}
 .home-carousel{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:8px}
-.home-poster,.home-continue{flex:0 0 128px;min-width:0;scroll-snap-align:start}
+.home-poster,.home-continue{flex:0 0 clamp(142px,40vw,188px);min-width:0;scroll-snap-align:start}
 .home-poster{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer}
-.home-poster-art{position:relative;width:100%;aspect-ratio:2/3;display:grid;place-items:center;overflow:hidden;border-radius:13px;background:var(--inner);border:1px solid var(--border);box-shadow:var(--card-shadow)}
+.home-poster-art{position:relative;width:100%;aspect-ratio:2/3;display:grid;place-items:center;overflow:hidden;border-radius:17px;background:var(--inner);border:1px solid var(--poster-edge);box-shadow:var(--poster-shadow)}
 .home-poster-art>span{padding:12px;font-size:.9rem;font-weight:800}
 .home-poster-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.home-poster strong{font-size:.86rem;line-height:1.3}
+.home-poster strong{font-size:.96rem;letter-spacing:-.015em;line-height:1.3;margin-top:4px;overflow-wrap:anywhere}
 .home-poster small{font-size:.75rem;color:var(--muted);line-height:1.4}
 .home-continue .home-poster{width:100%}
 .home-mark{margin-top:8px;min-height:40px;width:100%;padding:7px;border-radius:10px;border:1px solid var(--border);background:var(--inner);color:var(--text);font-size:.75rem;font-weight:750}
-.home-empty{padding:18px;background:var(--inner);border-radius:14px;color:var(--muted);font-size:.88rem;line-height:1.5}
+
+.home-welcome,.home-empty,.gallery-empty,#empty-state,.shows-empty{
+  padding:20px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);
+  color:var(--muted);font-size:.9rem;line-height:1.5;box-shadow:var(--card-shadow);
+}
+.home-welcome{margin-bottom:28px;background:linear-gradient(125deg,var(--selected-bg),var(--card))}
+.home-welcome h2,.gallery-empty strong,#empty-state strong,.shows-empty strong{display:block;color:var(--text);margin-bottom:5px}
+.home-welcome button,.gallery-empty button,#empty-state button{margin-top:16px;min-height:44px;border-radius:999px}
+.home-empty[aria-busy=true]::after,[data-gallery-details][aria-busy=true]::after{
+  content:"";display:block;height:76px;margin-top:14px;border-radius:12px;background:var(--skeleton);
+  mask:linear-gradient(black 0 0) left / 52px 100%,linear-gradient(black 0 0) 68px 8px / 60% 14px,linear-gradient(black 0 0) 68px 36px / 38% 10px;
+  mask-repeat:no-repeat;
+}
 #home-view.home-links{display:block}
 .library-type-dock{position:fixed;z-index:70;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 2 * var(--dock-side-inset)));display:flex;gap:0;padding:6px;border:1px solid #ffffff1c;border-radius:999px;background:#1e2026;box-shadow:0 8px 24px #0005;touch-action:none;user-select:none;-webkit-user-select:none}
 .library-type-dock button{position:relative;z-index:1;flex:1;min-height:44px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:.86rem;font-weight:800;cursor:pointer}
@@ -24,8 +36,8 @@
 html[data-theme="light"] .library-type-dock{border-color:#1419231a;box-shadow:0 8px 24px #0f172a1f}
 .bottom-tabs,.library-type-dock{
   background:var(--dock-bg);
-  background:color-mix(in srgb,var(--dock-bg) 90%,transparent);
-  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  background:color-mix(in srgb,var(--dock-bg) 87%,transparent);
+  -webkit-backdrop-filter:blur(24px) saturate(155%);backdrop-filter:blur(24px) saturate(155%);
 }
 .view-full-library{display:block;width:100%;min-height:52px;margin:12px 0 24px;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--inner);color:var(--text);font:inherit;font-weight:750;text-align:center}
 .episode-description{position:fixed;inset:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));margin:auto;width:min(440px,calc(100% - 32px));height:fit-content;max-height:min(65dvh,520px);padding:0;overflow:hidden;border:1px solid var(--border);border-radius:20px;background:var(--card);color:var(--text);box-shadow:0 20px 70px #0008;text-align:left;overflow-wrap:anywhere}
@@ -61,6 +73,7 @@ img[data-loading]{opacity:0}
   outline-offset:-3px;border-radius:14px;
 }
 @media(prefers-reduced-motion:no-preference){
+  .home-empty[aria-busy=true]::after,[data-gallery-details][aria-busy=true]::after,
   .search-sheet-results:has(#discovery-results[aria-busy=true]:empty) .discovery-status::after,
   :is(.home-poster-art,.calendar-poster,.gallery-art,.gallery-season-poster,.gallery-episode-art,.discovery-poster):has(>img[data-loading])::before{
     background-image:linear-gradient(105deg,transparent 35%,var(--shine),transparent 65%);
@@ -90,10 +103,23 @@ img[data-loading]{opacity:0}
 .watch-lead,.watch-switch,#viewer-options label,#viewer-order>div,.watch-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .watch-lead,.watch-summary,.watch-month{background:var(--inner);border-radius:16px;padding:12px;margin-bottom:14px}
 .watch-lead button,.watch-switch button,#viewer-order button,.watch-month button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:11px;font:inherit;font-size:.85rem;font-weight:700;min-height:40px;padding:8px;cursor:pointer}
-.watch-lead button:first-child{background:none;border:none;flex:1;text-align:left;min-width:100px;overflow-wrap:anywhere}
-.watch-lead .home-mark{width:auto;margin:0;color:var(--green)}
-.watch-meter{display:block;accent-color:var(--green);width:100%;height:6px;margin:8px 0 4px}
-.watch-copy,.watch-summary{color:var(--muted);font-size:.78rem}
+.watch-lead{
+  display:grid;grid-template-columns:minmax(0,1fr);position:relative;
+  background:linear-gradient(120deg,var(--card),var(--inner));border:1px solid var(--border);
+  border-radius:20px;box-shadow:var(--card-shadow);--cover:clamp(84px,23vw,100px);
+  min-height:calc(var(--cover) * 1.5 + 26px);padding-left:calc(var(--cover) + 26px);align-content:center;
+}
+.watch-lead button:first-child{background:none;border:none;text-align:left;overflow-wrap:anywhere;font-size:1.12rem;padding:0}
+.watch-lead .gallery-art{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:var(--cover);padding:6px;border-radius:12px}
+.watch-lead button:first-child:enabled:active{transform:none}
+.watch-lead .home-mark{justify-self:start;margin:0;width:auto;min-height:44px;padding:10px 14px;background:var(--accent);color:white;border:0;border-radius:999px}
+.watch-meter{display:block;appearance:none;-webkit-appearance:none;border:0;overflow:hidden;width:100%;height:9px;margin:9px 0 5px;background:var(--track);border-radius:999px;accent-color:var(--blue)}
+.watch-meter::-webkit-progress-bar{background:var(--track);border-radius:inherit}
+.watch-meter::-webkit-progress-value{background:var(--meter);border-radius:inherit}
+.watch-meter::-moz-progress-bar{background:var(--meter);border-radius:inherit}
+.watch-copy,.watch-summary,.meter-caption{color:var(--muted);font-size:.78rem;font-variant-numeric:tabular-nums;line-height:1.45}
+.meter-caption{display:block;font-size:.74rem;font-weight:650;overflow-wrap:anywhere}
+.watch-summary{border:1px solid var(--border);padding:14px;font-weight:650}
 .watch-history[open]{width:100%}
 .watch-history summary{cursor:pointer;color:var(--text);font-weight:700;padding:8px 0}
 .watch-history>div{max-height:230px;overflow:auto}
@@ -106,6 +132,7 @@ img[data-loading]{opacity:0}
 #viewer-options select{width:auto}
 #viewer-order button{width:42px;margin-left:6px}
 #viewer-order button:disabled{opacity:.35}
+.shows-poster-copy .badge{justify-self:start;font-size:.7rem;padding:3px 8px}
 .compact-library .gallery-grid{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:14px 7px}
 .compact-library .shows-poster-card{flex-basis:90px;width:90px}
 .watch-switch{margin:8px 0 14px}

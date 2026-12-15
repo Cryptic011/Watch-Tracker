@@ -209,7 +209,7 @@ function viewerProgress(item){
 }
 function progressStrip(item){
   const {total,done}=viewerProgress(item);
-  return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress><small class="watch-copy">${total-done} left</small>`;
+  return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress><small class="watch-copy">${total?Math.round(done/total*100)+"% · "+(total-done)+" left":"No released episodes"}</small>`;
 }
 function lastViewed(item){
   if(item.type==='Film')return item.status==='Watched'?toMillis(item.date):0;

@@ -37,9 +37,12 @@ function homeActivityTime(item){
 }
 function homeShelfData(sourceItems){
   const items=[],continued=[],recent=[],seeds=[];
+  let watching=0,watchedCount=0;
   for(const item of sourceItems){
     if(item.archived)continue;
     items.push(item);
+    if(item.status==='Watching')watching++;
+    if(item.status==='Watched')watchedCount++;
     const added=recentAdditionTime(item);
     insertHomeTopRow(recent,item,added,12,(left,right)=>right-left);
     const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
@@ -55,12 +58,12 @@ function homeShelfData(sourceItems){
     title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,
     genres:item.genres||item.verifiedDetails?.genres||[],description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
   }));
-  return{items,continued,recent,seeds:recommendationSeeds};
+  return{items,continued,recent,seeds:recommendationSeeds,watching,watchedCount};
 }
 function homeSection(title,content){return `<section class="home-section"><h2>${title}</h2>${content}</section>`;}
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
-  const {items,continued,recent,seeds}=homeShelfData(mediaItems),account=String(currentUser.id);
+  const {items,continued,recent,seeds,watching,watchedCount}=homeShelfData(mediaItems),account=String(currentUser.id);
   const today=new Date(),week=new Date(today.getTime()-7*86400000);
   const schedule=calendarEvents(items,week,15,today).events;
   const upcoming=schedule.filter(event=>!event.dateOnly&&event.date>today&&event.date.getTime()<=today.getTime()+7*86400000).slice(0,12);
@@ -68,13 +71,21 @@ function renderHomeDashboard(){
   const cached=safeReadJSON(cacheKey,null);
   const recommendations=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
+  const summary=items.length?`<section class="home-stats" aria-label="Library overview">
+    <div class="watch-stat"><strong>${items.length}</strong><span>In library</span></div>
+    <div class="watch-stat"><strong>${watching}</strong><span>Watching</span></div>
+    <div class="watch-stat"><strong>${watchedCount}</strong><span>Watched</span></div>
+  </section>`:`<section class="home-welcome"><h2>Start your library</h2><p>Save a show or film to track your progress and see upcoming releases.</p>
+    <button type="button" class="btn btn-primary" data-find-title>Find a show or film</button></section>`;
+  const failed=homeRecommendationFailure?.account===account&&homeRecommendationFailure.signature===signature;
+  const finding=items.length>0&&navigator.onLine!==false&&!failed&&cached?.signature!==signature;
   const recommendationStatus=!items.length?'Save a few shows to discover recommendations.':
     navigator.onLine===false?'Connect to discover recommendations based on your library.':
-    homeRecommendationFailure?.account===account&&homeRecommendationFailure.signature===signature?'Recommendations are temporarily unavailable.':
+    failed?'Recommendations are temporarily unavailable.':
     cached?.signature===signature?'No new recommendations match your library yet.':'Finding shows based on your library…';
-  const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty">${recommendationStatus}</p>`;
+  const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty" aria-busy="${finding}">${recommendationStatus}</p>`;
   const lead=continued[0],next=lead?.rank.next;
-  const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${esc(lead.item.title)}</button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
+  const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${window.WatchLogGallery.poster(lead.item)}<strong>${esc(lead.item.title)}</strong></button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
   const fresh=new Map();
   for(let i=schedule.length-1;i>=0&&fresh.size<12;i--){
     const event=schedule[i];
@@ -84,7 +95,7 @@ function renderHomeDashboard(){
     if(releases[season]?.includes(episode)&&!watchedEpisodeMap(item,releases)[season]?.includes(episode))fresh.set(item.id,event);
   }
   const released=fresh.size?homeSection('Recently released',carousel([...fresh.values()].map(({item,label,date})=>homePoster(item,`data-home-item="${esc(item.id)}"`,label+' · '+formatLocalDate(date))).join(''))):'';
-  const markup=upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
+  const markup=summary+upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
   if(root._homeMarkup!==markup||!root.firstElementChild){root.innerHTML=markup;root._homeMarkup=markup;}
   root._recommendations=recommendations;
   root._artItems=[...items,...recommendations.map(homeArtworkItem)];

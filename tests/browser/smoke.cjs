@@ -151,9 +151,15 @@ const server=http.createServer((req,res)=>{
   await page.locator('.bottom-tabs [data-tab="collection"]').click();
   await page.locator('#library-shows [data-shows-section="Recents"]').waitFor({state:'visible',timeout:5000});
   await page.locator('.bottom-tabs [data-tab="library"]').click();
+  await page.locator('.home-welcome [data-find-title]').click();
+  await page.locator('#discovery-query').waitFor({state:'visible'});
+  await page.locator('.bottom-tabs [data-tab="library"]').click();
   const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('#home-view [data-home-item="home-known"] img,#home-view [data-home-item="home-legacy"] img')];return images.length>=2&&images.every(img=>!img.hidden&&img.naturalWidth>0);});
   await page.waitForFunction(()=>document.querySelector('#home-view [data-home-recommend] img')?.naturalWidth>0);
+  assert.deepEqual(await page.locator('.home-stats strong').allTextContents(),['2','1','0']);
+  assert.equal(await page.locator('.watch-lead img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg');
+  assert.match(await page.locator('.home-continue .watch-copy').first().textContent(),/50%/);
   assert.equal(await page.locator('.watch-lead [data-home-mark]').textContent(),'Mark S1 E2 watched');
   assert.equal(await page.locator('.home-continue .watch-meter').first().evaluate(node=>node.position),0.5);
   assert.ok(recommendationRequests.at(-1).seeds.find(seed=>seed.tvmazeId==='12').weight>1,'library activity and favourites influence recommendations');
@@ -581,6 +587,8 @@ const server=http.createServer((req,res)=>{
   await page.locator('#discovery-library-results .discovery-actions [data-library-open]').click();
   assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true','saved search results open the new film page');
   assert.equal(await page.getByRole('button',{name:'Edit film',exact:true}).isVisible(),true);
+  assert.ok(await page.locator('.gallery-detail .hero-copy .hero-status').isVisible());
+  assert.ok(await page.locator('.gallery-detail .hero-copy [data-series-edit]').isVisible());
   assert.equal(await page.locator('[data-gallery-watch-next]').count(),0,'films do not show an episode action');
   assert.equal(await page.locator('#modal').isVisible(),false,'viewing a saved search result is not editing it');
   await page.locator('[data-gallery-close]').click();
@@ -609,6 +617,10 @@ const server=http.createServer((req,res)=>{
   await page.locator('#library-collection-select').selectOption('');
   await page.evaluate(prior=>{mediaItems[0]=prior;render();},beforeCollectionTest);
   assert.equal(await page.locator('.gallery-grid').count(),1,'one Films grid');
+  assert.equal(await page.locator('.filter-pills [aria-pressed=true]').getAttribute('data-filter'),'Watched');
+  assert.ok(await page.locator('.gallery-grid .badge.watched').isVisible());
+  const posterBounds=await page.locator('.gallery-grid .gallery-art').first().boundingBox();
+  assert.ok(Math.abs(posterBounds.height/posterBounds.width-1.5)<.02,'the default grid keeps portrait artwork at 2:3');
   assert.match(await page.locator('.gallery-tile small').first().textContent(),/2020/);
   assert.equal(await page.locator('[data-gallery-manage]').count(),1);
   assert.equal(await page.locator('.gallery-section [data-gallery-manage]').count(),0);

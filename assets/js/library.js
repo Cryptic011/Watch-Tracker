@@ -300,6 +300,9 @@
   function updateLibraryPageShell(){
     const category=window.WatchLogGallery?.getCategory?.()||"",controls=categoryControlsVisible();
     const featuresVisible=Boolean(currentUser&&savedTitleControlsVisible());
+    if(featuresVisible)for(const button of pillBtns){
+      button.setAttribute('aria-pressed',String(button.dataset.filter===activeFilter));
+    }
     $("home-view").classList.toggle("hidden",libraryOnlyPage||calendarOnlyPage);
     const dashboard=$("library-dashboard"),showDashboard=Boolean(currentUser&&currentTab==="library"&&calendarOnlyPage&&selectedScheduleView!=="recurring");
     dashboard.classList.toggle("hidden",!showDashboard);
@@ -499,6 +502,7 @@
       $('library-category-title').focus({preventScroll:true});
       return;
     }
+    if(event.target.closest('[data-find-title]')){goToTabHome('search');return;}
     if(event.target.closest('[data-full-library]')){goToTabHome('collection','All');return;}
     if(event.target.closest('[data-saved-shows]')){
       goToTabHome('collection','Series',true);
@@ -587,15 +591,15 @@
   }
   function titleCardMarkup(item){
     const isFilm=item.type==="Film",trackable=isEpisodeTrackable(item),id=esc(item.id),title=esc(item.title);
-    const icon=isFilm?`<svg viewBox="0 0 24 24"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z"/></svg>`:`<svg viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>`;
+    const poster=window.WatchLogGallery.poster(item);
     const release=isFilm&&item.filmReleaseDate?`${new Date(/^\d{4}-\d{2}-\d{2}$/.test(item.filmReleaseDate)?`${item.filmReleaseDate}T12:00:00Z`:item.filmReleaseDate).getTime()>Date.now()?"Releases":"Released"} ${(/^\d{4}-\d{2}-\d{2}$/.test(item.filmReleaseDate)?formatLocalDate(item.filmReleaseDate):formatLocalDateTime(item.filmReleaseDate))}`:"";
     const progress=!isFilm&&Number(item.curSeason)===0?"Not started":(!isFilm&&item.curSeason?`S${item.curSeason}${item.curEp!==null&&item.curEp!==undefined&&item.curEp!==""?` E${item.curEp}`:""}`:"");
     const known=!isFilm?knownSeasonTotal(item):0,summary=!isFilm?`${item.watchedSeasons??0} of ${known} seasons fully watched`:"",season=isFilm?release:[progress,summary].filter(Boolean).join(" • ");
-    const pct=isFilm?100:Math.min(100,Math.max(0,(Number(item.watchedSeasons||0)/known)*100));
+    const pct=known?Math.round(Math.min(100,Math.max(0,(Number(item.watchedSeasons||0)/known)*100))):0;
     const status=item.status==="Saved"?"Planned":(item.status||"Planned"),last=trackable?lastLoggedEpisode(item):null;
     const tracking=trackable?`<div class="show-track-status${last?" marked":""}">${last?`✓ S${last.season} E${last.episode} watched · Track episodes`:"Track episodes"}</div>`:"";
     const edit=trackable?`<button type="button" class="show-edit-button" data-edit-item="${id}" title="Edit ${title}" aria-label="Edit ${title}">✎</button>`:"";
-    return`<div class="title-item" data-item-id="${id}" role="button" tabindex="0" aria-label="${trackable?`Track episodes for ${title}`:`Edit ${title}`}"><div class="item-row"><div class="item-icon">${icon}</div><div class="item-main"><span class="item-name">${title}</span><div class="item-sub"><span class="item-kind">${esc(item.type||"Series")}</span>${season?`<span class="item-progress-copy">${esc(season)}</span>`:""}</div><div class="platform"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>${esc(item.platform||item.type||"")}</span></div>${!isFilm?`<div class="progress"><div style="width:${pct}%"></div></div>`:""}${tracking}</div><div class="item-right"><div class="badge ${esc(status.toLowerCase())}">${esc(status)}</div><span class="item-date">${esc(formatLocalDate(item.date))}</span>${edit}</div><span class="chevron">›</span></div>${reminderMarkup(item,isFilm)}</div>`;
+    return`<div class="title-item" data-item-id="${id}" role="button" tabindex="0" aria-label="${trackable?`Track episodes for ${title}`:`Edit ${title}`}"><div class="item-row"><div class="item-icon">${poster}</div><div class="item-main"><span class="item-name">${title}</span><div class="item-sub"><span class="item-kind">${esc(item.type||"Series")}</span>${season?`<span class="item-progress-copy">${esc(season)}</span>`:""}</div><div class="platform"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>${esc(item.platform||item.type||"")}</span></div>${!isFilm?`<div class="progress-line"><div class="progress"><div style="width:${pct}%"></div></div><span>${pct}%</span></div>`:""}${tracking}</div><div class="item-right"><div class="badge ${esc(status.toLowerCase())}">${esc(status)}</div><span class="item-date">${esc(formatLocalDate(item.date))}</span>${edit}</div><span class="chevron">›</span></div>${reminderMarkup(item,isFilm)}</div>`;
   }
   let galleryCallbacksReady=false;
   function galleryOptions(overview,dashboardOnly=false){

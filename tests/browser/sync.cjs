@@ -24,6 +24,11 @@ const server=http.createServer(async(req,res)=>{
   // bypass the automation network-offline flag while another device stays online.
   if(offlineA&&String(req.headers.cookie||'').split(';').some(value=>value.trim()==='watchlog-test-device=A')){res.destroy();return;}
   const pathname=new URL(req.url,'http://local').pathname;
+  // Worker-owned WebKit requests bypass context.route. Keep the same empty
+  // catalogue fixture for those requests as for page-owned requests.
+  if(pathname.startsWith('/mock-tvmaze/')){
+   res.writeHead(200,{'Content-Type':'application/json'});res.end('[]');return;
+  }
   if(pathname.startsWith('/functions/v1/')){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks).toString()||'{}'),token=req.headers['x-watchlog-session'];
    const reply=(json,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(json));};
@@ -51,6 +56,7 @@ const server=http.createServer(async(req,res)=>{
   const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404).end();return;}
   let content=fs.readFileSync(file);if(pathname==='/assets/js/app-core.js')content=content.toString().replaceAll('https://okkwteywtgfsnlrjdyhv.supabase.co/functions/v1/',`http://${req.headers.host}/functions/v1/`);
+  if(pathname.endsWith('.js'))content=content.toString().replaceAll('https://api.tvmaze.com/',`http://${req.headers.host}/mock-tvmaze/`);
   res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.png':'image/png','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream');res.end(content);
  }catch(error){errors.push(error.message);res.writeHead(500).end();}
 });
