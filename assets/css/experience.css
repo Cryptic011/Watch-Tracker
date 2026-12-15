@@ -3,7 +3,7 @@
 .home-carousel{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:8px}
 .home-poster,.home-continue{flex:0 0 128px;min-width:0;scroll-snap-align:start}
 .home-poster{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer}
-.home-poster-art{position:relative;width:100%;aspect-ratio:2/3;display:grid;place-items:center;overflow:hidden;border-radius:13px;background:var(--inner);border:1px solid var(--border)}
+.home-poster-art{position:relative;width:100%;aspect-ratio:2/3;display:grid;place-items:center;overflow:hidden;border-radius:13px;background:var(--inner);border:1px solid var(--border);box-shadow:var(--card-shadow)}
 .home-poster-art>span{padding:12px;font-size:.9rem;font-weight:800}
 .home-poster-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .home-poster strong{font-size:.86rem;line-height:1.3}
@@ -14,15 +14,19 @@
 #home-view.home-links{display:block}
 .library-type-dock{position:fixed;z-index:70;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 2 * var(--dock-side-inset)));display:flex;gap:0;padding:6px;border:1px solid #ffffff1c;border-radius:999px;background:#1e2026;box-shadow:0 8px 24px #0005;touch-action:none;user-select:none;-webkit-user-select:none}
 .library-type-dock button{position:relative;z-index:1;flex:1;min-height:44px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:.86rem;font-weight:800;cursor:pointer}
-.library-type-indicator{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/2);border-radius:999px;background:#07090d;pointer-events:none;will-change:transform;transition:none}
+.library-type-indicator{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/2);border-radius:999px;background:var(--selected-bg);box-shadow:var(--card-shadow);pointer-events:none;will-change:transform;transition:none}
 .library-type-dock.native-type-motion .library-type-indicator,.library-type-dock.is-dragging .library-type-indicator{transition:none}
 .library-type-dock.is-dragging button{color:var(--muted)}
-.library-type-dock.is-dragging button.drag-preview{color:var(--blue2)}
-.library-type-dock button.active{background:transparent;color:var(--blue2)}
+.library-type-dock.is-dragging button.drag-preview{color:var(--selected-text)}
+.library-type-dock button.active{background:transparent;color:var(--selected-text)}
 .library-type-dock button span{display:none}
 .library-only-page{padding-bottom:190px}
-html[data-theme="light"] .library-type-dock{background:#dce0e8;border-color:#1419231a}
-html[data-theme="light"] .library-type-indicator{background:#b9c1ce}
+html[data-theme="light"] .library-type-dock{border-color:#1419231a;box-shadow:0 8px 24px #0f172a1f}
+.bottom-tabs,.library-type-dock{
+  background:var(--dock-bg);
+  background:color-mix(in srgb,var(--dock-bg) 90%,transparent);
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+}
 .view-full-library{display:block;width:100%;min-height:52px;margin:12px 0 24px;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--inner);color:var(--text);font:inherit;font-weight:750;text-align:center}
 .episode-description{position:fixed;inset:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));margin:auto;width:min(440px,calc(100% - 32px));height:fit-content;max-height:min(65dvh,520px);padding:0;overflow:hidden;border:1px solid var(--border);border-radius:20px;background:var(--card);color:var(--text);box-shadow:0 20px 70px #0008;text-align:left;overflow-wrap:anywhere}
 .episode-description[open]{display:flex;flex-direction:column}
@@ -46,12 +50,41 @@ button.gallery-episode-copy{min-width:0;align-self:stretch;text-align:left;backg
 .calendar-only-page .recurring-weekday:not(.has-releases) .release-day-heading{margin:0;align-items:center;gap:12px}
 .calendar-only-page [data-home-section="recurring"]>summary{display:none}
 .home-carousel,.shows-poster-row{touch-action:pan-x pan-y;overscroll-behavior-x:contain}
-@media(prefers-reduced-motion:reduce){.library-type-indicator{transition:none}}
+/* The image hooks clear data-loading on success, missing artwork and failure.
+   Keep the existing initials and episode labels as the final fallback. */
+:is(.home-poster-art,.calendar-poster,.gallery-art,.gallery-season-poster,.gallery-episode-art,.discovery-poster):has(>img[data-loading])::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:var(--skeleton);
+}
+img[data-loading]{opacity:0}
+.home-poster:focus-visible,.shows-poster-card:focus-visible,.series-next button:focus-visible,.title-item:focus-visible{
+  outline-offset:-3px;border-radius:14px;
+}
 @media(prefers-reduced-motion:no-preference){
-  dialog[open]{animation:review-dialog-in .18s ease-out}
+  .search-sheet-results:has(#discovery-results[aria-busy=true]:empty) .discovery-status::after,
+  :is(.home-poster-art,.calendar-poster,.gallery-art,.gallery-season-poster,.gallery-episode-art,.discovery-poster):has(>img[data-loading])::before{
+    background-image:linear-gradient(105deg,transparent 35%,var(--shine),transparent 65%);
+    background-size:240% 100%;animation:artwork-shimmer 1.45s ease-in-out infinite;
+  }
+  @keyframes artwork-shimmer{from{background-position:100% 0}to{background-position:0% 0}}
+  :is(img[data-art],.discovery-poster img,.gallery-season-poster img,.gallery-episode-art img){
+    transition:opacity .22s ease-out;
+    @starting-style{opacity:0}
+  }
+  dialog:where([open]:not(.modal-overlay)){animation:review-dialog-in .18s ease-out}
   @keyframes review-dialog-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-  .home-poster,.gallery-tile{transition:opacity .15s ease}
-  .home-poster:active,.gallery-tile:active{opacity:.72}
+  .modal-overlay[open]::backdrop{animation:backdrop-in .2s ease-out}
+  .modal-overlay[open]>.modal-content{animation:sheet-in .28s cubic-bezier(.2,.8,.25,1)}
+  @keyframes backdrop-in{from{opacity:0}}
+  @keyframes sheet-in{from{transform:translateY(100%)}}
+  button,.title-item{
+    transition:transform .1s ease-out,color .16s ease-out,background-color .16s ease-out,border-color .16s ease-out,box-shadow .16s ease-out;
+  }
+  button:enabled:active,.title-item:active:not(:has(button:active)){transform:scale(.98)}
+  .progress>div{transition:width .25s ease-out}
+  .badge,.gallery-tile-status,.gallery-state,.release-state-badge,.discovery-added{
+    transition:color .16s ease-out,background-color .16s ease-out,border-color .16s ease-out;
+  }
 }
 
 .watch-lead,.watch-switch,#viewer-options label,#viewer-order>div,.watch-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
