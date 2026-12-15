@@ -133,7 +133,9 @@
       writerId:overrides.writerId||LOCAL_WRITER_ID,
       cacheRevision:Number(overrides.cacheRevision)||0,
       localBaseItems:cloneLibrarySnapshot(Array.isArray(overrides.localBaseItems)?overrides.localBaseItems:
-        activePersistenceContext(latestLocalSnapshot)?latestLocalSnapshot.items:(overrides.baseItems||cloudBaseItems)),
+        activePersistenceContext(latestLocalSnapshot)
+          ?(latestLocalSnapshot.localWriteFailed?latestLocalSnapshot.localBaseItems:latestLocalSnapshot.items)
+          :(overrides.baseItems||cloudBaseItems)),
       baseItems:Array.isArray(overrides.baseItems)?overrides.baseItems:cloudBaseItems,
       expectedRevision:Math.max(0,Number(overrides.expectedRevision??cloudRevision)||0),
       confirmedDeletes:overrides.confirmedDeletes||(typeof confirmedLibraryDeletes==='undefined'?[]:[...confirmedLibraryDeletes])
@@ -442,9 +444,21 @@
         queuedLocalSnapshot=null;
         if(snapshot.accountId===lastLocalAccountId&&snapshot.json===lastLocalLibraryJSON)continue;
         const before=snapshot.items;
-        const saved=await saveCache(snapshot.items,snapshot.json,{dirty:true,baseItems:snapshot.baseItems,baseRevision:snapshot.expectedRevision,localBaseItems:snapshot.localBaseItems,
-          sequence:snapshot.sequence,writerId:snapshot.writerId,accountId:snapshot.accountId,db:snapshot.db,confirmedDeletes:snapshot.confirmedDeletes});
+        let saved;
+        try{
+          saved=await saveCache(snapshot.items,snapshot.json,{dirty:true,baseItems:snapshot.baseItems,baseRevision:snapshot.expectedRevision,localBaseItems:snapshot.localBaseItems,
+            sequence:snapshot.sequence,writerId:snapshot.writerId,accountId:snapshot.accountId,db:snapshot.db,confirmedDeletes:snapshot.confirmedDeletes});
+        }catch(error){
+          // An aborted transaction never became the shared cache baseline.
+          // Carry its delta into a newer queued save or a later manual retry.
+          snapshot.localWriteFailed=true;
+          if(activePersistenceContext(snapshot)&&activePersistenceContext(queuedLocalSnapshot)){
+            queuedLocalSnapshot.localBaseItems=cloneLibrarySnapshot(snapshot.localBaseItems);
+          }
+          throw error;
+        }
         if(saved){
+          snapshot.localWriteFailed=false;
           snapshot.items=cloneLibrarySnapshot(saved.items);snapshot.json=saved.json;snapshot.baseItems=saved.cloudItems;snapshot.expectedRevision=saved.cloudRevision;snapshot.cacheRevision=saved.localRevision;
           snapshot.confirmedDeletes=saved.confirmedDeletes||snapshot.confirmedDeletes;
           if(activePersistenceContext(snapshot)&&!sameSyncValue(before,saved.items)){
