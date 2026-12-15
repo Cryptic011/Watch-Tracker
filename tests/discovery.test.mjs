@@ -280,3 +280,38 @@ test('Quick Add cannot create an unverified film shadow of an existing series',a
  assert.equal(await c.addDiscoveryTitle({title:'A show',format:'Film'}),false);
  assert.equal(saves,0);assert.equal(c.mediaItems.length,1);
 });
+
+test('Saved TMDb poster URLs render and stay attached when a title is added',async()=>{
+ const {c}=quickHarness(),poster='https://image.tmdb.org/t/p/w500/realArtwork123.jpg';
+ assert.equal(c.discoveryImage(poster),poster);
+ assert.equal(c.discoveryImage('https://image.tmdb.org/other/asset.jpg'),'');
+ assert.match(c.discoveryLibraryCard({id:'saved',title:'Film',type:'Film',posterUrl:poster}),/src="https:\/\/image\.tmdb\.org/);
+ assert.equal(await c.addDiscoveryTitle({title:'Film',format:'Film',posterUrl:poster}),true);
+ assert.equal(c.mediaItems[0].posterUrl,poster);
+});
+
+test('A cached broken discovery poster stops loading and shows its fallback',()=>{
+ const {c}=harness(),img={dataset:{loading:''},hidden:false,complete:true,naturalWidth:0,addEventListener(){}};
+ c.wireDiscoveryImages({querySelectorAll:()=>[img]});
+ assert.equal(img.hidden,true);
+ assert.equal(Object.hasOwn(img.dataset,'loading'),false);
+});
+
+test('An open description follows its result when providers reorder the search',async()=>{
+ const {c,$}=harness(),results=$('discovery-results'),first={title:'First',format:'Series',description:'First plot'},second={title:'Second',format:'Series',description:'Second plot'};
+ $('discovery-query').value='Series';
+ let finish;
+ c.searchAllTitles=async(_query,{onProgress})=>{
+  onProgress([first,second]);return new Promise(resolve=>finish=resolve);
+ };
+ const search=c.runTitleSearch();
+ let oldRows=true;
+ const opened=[{open:false},{open:false}];
+ results.querySelectorAll=()=>oldRows
+  ?[{dataset:{discoveryRow:'0',discoveryKey:c.discoveryResultKey(first)},querySelector:()=>({open:true})}]
+  :[second,first].map((item,i)=>({dataset:{discoveryRow:String(i),discoveryKey:c.discoveryResultKey(item)},querySelector:()=>opened[i]}));
+ let markup=results.innerHTML;
+ Object.defineProperty(results,'innerHTML',{get:()=>markup,set:value=>{markup=value;oldRows=false;}});
+ finish([second,first]);await search;
+ assert.deepEqual(opened.map(x=>x.open),[false,true]);
+});

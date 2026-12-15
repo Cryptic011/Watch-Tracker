@@ -54,3 +54,15 @@ test('Navigation requests bypass the HTTP cache and refresh the offline fallback
   assert.equal(await work,response);assert.equal(puts.length,1);
   assert.match(puts[0].request.url,/\/Watched-Tracker\/index\.html$/);
 });
+
+test('A test or deployment notification focuses the running app without reloading an edit',async()=>{
+ for(const data of [{url:'./',test:true},{url:'./',workflowRunNumber:652}]){
+  const listeners={},scope='https://example.test/Watch-Tracker/';
+  let work,focuses=0,closed=false;
+  const self={registration:{scope},addEventListener:(type,fn)=>listeners[type]=fn,
+   clients:{matchAll:async()=>[{url:scope+'#/settings',focus:async()=>focuses++,navigate:()=>assert.fail('the current document should stay open')}],openWindow:()=>assert.fail('the open app should be reused')}};
+  vm.runInNewContext(source,{self,URL});
+  listeners.notificationclick({notification:{data,close:()=>closed=true},waitUntil:promise=>work=promise});await work;
+  assert.equal(focuses,1);assert.equal(closed,true);
+ }
+});

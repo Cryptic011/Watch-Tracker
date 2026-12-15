@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const version=source.match(/const SHELL_BUILD="([^"]+)"/)[1],scope='https://app.test/Watched-Tracker/';
-function worker({fail=false,offline=false,navigationFailure=false,stalled=false}={}){
+function worker({fail=false,offline=false,navigationFailure=false,stalled=false,htmlVersion=version}={}){
  const listeners={},stores=new Map(),requests=[];let skipped=0;
  const key=request=>new URL(request.url||String(request),scope).href;
  const caches={keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name),open:async name=>{
@@ -17,6 +17,7 @@ function worker({fail=false,offline=false,navigationFailure=false,stalled=false}
  const fetcher=async request=>{
   const url=key(request);requests.push(url);if(offline)throw Error('Offline');
   if(url.endsWith('asset-manifest.json'))return Response.json({version,assets:['index.html','assets/js/app-core.js?v='+version,'assets/css/app.css?v='+version]});
+  if(url===scope+'index.html')return new Response('<script type="application/json" id="watchlog-build">'+JSON.stringify({sha:htmlVersion})+'</script>');
   if(fail&&url.includes('app.css'))return new Response('Missing',{status:404});
   if(stalled&&url===scope)return new Promise(()=>{});
   if(navigationFailure&&url===scope)return new Response('Unavailable',{status:503});
@@ -35,6 +36,14 @@ test('An incomplete offline update never activates or deletes the old complete s
  const app=worker({fail:true}),old=await app.caches.open('watchlog-shell-previous');await old.put(scope+'index.html',new Response('previous'));
  let work;app.listeners.install({waitUntil:promise=>work=promise});await assert.rejects(work,/Missing asset/);
  assert.equal(app.skipped(),0);assert.equal(await (await old.match(scope+'index.html')).text(),'previous');
+});
+test('A deployment race cannot activate offline HTML from a different build',async()=>{
+ const app=worker({htmlVersion:'newer-build'}),old=await app.caches.open('watchlog-shell-previous');
+ await old.put(scope+'index.html',new Response('previous'));
+ let work;app.listeners.install({waitUntil:promise=>work=promise});
+ await assert.rejects(work,/Offline entry does not match this build/);
+ assert.equal(app.skipped(),0);
+ assert.equal(await (await old.match(scope+'index.html')).text(),'previous');
 });
 test('Static assets use the installed cache and account/API/update requests are not intercepted',async()=>{
  const app=worker(),cache=await app.caches.open('watchlog-shell-'+version),url=scope+'assets/js/app-core.js?v='+version;
