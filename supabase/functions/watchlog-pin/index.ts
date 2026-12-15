@@ -424,7 +424,7 @@ async function handleRequest(req: Request) {
         const patch=body.patch;
         if(typeof patch!=="object"||Array.isArray(patch)||Object.keys(patch).some(key=>!["appearance","sort"].includes(key))||
           (patch.appearance&&!["system","light","dark"].includes(patch.appearance))||
-          (patch.sort&&!["current","recent","release","title","platform","watched","shows"].includes(patch.sort)))return json({error:"Invalid preferences"},400);
+          (patch.sort&&!["current","recent","release","title","platform","watched","shows","latest","lastViewed","completion"].includes(patch.sort)))return json({error:"Invalid preferences"},400);
         const {data,error}=await db.rpc("watchlog_patch_preferences",{p_account:session.accountId,p_patch:patch});
         if(error)throw error;
         return json({ok:true,preferences:data||{}});

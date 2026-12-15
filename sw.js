@@ -22,6 +22,11 @@ async function installShell(){
   // addAll rejects the install if any asset fails; the previous complete
   // worker and its cache remain active until the new shell is complete.
   await cache.addAll(assets.map(url=>new Request(url.href,{cache:"reload"})));
+  // The manifest and HTML are separate requests and can straddle a deployment.
+  // Refuse to activate a worker whose offline entry asks for another build.
+  const html=await (await cache.match(new URL("index.html",self.registration.scope).href))?.text();
+  const embedded=html?.match(/<script type="application\/json" id="watchlog-build">([^<]*)<\/script>/)?.[1];
+  if(!embedded||JSON.parse(embedded).sha!==SHELL_BUILD)throw Error("Offline entry does not match this build");
   await self.skipWaiting();
 }
 self.addEventListener("install",event=>event.waitUntil(installShell()));
@@ -171,6 +176,9 @@ self.addEventListener("notificationclick",event=>{
       const existing=windows.find(client=>client.url.startsWith(self.registration.scope));
       if(existing){
         try{
+          // Status and test notifications have no destination within the app.
+          // Focus the running app instead of reloading it and losing an open edit.
+          if(appUrl===self.registration.scope)return await existing.focus();
           const target="navigate" in existing?(await existing.navigate(appUrl)||existing):existing;
           return await target.focus();
         }catch(_){}

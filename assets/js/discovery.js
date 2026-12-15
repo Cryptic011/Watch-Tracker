@@ -24,7 +24,7 @@
   for(const name of ["touchend","touchcancel"])$("discovery-view").addEventListener(name,()=>{discoveryTouchStart=null;},{passive:true});
 
   function discoveryImage(value){
-    try{const url=new URL(value);return url.protocol==="https:"&&(/^(?:static\.tvmaze\.com|m\.media-amazon\.com|images-na\.ssl-images-amazon\.com)$/.test(url.hostname)||/^[a-z0-9.-]+\.mzstatic\.com$/.test(url.hostname))?url.href:"";}catch(_){return"";}
+    try{const url=new URL(value);return url.protocol==="https:"&&(/^(?:static\.tvmaze\.com|m\.media-amazon\.com|images-na\.ssl-images-amazon\.com)$/.test(url.hostname)||/^[a-z0-9.-]+\.mzstatic\.com$/.test(url.hostname)||url.hostname==="image.tmdb.org"&&/^\/t\/p\/w500\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(url.pathname))?url.href:"";}catch(_){return"";}
   }
   function discoveryDescription(item){
     const entities={amp:"&",quot:'"',apos:"'",lt:"<",gt:">",nbsp:" "};
@@ -68,21 +68,28 @@
     const description=discoveryDescription(item);
     return description?`<details class="discovery-description"><summary aria-label="Description of ${esc(item.title)}"><span class="discovery-preview">${esc(description)}</span><span class="discovery-more" aria-hidden="true"></span></summary><p>${esc(description)}</p>${discoveryAttribution(item)}</details>`:'<p class="discovery-unavailable">Open details for the description.</p>';
   }
+  function discoveryResultKey(item){
+    const identity=item.imdbId||item.tvmazeId&&"tvmaze:"+item.tvmazeId||discoverySearchKey(item.title);
+    return JSON.stringify([item.format,identity,item.year||""]);
+  }
   function discoveryCard(item,index){
     const duplicate=discoveryDuplicate(item),meta=[item.year,item.format,item.detail&&!/^(?:film|series|tv series|tvseries)$/i.test(item.detail)?item.detail:""].filter(Boolean).join(" · ");
-    return `<article class="discovery-card" data-discovery-row="${index}"><button type="button" class="discovery-poster-button" data-discovery-open="${index}" aria-label="Details for ${esc(item.title)}">${discoveryPoster(item)}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-discovery-open="${index}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${discoveryDescriptionMarkup(item)}<div class="discovery-actions"><span class="discovery-added${duplicate?"":" hidden"}" data-discovery-badge="${index}">✓ Already added</span><button type="button" data-discovery-add="${index}">${duplicate?"View in library":"+ Add"}</button></div></div></article>`;
+    return `<article class="discovery-card" data-discovery-row="${index}" data-discovery-key="${esc(discoveryResultKey(item))}"><button type="button" class="discovery-poster-button" data-discovery-open="${index}" aria-label="Details for ${esc(item.title)}">${discoveryPoster(item)}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-discovery-open="${index}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${discoveryDescriptionMarkup(item)}<div class="discovery-actions"><span class="discovery-added${duplicate?"":" hidden"}" data-discovery-badge="${index}">✓ Already added</span><button type="button" data-discovery-add="${index}">${duplicate?"View in library":"+ Add"}</button></div></div></article>`;
   }
   function wireDiscoveryImages(root){
     root.querySelectorAll(".discovery-poster img").forEach(img=>{
       const reveal=()=>delete img.dataset.loading;
-      if(img.complete&&img.naturalWidth)reveal();
-      else img.addEventListener("load",reveal,{once:true});
-      img.addEventListener("error",()=>{img.hidden=true;reveal();},{once:true});
+      const fallback=()=>{img.hidden=true;reveal();};
+      if(img.complete){if(img.naturalWidth)reveal();else fallback();}
+      else{
+        img.addEventListener("load",reveal,{once:true});
+        img.addEventListener("error",fallback,{once:true});
+      }
     });
   }
   function renderTitleSearch(){
     $("discovery-format-filters")?.classList.toggle("hidden",!discoveryQuery.trim());
-    const expanded=new Set([...discoveryResults.querySelectorAll("[data-discovery-row]")].filter(row=>row.querySelector("details")?.open).map(row=>row.dataset.discoveryRow));
+    const expanded=new Set([...discoveryResults.querySelectorAll("[data-discovery-row]")].filter(row=>row.querySelector("details")?.open).map(row=>row.dataset.discoveryKey));
     const local=discoveryLibraryMatches(),localIDs=new Set(local.map(item=>String(item.id)));
     const visible=discoveryRows.map((item,index)=>({item,index})).filter(({item})=>["Film","Series"].includes(item.format)&&(discoveryFilter==="All"||item.format===discoveryFilter)).filter(({item})=>{
       const saved=discoveryDuplicate(item);if(!saved)return true;
@@ -94,7 +101,7 @@
     const markup=visible.map(({item,index})=>discoveryCard(item,index)).join("");
     if(discoveryResults._discoveryMarkup!==markup){
       discoveryResults.innerHTML=markup;discoveryResults._discoveryMarkup=markup;
-      discoveryResults.querySelectorAll("[data-discovery-row]").forEach(row=>{if(expanded.has(row.dataset.discoveryRow)&&row.querySelector("details"))row.querySelector("details").open=true;});
+      discoveryResults.querySelectorAll("[data-discovery-row]").forEach(row=>{if(expanded.has(row.dataset.discoveryKey)&&row.querySelector("details"))row.querySelector("details").open=true;});
       wireDiscoveryImages(discoveryResults);
     }
     $("discovery-global").classList.toggle("hidden",!visible.length);

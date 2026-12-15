@@ -19,7 +19,7 @@ async function syncAccountPreferences(){
   const pending=safeReadJSON(keys.pending,{});
   preferenceRequest=(async()=>{
     const result=await pinApi('preferences',Object.keys(pending).length?{patch:pending}:{},token);
-    if(String(currentUser?.id)!==account)return;
+    if(String(currentUser?.id)!==account||cloudSessionToken!==token)return;
     const latest=safeReadJSON(keys.pending,{});
     for(const key of Object.keys(pending))if(latest[key]===pending[key])delete latest[key];
     safeWriteJSON(keys.pending,latest);
@@ -28,7 +28,11 @@ async function syncAccountPreferences(){
     preferenceRequest=null;
     clearTimeout(preferenceRetryTimer);
     const current=preferenceKeys();
-    if(current&&Object.keys(safeReadJSON(current.pending,{})).length&&navigator.onLine!==false)preferenceRetryTimer=setTimeout(()=>void syncAccountPreferences(),15000);
+    if(!current||navigator.onLine===false)return;
+    // Sign-in can occur while an earlier session's read is still pending.
+    // Start its own read even when the new account has nothing queued to write.
+    if(String(currentUser.id)!==account||cloudSessionToken!==token)void syncAccountPreferences();
+    else if(Object.keys(safeReadJSON(current.pending,{})).length)preferenceRetryTimer=setTimeout(()=>void syncAccountPreferences(),15000);
   });
   await preferenceRequest;
 }

@@ -64,3 +64,13 @@ test('Long titles with no provider ID get stable and distinct IDs within the clo
  assert.notEqual(items[0].id,items[1].id);
  assert.equal(parse([{title:one}]).items[0].id,items[0].id);
 });
+
+test('Large nested Trakt histories do not hit the browser argument limit',()=>{
+ const repeats=150_000,entry={type:'episode',show:{title:'Long-running show'},episode:{season:1,number:1}};
+ const text=JSON.stringify({history:{episodes:Array(repeats).fill(entry)}});
+ assert.ok(Buffer.byteLength(text)<20*1024*1024,'fixture stays within the accepted import size');
+ const {items}=parse(text,'history.json');
+ assert.equal(items.length,1);
+ assert.deepEqual(items[0].watchedEpisodes,{'1':[1]});
+ assert.equal(items[0].episodeHistory.length,1);
+});

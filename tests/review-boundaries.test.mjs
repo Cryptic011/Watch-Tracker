@@ -207,3 +207,41 @@ test('Saving an older edit form preserves episode ticks received from another de
  assert.equal(app.mediaItems[0].platform,'New service');assert.deepEqual(copy(app.mediaItems[0].watchedEpisodes),remote.watchedEpisodes);assert.equal(app.mediaItems[0].curEp,6);
 });
 
+
+test('The editor keeps a failed write open and retries the same draft without duplicating it',async()=>{
+ const previous=baseShow(),nodes=new Map(),warnings=[];
+ const values={"item-id":"show",title:"Example",type:"Series",status:"Watching","tvmaze-id":"1","cur-season":"1","cur-ep":"5","watched-seasons":"0","total-seasons":"1",platform:"New platform"};
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]??"",dataset:{}});return nodes.get(id);};
+ let attempts=0,closed=0,rejectSave,finishSave;
+ const c=frontend({console:{error(){}},currentUser:{id:'owner'},editorApplyRevision:1,mediaForm:{},saveBtn:{},$,mediaItems:[previous],
+   freshEditorVerification:()=>null,pendingEditorVerification:()=>null,scheduleMetadataRefresh(){},
+   findTrackedDuplicate:()=>null,sameRecordWithoutUpdateTime:(item,current)=>item.platform===current.platform,
+   render(){},closeEditor(){closed++;},showAppToast(){},alert:text=>warnings.push(text),
+   persistLibrary:()=>new Promise((resolve,reject)=>{if(++attempts===1)rejectSave=reject;else finishSave=resolve;})});
+ vm.runInContext(extractFunction(html,'submitMediaForm'),c);
+ const first=c.submitMediaForm({preventDefault(){}});
+ assert.equal(closed,0);
+ rejectSave(Error('On-device save failed'));await first;
+ assert.equal(closed,0);assert.deepEqual(warnings,['On-device save failed']);
+ const retry=c.submitMediaForm({preventDefault(){}});
+ assert.equal(attempts,2,'an already-rendered draft is still written again');
+ assert.equal(closed,0);assert.equal(c.mediaItems.length,1);
+ finishSave(true);await retry;
+ assert.equal(closed,1);assert.equal(c.mediaItems[0].platform,'New platform');
+});
+
+test('The editor keeps a manually entered noon time even when verified data has only a date',async()=>{
+ const previous=baseShow(),nodes=new Map();
+ const values={"item-id":"show",title:"Example",type:"Series",status:"Watching","tvmaze-id":"1","cur-season":"1","cur-ep":"5","watched-seasons":"0","total-seasons":"1","next-episode-date":"2026-12-16T12:00","next-season-date":"2027-02-01T12:00"};
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]??"",dataset:{}});return nodes.get(id);};
+ const verified={episodeScheduleAvailable:true,nextEpisode:{airdate:'2026-12-17'},nextEpisodeTimeConfirmed:false,
+   upcoming:{premiereDate:'2027-02-02',number:2},nextSeasonTimeConfirmed:false};
+ const c=frontend({currentUser:{id:'owner'},editorApplyRevision:1,mediaForm:{},saveBtn:{},$,mediaItems:[previous],
+   freshEditorVerification:()=>verified,findTrackedDuplicate:()=>null,sameRecordWithoutUpdateTime:()=>false,
+   render(){},closeEditor(){},persistLibrary:async()=>true,alert:text=>assert.fail(text)});
+ vm.runInContext(extractFunction(html,'submitMediaForm'),c);
+ await c.submitMediaForm({preventDefault(){}});
+ assert.equal(c.mediaItems[0].nextEpisodeDate,'2026-12-16T12:00:00.000Z');
+ assert.equal(c.mediaItems[0].nextEpisodeTimeConfirmed,true);
+ assert.equal(c.mediaItems[0].nextSeasonTimeConfirmed,true);
+});

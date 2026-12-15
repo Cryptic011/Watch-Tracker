@@ -130,3 +130,19 @@ test('A different selected service cannot turn a broadcast into a released strea
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap({...show,watchedEpisodes:{2:[6]}},{2:[1,2,3,4,5,6]},now)[2]),[1,2,3,4,5,6]);
  assert.equal(JSON.stringify(show),before);
 });
+
+test('A confirmed noon release stays timed in the Library and unlocks at noon',()=>{
+ const c=app(),raw='2026-12-16T12:00:00.000Z',noon=Date.parse(raw),progress={2:[1,2,3]};
+ const show={title:'Noon release',type:'Series',platform:'Disney+',broadcastPlatform:'Disney+',airingSeason:2,
+  latestEpisodeNum:3,latestEpisodeDate:raw,latestEpisodeTimeConfirmed:true,
+  nextEpisodeNum:3,nextEpisodeDate:raw,nextEpisodeTimeConfirmed:true,
+  nextSeasonNum:3,nextSeasonDate:'2027-02-01T12:00:00.000Z',nextSeasonTimeConfirmed:true};
+ const timeline=c.releaseTimelineItem(show);
+ assert.equal(timeline.latestEpisodeDate,raw);
+ assert.equal(timeline.nextEpisodeDate,raw);
+ assert.equal(timeline.nextSeasonDate,show.nextSeasonDate);
+ assert.equal(c.upcomingSortInfo(show,noon-1).dateOnly,false);
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,progress,noon-1)[2]),[1,2]);
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,progress,noon)[2]),[1,2,3]);
+ assert.equal(c.releaseTimelineItem({...show,nextEpisodeTimeConfirmed:false}).nextEpisodeDate,'2026-12-16');
+});

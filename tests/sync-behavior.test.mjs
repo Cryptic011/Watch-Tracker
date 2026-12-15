@@ -444,3 +444,29 @@ test('Rebasing long seasons calculates contiguous progress without sorting episo
  assert.equal(merged.watchedSeasons,1);
  assert.equal(merged.notes,'other device');
 });
+
+test("Concurrent imports of the same new title preserve both devices' watch history",async()=>{
+ const id='trakt:Series:trakt:42';
+ const record={id,title:'Imported series',type:'Series',status:'Watching'};
+ const one={id:'one',season:1,episode:1,kind:'mark',watchedAt:'2026-12-10T20:00:00Z'};
+ const three={id:'three',season:1,episode:3,kind:'mark',watchedAt:'2026-12-11T20:00:00Z'};
+ const local=[{...record,watchedEpisodes:{1:[1]},episodeHistory:[one],lists:['Home']}];
+ const remote=[{...record,status:'Watched',watchedEpisodes:{1:[3]},episodeHistory:[three],lists:['Travel'],notes:'Keep this note'}];
+ const app=harness({mediaItems:local});let calls=0;
+ app.pinApi=async(_action,_payload,_token,body)=>{
+  const request=JSON.parse(body);
+  if(!calls++){assert.ok(request.changes[0].create);throw Object.assign(Error('Conflict'),{code:'revision_conflict',revision:1,items:remote});}
+  assert.equal(request.expectedRevision,1);
+  assert.deepEqual(request.changes[0].watched,{1:{add:[1],remove:[]}});
+  assert.deepEqual(request.changes[0].set.episodeHistory,[one,three]);
+  assert.deepEqual(request.changes[0].set.lists,['Travel','Home']);
+  assert.equal(request.changes[0].unset.includes('notes'),false);
+  assert.equal(request.changes[0].set.status,undefined);
+  return {ok:true,revision:2};
+ };
+ await app.uploadCloudLibrary(app.createLibrarySnapshot(local));
+ assert.equal(calls,2);
+ assert.deepEqual(copy(app.mediaItems[0].watchedEpisodes),{1:[1,3]});
+ assert.equal(app.mediaItems[0].status,'Watched');
+ assert.equal(app.mediaItems[0].notes,'Keep this note');
+});
