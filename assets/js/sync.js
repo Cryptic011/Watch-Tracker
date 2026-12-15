@@ -237,7 +237,18 @@
       if(!remote.has(id)){onRemovedEdit?.(localItem);continue;}
       remote.set(id,mergeRecordChanges(baseItem,localItem,remote.get(id)));
     }
-    for(const [id,localItem] of local)if(!base.has(id))remote.set(id,localItem);
+    for(const [id,localItem] of local){
+      if(base.has(id))continue;
+      const remoteItem=remote.get(id);
+      if(!remoteItem){remote.set(id,localItem);continue;}
+      // Imports use stable IDs: the same title can be created on two devices.
+      // Merge it from an empty baseline rather than replacing remote progress.
+      if(sameSyncValue(localItem,remoteItem))continue;
+      const merged=mergeRecordChanges({},localItem,remoteItem);
+      if(localItem.status==="Watched"||remoteItem.status==="Watched")merged.status="Watched";
+      else if(merged.status==="Planned"&&remoteItem.status==="Watching")merged.status="Watching";
+      remote.set(id,merged);
+    }
     return Array.from(remote.values());
   }
 
