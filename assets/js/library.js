@@ -105,6 +105,23 @@
     }
     return total;
   }
+  // A one-time viewing change, never a rule for future episode releases.
+  function completePlannedShow(item,previousStatus,watchedAt){
+    if(previousStatus!=="Planned"||item.status!=="Watched"||!isEpisodeTrackable(item))return;
+    if(item.airingSeason||item.nextEpisodeNum||Date.parse(item.nextEpisodeDate)>Date.now())return;
+    const released=releasedEpisodeMap(item),latest=highestWatchedEpisode(released);
+    if(!latest)return;
+    // A future season is fine. An upcoming episode in a started season is not.
+    if((item.scheduledEpisodeReleases||[]).some(row=>released[row.season]&&Date.parse(row.raw)>Date.now()))return;
+    const saved=Object.hasOwn(item,"watchedEpisodes")?normalizeWatchedEpisodeMap(item.watchedEpisodes):legacyWatchedEpisodeMap(item,released);
+    item.watchedEpisodes=mergeEpisodeSetChanges({},released,saved);
+    item.watchedSeasons=Math.max(Number(item.watchedSeasons)||0,Object.keys(released).length);
+    item.curSeason=item.lastWatchedSeason=latest.season;
+    item.curEp=item.lastWatchedEpisode=latest.episode;
+    item.currentSeasonEpisodeCount=latest.episode;
+    item.currentSeasonTotalEpisodes=Number(item.episodeCounts?.[latest.season])||latest.episode;
+    item.lastEpisodeWatchedAt=watchedAt;
+  }
   function applyEpisodeToggle(item,season,episode,markWatched,event,includeEarlier=true){
     const releases=releasedEpisodeMap(item),counts=releasedEpisodeCounts(item),map=Object.hasOwn(item,"watchedEpisodes")?normalizeWatchedEpisodeMap(item.watchedEpisodes):watchedEpisodeMap(item,releases),episodes=new Set(map[season]||[]);
     if(!releases[season]?.includes(episode))return item;
@@ -674,7 +691,7 @@
     }
     updateEpisodeTracker();return;
   }
-  const bulkDialog=document.createElement("dialog");bulkDialog.className="changelog-dialog bulk-dialog";bulkDialog.setAttribute("aria-labelledby","bulk-manage-title");bulkDialog.innerHTML='<header class="changelog-heading"><h2 id="bulk-manage-title">Manage titles</h2><button class="close-btn" type="button" aria-label="Close bulk actions">×</button></header><p>Select one or more titles. Existing watch progress is retained unless you mark a show watched.</p><div id="bulk-title-options" class="bulk-title-options"></div><div class="notification-actions"><button type="button" data-bulk-action="watched" class="btn btn-secondary">Mark watched</button><button type="button" data-bulk-action="planned" class="btn btn-secondary">Plan</button><button type="button" data-bulk-action="hide" class="btn btn-secondary">Hide from Weekly Releases</button><button type="button" data-bulk-action="include" class="btn btn-secondary">Re-enable Weekly Releases</button><button type="button" data-bulk-action="remove" class="btn btn-danger">Remove selected</button></div>';
+  const bulkDialog=document.createElement("dialog");bulkDialog.className="changelog-dialog bulk-dialog";bulkDialog.setAttribute("aria-labelledby","bulk-manage-title");bulkDialog.innerHTML='<header class="changelog-heading"><h2 id="bulk-manage-title">Manage titles</h2><button class="close-btn" type="button" aria-label="Close bulk actions">×</button></header><p>Select one or more titles. Mark watched ticks all released episodes only for planned shows that are not currently airing.</p><div id="bulk-title-options" class="bulk-title-options"></div><div class="notification-actions"><button type="button" data-bulk-action="watched" class="btn btn-secondary">Mark watched</button><button type="button" data-bulk-action="planned" class="btn btn-secondary">Plan</button><button type="button" data-bulk-action="hide" class="btn btn-secondary">Hide from Weekly Releases</button><button type="button" data-bulk-action="include" class="btn btn-secondary">Re-enable Weekly Releases</button><button type="button" data-bulk-action="remove" class="btn btn-danger">Remove selected</button></div>';
   document.body.appendChild(bulkDialog);
   const bulkOptions=bulkDialog.querySelector("#bulk-title-options"),bulkStatus=document.createElement("p");
   bulkStatus.id="bulk-manage-status";bulkStatus.setAttribute("role","status");bulkStatus.setAttribute("aria-live","polite");bulkOptions.after(bulkStatus);
@@ -701,18 +718,9 @@
       if(action==="hide")item.hideFromWeeklyReleases=true;
       if(action==="include")item.hideFromWeeklyReleases=false;
       if(action!=="watched")continue;
+      const previousStatus=item.status;
       item.status="Watched";
-      if(!isEpisodeTrackable(item))continue;
-      const released=releasedEpisodeMap(item);
-      if(!Object.keys(released).length)continue;
-      const saved=Object.hasOwn(item,"watchedEpisodes")?normalizeWatchedEpisodeMap(item.watchedEpisodes):legacyWatchedEpisodeMap(item);
-      item.watchedEpisodes=mergeEpisodeSetChanges({},released,saved);
-      const latest=highestWatchedEpisode(item.watchedEpisodes);
-      item.curSeason=latest?.season||null;
-      item.curEp=latest?.episode||null;
-      item.lastWatchedSeason=item.curSeason;
-      item.lastWatchedEpisode=item.curEp;
-      item.watchedSeasons=Math.max(Number(item.watchedSeasons)||0,Object.keys(released).length);
+      completePlannedShow(item,previousStatus,updatedAt);
     }
     const buttons=[...bulkDialog.querySelectorAll('[data-bulk-action]')];buttons.forEach(button=>button.disabled=true);
     render();bulkStatus.textContent='Saving changes…';

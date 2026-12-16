@@ -84,3 +84,34 @@ test("Saving a new show records zero ticks, then only the selected season's epis
   assert.equal(app.mediaItems[0].curSeason,2);assert.equal(app.mediaItems[0].curEp,4);
   assert.deepEqual(JSON.parse(JSON.stringify(app.mediaItems[0].watchedEpisodes)),{2:[1,2,3,4]});
 });
+
+test("Only Planned to Watched completes a non-airing show, preserving sparse episode numbers",async()=>{
+  const finished={...schedule,highest:2,latestAired:2,completedSeasons:2,currentEpisode:3,
+    episodeCounts:{1:2,2:3},airedEpisodeCounts:{1:2,2:3},releasedEpisodes:{1:[1,2],2:[1,3]}};
+  for(const [from,to,extra,complete] of [
+    ["Planned","Watched",{},true],
+    ["Planned","Watched",{scheduledEpisodeReleases:[{season:3,number:1,raw:"2099-01-01"}]},true],
+    ["Watching","Watched",{},false],
+    ["Planned","Watching",{},false],
+    ["Watched","Watched",{},false],
+    ["Planned","Watched",{airingSeason:2},false],
+    ["Planned","Watched",{scheduledEpisodeReleases:[{season:2,number:4,raw:"2099-01-01"}]},false]
+  ]){
+    const {app,$}=harness();
+    const previous={id:"show",title:"Example",type:"Series",status:from,watchedEpisodes:{1:[2]},...extra};
+    Object.assign(app,{currentUser:{id:"test"},editorApplyRevision:0,mediaForm:{querySelectorAll:()=>[]},saveBtn:{},mediaItems:[previous],
+      nowISO:()=>"2026-09-08T12:00:00Z",localISODate:()=>"2026-09-08",freshEditorVerification:()=>finished,
+      findTrackedDuplicate:()=>null,sameRecordWithoutUpdateTime:()=>false,render(){},closeEditor(){},
+      showAppToast(){},persistLibrary:async()=>{},alert:message=>assert.fail(message)});
+    const names=["mergeEpisodeSetChanges","toMillis","toLocalInput","storedDateFromInput","storedReleaseInput","storedReleaseTimeConfirmed","episodeReleaseTimestamp","positiveEpisodeMap","isEpisodeTrackable","releasedEpisodeMap","normalizeWatchedEpisodeMap","progressWatchedEpisodeMap","highestWatchedEpisode","migratePlannedStatuses","knownSeasonTotal","completePlannedShow","submitMediaForm"];
+    vm.runInContext(names.map(name=>extractFunction(html,name)).join("\n"),app);
+    $("item-id").value="show";$("title").value="Example";$("type").value="Series";$("status").value=to;
+    app.applySeasonDataResult(finished);
+    $("airing-season").value=extra.airingSeason||"";
+    await app.submitMediaForm({preventDefault(){}});
+    const saved=app.mediaItems[0];
+    assert.equal(saved.status,to);
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.watchedEpisodes)),complete?finished.releasedEpisodes:{1:[2]});
+    if(complete)assert.deepEqual([saved.watchedSeasons,saved.curSeason,saved.curEp],[2,2,3]);
+  }
+});

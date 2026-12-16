@@ -500,6 +500,8 @@
         showDuplicateWarning(duplicate);showAppToast(`“${duplicate.title}” is already tracked.`,"warn");
         const duplicateError=new Error(`“${duplicate.title}” is already tracked.`);duplicateError.code="duplicate";throw duplicateError;
       }
+      const completingShow=type!=="Film"&&status==="Watched"&&previous?.status==="Planned"&&current?.status==="Planned";
+      if(completingShow)completePlannedShow(item,previous.status,nowISO());
       const submittedItem=item;
       if(previous&&current&&previous!==current)item=mergeRecordChanges(previous,item,current);
       if(current&&!mediaForm._saveNeedsRetry&&sameRecordWithoutUpdateTime(item,current)){
@@ -527,7 +529,7 @@
         return;
       }
       closeEditor();
-      if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification});
+      if(!recentVerification)void scheduleMetadataRefresh(item,{verificationPromise:pendingVerification,completeOnLookup:completingShow&&!item.airingSeason&&!item.nextEpisodeNum&&!item.nextEpisodeDate&&!Object.keys(releasedEpisodeMap(item)).length});
     }catch(err){if(err?.code!=="duplicate"){console.error(err);if(stillEditing())alert(err.message||"Save failed. Your edit is still open.");}}
     finally{saveBtn.disabled=false;saveBtn.textContent="Save";}
   }

@@ -210,3 +210,22 @@ test('Background film refresh sends the remake year and keeps the verified time 
  assert.equal(year,'2026');assert.equal(c.mediaItems[0].filmReleaseDate,film.filmReleaseDate);
  assert.equal(c.mediaItems[0].filmReleaseTimeConfirmed,true);assert.equal(c.mediaItems[0].filmReleaseSource,'Studio');
 });
+
+test('A late episode lookup only completes the original Planned to Watched save once',async()=>{
+ for(const edited of [false,true]){
+  const item={id:'show',type:'Series',status:'Watched',updatedAt:'2026-12-01',watchedEpisodes:{}};
+  const response={episodeScheduleAvailable:true,releasedEpisodes:{1:[1,3]},episodeCounts:{1:3},airedEpisodeCounts:{1:3},completedSeasons:1,latestAired:1};
+  const c=load(['scheduleMetadataRefresh','isEpisodeTrackable','positiveEpisodeMap','normalizeReleasedEpisodeMap','normalizeWatchedEpisodeMap','migratePlannedStatuses','knownSeasonTotal','releasedEpisodeMap','highestWatchedEpisode','mergeEpisodeSetChanges','completePlannedShow'],{
+   activeEpisodeTrackerId:"",mediaItems:[item],metadataRefreshInFlight:new Map(),metadataRefreshAttemptAt:new Map(),
+   cloneLibrarySnapshot:structuredClone,mediaVerificationIdentity:row=>row.id,verifiedSeasonData:async()=>response,
+   episodeReleaseTimestamp:()=>'',nowISO:()=>new Date().toISOString(),console,commitRefreshedLibrary(){}
+  });
+  const lookup=c.scheduleMetadataRefresh(item,{completeOnLookup:true});
+  if(edited)item.updatedAt='2026-12-02';
+  assert.equal(await lookup,true);
+  assert.deepEqual(copy(c.mediaItems[0].watchedEpisodes),edited?{}:{1:[1,3]});
+  response.releasedEpisodes={1:[1,3,4]};
+  await c.scheduleMetadataRefresh(c.mediaItems[0]);
+  assert.deepEqual(copy(c.mediaItems[0].watchedEpisodes),edited?{}:{1:[1,3]});
+ }
+});

@@ -710,7 +710,7 @@
     ].join("|");
   }
 
-  function scheduleMetadataRefresh(savedItem,{deferCommit=false,verificationPromise=null}={}){
+  function scheduleMetadataRefresh(savedItem,{deferCommit=false,verificationPromise=null,completeOnLookup=false}={}){
     const id=String(savedItem?.id||"");
     if(!id||metadataRefreshInFlight.has(id))return metadataRefreshInFlight.get(id)||Promise.resolve(false);
     metadataRefreshAttemptAt.set(id,Date.now());
@@ -801,6 +801,9 @@
           metadataUpdatedAt:scheduleVerified?nowISO():(current.metadataUpdatedAt||"")
         };
       }
+      // Only finish the initiating save if its missing schedule arrived before another edit.
+      if(completeOnLookup&&current.updatedAt===seed.updatedAt&&refreshed.episodeScheduleVerified)
+        completePlannedShow(refreshed,"Planned",seed.updatedAt);
       mediaItems[index]=migratePlannedStatuses([refreshed]).rows[0];
       if(!deferCommit)commitRefreshedLibrary();
       return true;
