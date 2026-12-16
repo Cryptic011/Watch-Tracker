@@ -576,6 +576,22 @@ const server=http.createServer((req,res)=>{
     emit(cancel?'pointercancel':'pointerup',moves.at(-1));
    },{moves,cancel,pointerType});
   };
+  const artworkGesture=async(selector,points,{cancel=false,notCancelable=false}={})=>{
+   return page.locator(selector).evaluate((node,{points,cancel,notCancelable})=>{
+    const sheet=node.closest('dialog'),origin=sheet.getBoundingClientRect().top;
+    function emit(name,[x,y]){
+     const event=new Event(name,{bubbles:true,cancelable:name!=='touchmove'||!notCancelable});
+     const touch={identifier:29,clientX:x,clientY:y};
+     Object.defineProperties(event,{touches:{value:name==='touchend'||name==='touchcancel'?[]:[touch]},changedTouches:{value:[touch]}});
+     node.dispatchEvent(event);return event.defaultPrevented;
+    }
+    emit('touchstart',[150,210]);
+    const prevented=points.map(point=>emit('touchmove',point));
+    const travel=Math.round(sheet.getBoundingClientRect().top-origin),dragging=sheet.classList.contains('sheet-dragging');
+    emit(cancel?'touchcancel':'touchend',points.at(-1));
+    return {prevented,travel,dragging};
+   },{points,cancel,notCancelable});
+  };
   const dismissByHandle=async selector=>{
    const handle=page.locator(selector);
    await handle.waitFor();
@@ -608,6 +624,10 @@ const server=http.createServer((req,res)=>{
    }finally{await client.detach();}
   };
   const resultTitle=page.locator('#discovery-results .discovery-title').first();
+  await page.locator('#discovery-detail').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+  const cataloguePull=await artworkGesture('#discovery-detail-art',[[151,260]],{cancel:true});
+  assert.deepEqual(cataloguePull,{prevented:[true],travel:50,dragging:true},'catalogue artwork can start a tracked pull');
+  await page.waitForFunction(()=>!document.querySelector('#discovery-detail').classList.contains('sheet-dragging'));
   await dismissByHandle('#discovery-detail .sheet-handle');
   await page.locator('#discovery-detail').waitFor({state:'hidden'});
   assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test Film');
@@ -684,7 +704,45 @@ const server=http.createServer((req,res)=>{
    assert.equal(await openGallery.isVisible(),true,'cancelled and off-axis touches do not close the sheet');
   }
   assert.equal(await page.locator('.gallery-detail-body').evaluate(node=>getComputedStyle(node).touchAction),'auto');
-  await dismissByHandle(savedHandle);
+  const hero='.gallery-detail-body > .gallery-art';
+  for(const [selector,points,options] of [
+   [hero,[[151,150]],{}],
+   [hero,[[220,215]],{}],
+   [hero,[[150,290]],{notCancelable:true}],
+   ['.gallery-detail [data-series-edit]',[[150,290]],{}],
+   ['.gallery-detail .gallery-detail-tabs',[[150,290]],{}],
+  ]){
+   const move=await artworkGesture(selector,points,options);
+   assert.equal(move.prevented.some(Boolean),false,'artwork swipe does not intercept scrolling, controls or a native gesture already in progress');
+   assert.equal(move.dragging,false);
+  }
+  const scrollDistance=await openGallery.evaluate(node=>{node.scrollTop=90;return node.scrollTop;});
+  assert.ok(scrollDistance>1,'the saved-title sheet can scroll');
+  assert.equal((await artworkGesture(hero,[[150,280]])).dragging,false,'a scrolled sheet keeps normal downward scrolling');
+  await openGallery.evaluate(node=>{node.scrollTop=0;});
+  const artHeight=await openGallery.evaluate(node=>node.getBoundingClientRect().height);
+  const artDistance=Math.ceil(artHeight*.6);
+  if(engine.name()==='chromium'){
+   const client=await context.newCDPSession(page);
+   const artPoint=await page.locator(hero).evaluate(node=>{
+    const rect=node.getBoundingClientRect(),x=Math.round(rect.x+rect.width/2),y=Math.round(Math.max(100,rect.top+115));
+    return {x,y,hitsArt:node.contains(document.elementFromPoint(x,y))};
+   });
+   assert.equal(artPoint.hitsArt,true,'native gesture starts on the poster below the handle');
+   const {x,y}=artPoint;
+   try{
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+50}]});
+    await page.waitForFunction(()=>document.querySelector('.gallery-detail').classList.contains('sheet-dragging'),null,{timeout:3000});
+    assert.equal(await openGallery.evaluate(node=>Math.round(node.getBoundingClientRect().top)),50,'native poster swipe moves the sheet with the finger');
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+artDistance}]});
+    assert.equal(await openGallery.isVisible(),true,'the poster swipe closes only after lift');
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   }finally{await client.detach();}
+  }else{
+   const pull=await artworkGesture(hero,[[151,252],[151,210+artDistance]]);
+   assert.deepEqual(pull,{prevented:[true,true],travel:artDistance,dragging:true});
+  }
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs').dataset.activeTab==='search');
   assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test','title details return to Search with the query intact');

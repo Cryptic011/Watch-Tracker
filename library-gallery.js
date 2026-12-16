@@ -643,45 +643,70 @@ window.WatchLogGallery=(()=>{
       // The timeout also cleans up when transitionend is suppressed.
       settling=setTimeout(()=>{if(dismiss&&sheet.open)close();reset();},200);
     };
-    sheet.addEventListener('pointerdown',event=>{
-      if(!event.isPrimary){
-        if(start?.dragging)settle(false,0);
-        else start=null;
-        return;
-      }
-      if(settling!==null||event.pointerType!=='touch'||!event.target.closest('.sheet-handle'))return;
-      // Touch pointers are implicitly captured by the handle until release.
+    const begin=(kind,id,x,y)=>{
+      if(settling!==null||start||!sheet.open)return;
       const bounds=sheet.getBoundingClientRect();
-      start={id:event.pointerId,x:event.clientX,y:event.clientY,height:bounds.height,
-        exitDistance:Math.max(bounds.height,window.innerHeight-bounds.top),dragging:false};
-    });
-    sheet.addEventListener('pointermove',event=>{
-      if(start?.id!==event.pointerId)return;
-      const dx=Math.abs(event.clientX-start.x),dy=event.clientY-start.y;
+      start={kind,id,x,y,height:bounds.height,exitDistance:Math.max(bounds.height,window.innerHeight-bounds.top),dragging:false};
+    };
+    const advance=(x,y,touchEvent=null)=>{
+      const dx=Math.abs(x-start.x),dy=y-start.y;
       if(!start.dragging){
-        if(dy < -12 || (dx > 12 && dx >= Math.max(0,dy))){start=null;return;}
-        if(dy<8||dy<dx*1.5)return;
+        const slop=touchEvent?4:12;
+        if(dy < -slop || (dx > slop && dx >= Math.max(0,dy))){start=null;return;}
+        if(dy<(touchEvent?4:8)||dy<dx*1.5)return;
+        // Never take over a native scroll the browser has already committed.
+        if(touchEvent&&(!touchEvent.cancelable||sheet.scrollTop>1)){start=null;return;}
         start.dragging=true;
         sheet.classList.add('sheet-dragging');
       }
+      if(touchEvent?.cancelable)touchEvent.preventDefault();
       move(dy);
-    });
-    sheet.addEventListener('pointerup',event=>{
-      if(start?.id!==event.pointerId)return;
-      const {y,height,exitDistance,dragging}=start;
+    };
+    const finish=y=>{
+      const {y:origin,height,exitDistance,dragging}=start;
       start=null;
       if(!dragging||!sheet.open)return;
-      const dismiss=event.clientY-y>height/2&&mayClose();
-      settle(dismiss,exitDistance);
-    });
-    const cancel=event=>{
-      if(start?.id!==event.pointerId)return;
-      if(start.dragging)settle(false,0);
+      settle(y-origin>height/2&&mayClose(),exitDistance);
+    };
+    const cancel=()=>{
+      if(start?.dragging)settle(false,0);
       else start=null;
     };
-    sheet.addEventListener('pointercancel',cancel);
-    sheet.addEventListener('lostpointercapture',cancel);
+    const matchesPointer=event=>start?.kind==='handle'&&start.id===event.pointerId;
+    const cancelPointer=event=>{if(matchesPointer(event))cancel();};
+    sheet.addEventListener('pointerdown',event=>{
+      if(!event.isPrimary){if(start?.kind==='handle')cancel();return;}
+      if(event.pointerType!=='touch'||!event.target.closest('.sheet-handle'))return;
+      // Touch pointers are implicitly captured by the handle until release.
+      begin('handle',event.pointerId,event.clientX,event.clientY);
+    });
+    sheet.addEventListener('pointermove',event=>{if(matchesPointer(event))advance(event.clientX,event.clientY);});
+    sheet.addEventListener('pointerup',event=>{if(matchesPointer(event))finish(event.clientY);});
+    sheet.addEventListener('pointercancel',cancelPointer);
+    sheet.addEventListener('lostpointercapture',cancelPointer);
+    sheet.addEventListener('touchstart',event=>{
+      if(event.touches.length>1&&start)cancel();
+    },{passive:true});
     sheet.addEventListener('close',reset);
+    return artwork=>{
+      if(!artwork)return;
+      // Keep the potentially cancelling listener on artwork only. Upward
+      // swipes, horizontal gestures and controls remain native interactions.
+      artwork.addEventListener('touchstart',event=>{
+        if(sheet.scrollTop>1||event.touches.length!==1||event.target.closest('button,a,input,textarea,select,summary,[role="button"],[contenteditable]'))return;
+        const touch=event.changedTouches[0];if(touch)begin('artwork',touch.identifier,touch.clientX,touch.clientY);
+      },{passive:true});
+      const artworkTouch=event=>start?.kind==='artwork'&&Array.from(event.changedTouches).find(touch=>touch.identifier===start.id);
+      artwork.addEventListener('touchmove',event=>{
+        const touch=artworkTouch(event);if(!touch)return;
+        if(event.touches.length!==1){cancel();return;}
+        advance(touch.clientX,touch.clientY,event);
+      },{passive:false});
+      artwork.addEventListener('touchend',event=>{
+        const touch=artworkTouch(event);if(touch)finish(touch.clientY);
+      },{passive:true});
+      artwork.addEventListener('touchcancel',event=>{if(artworkTouch(event))cancel();},{passive:true});
+    };
   }
   function mayCloseDetail(){
     const notes=dialog?.querySelector('[data-gallery-notes-field]'),editing=dialog?.querySelector('[data-gallery-notes-editor]:not(.hidden)');
@@ -722,7 +747,7 @@ window.WatchLogGallery=(()=>{
       dialog.addEventListener('click',event=>{if(event.target===dialog||event.target.closest('[data-gallery-close]'))closeDetail();});
       dialog.addEventListener('scroll',()=>{updateSeriesHeaders();if(typeof saveNavigationPosition==='function')saveNavigationPosition();},{passive:true});
       dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
-      bindSheetDismiss(dialog,()=>dialog.close(),mayCloseDetail);
+      dialog._bindDismissArtwork=bindSheetDismiss(dialog,()=>dialog.close(),mayCloseDetail);
       dialog.addEventListener('close',()=>{const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
       document.addEventListener('visibilitychange',refreshDetailReminder);
       window.addEventListener('focus',refreshDetailReminder);
@@ -787,6 +812,7 @@ window.WatchLogGallery=(()=>{
         <div data-gallery-details aria-live="polite" aria-busy="true">Loading details…</div></section>
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
+    dialog._bindDismissArtwork(dialog.querySelector(".gallery-detail-body > .gallery-art"));
     const editTitle=()=>{if(closeDetail())api.edit(item.id);};
     dialog.querySelector('[data-gallery-edit]').addEventListener('click',editTitle);
     if(show){
