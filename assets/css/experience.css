@@ -1,7 +1,7 @@
 .home-section{margin:8px 0 30px}
 .home-section h2,.home-welcome h2{font-size:1.35rem;font-weight:800;letter-spacing:-.032em;margin:0 0 14px}
 .home-carousel{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:8px}
-.home-poster,.home-continue{flex:0 0 clamp(142px,40vw,188px);min-width:0;scroll-snap-align:start}
+.home-poster,.home-continue{flex:0 0 clamp(120px,32vw,172px);min-width:0;scroll-snap-align:start}
 .home-poster{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer}
 .home-poster-art{position:relative;width:100%;aspect-ratio:2/3;display:grid;place-items:center;overflow:hidden;border-radius:17px;background:var(--inner);border:1px solid var(--poster-edge);box-shadow:var(--poster-shadow)}
 .home-poster-art>span{padding:12px;font-size:.9rem;font-weight:800}
@@ -144,15 +144,14 @@ img[data-loading]{opacity:0}
 .calendar-agenda .calendar-period{flex-wrap:wrap;gap:6px}
 [data-countdown]{color:var(--green)}
 
-/* Match Home poster shelves to the Library poster sizing on phones. */
+/* Match compact Library shelves at every viewport width. */
+.compact-library .home-poster,.compact-library .home-continue{flex-basis:90px}
 @media(max-width:619px){
-  .home-poster,.home-continue{flex-basis:clamp(120px,32vw,172px)}
   .home-section{margin:8px 0 20px}
   .home-section h2{margin-bottom:10px}
   .home-carousel{gap:10px;padding-bottom:6px}
   .home-poster-art{border-radius:12px}
   .home-poster strong{margin-top:2px;font-size:.9rem}
-  .compact-library .home-poster,.compact-library .home-continue{flex-basis:90px}
 }
 
 /* The shelves retain the same poster dimensions in regular and compact mode. */
@@ -172,4 +171,22 @@ img[data-loading]{opacity:0}
 }
 @media(prefers-reduced-motion:reduce){
   dialog.gallery-detail[open],dialog.discovery-detail[open],img[data-art],.discovery-poster img{animation:none;transition:none}
+}
+
+/* Keep labels readable when bright artwork scrolls under the glass. */
+html:not([data-theme="light"]){
+  --dark-glass:rgba(18,18,20,.86);
+  --poster-edge:#ffffff38;
+}
+html:not([data-theme="light"]) :is(.bottom-tabs,.library-type-dock,.top-nav,.list-toolbar,.modal-header){
+  --muted:#c5c5cc;
+}
+html:not([data-theme="light"]) :is(.gallery-detail-body>.gallery-art,.discovery-detail-intro)::after{
+  background:linear-gradient(0deg,#000e,#13131550 65%,transparent);
+}
+html:not([data-theme="light"]) .hero-copy::before{
+  background:linear-gradient(transparent,#09090be6 100px,#000);
+}
+@media (prefers-reduced-transparency:reduce){
+  html:not([data-theme="light"]){--dark-glass:#121214}
 }
