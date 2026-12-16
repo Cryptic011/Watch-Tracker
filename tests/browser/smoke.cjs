@@ -688,6 +688,11 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>mediaItems[0]?.platform==='Cinema'&&!cloudSaveInFlight&&!localSaveInFlight&&!queuedCloudSnapshot&&!queuedLocalSnapshot,null,{timeout:10000});assert.equal(items[0].platform,'Cinema');
   assert.equal(items[0].filmReleaseDate,'2020-02-14T08:30:00.000Z','the real film form saves the confirmed GMT instant');
   await page.evaluate(()=>openEdit(mediaItems[0].id));assert.equal(await page.locator('#film-release-date').inputValue(),'2020-02-14');assert.equal(await page.locator('#film-release-time').inputValue(),'08:30');await page.locator('#close-modal').click();
+  await page.evaluate(()=>openMediaRow(mediaItems[0].id));
+  assert.equal(await page.locator('[data-gallery-watch-summary] p').last().textContent(),'Watched in theatre');
+  await page.locator('#gallery-info-tab').click();
+  assert.equal(await page.locator('.saved-service').textContent(),'Watched in theatre');
+  await page.locator('[data-gallery-close]').click();
   phase='editor local write races';
   const editor=page.locator('#modal'),save=page.locator('#save-btn'),platform=page.locator('#platform');
   const holdLocalWrite=()=>page.evaluate(()=>{

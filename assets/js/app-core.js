@@ -400,9 +400,12 @@
   const ukPlatformGroup=document.createElement("div");
   ukPlatformGroup.className="form-group";
   ukPlatformGroup.innerHTML='<label for="uk-platform">UK availability</label><select id="uk-platform" aria-describedby="uk-platform-note"><option value="">Choose a title first</option></select><p id="uk-platform-note" class="small-note" role="status"></p><a id="uk-platform-link" class="small-note" target="_blank" rel="noopener noreferrer">Check on JustWatch UK</a>';
+  function isCinemaViewing(item){
+    return item.type==="Film"&&/^(cinema|theatre|theater)$/i.test(String(item.platform||"").trim());
+  }
   const watchedPlatformGroup=$("platform").closest(".form-group");
   watchedPlatformGroup.before(ukPlatformGroup);
-  watchedPlatformGroup.querySelector("label").textContent="Watched on";
+  watchedPlatformGroup.querySelector("label").textContent="Where you watched";
   $("platform").placeholder="Choose above or enter a previous platform";
   const ukPlatform=$("uk-platform"),ukPlatformNote=$("uk-platform-note"),ukPlatformLink=$("uk-platform-link");
   let ukAvailabilityRevision=0,ukAvailabilityController=null,selectedUKPlatform="";

@@ -439,11 +439,11 @@ function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-da
         const episodeLabel=labels.length>1&&labels.every(label=>/^S\d+ E\d+$/.test(label))
           ?labels[0].match(/^S(\d+) E/)[0].replace(' E','')+' E'+labels.map(label=>Number(label.match(/E(\d+)/)[1])).join(', ')
           :labels.join(' · ');
-        const platform=(group.item.platform?esc(group.item.platform):'Platform not saved');
+        const location=isCinemaViewing(group.item)?' in theatre':group.item.platform?' on '+esc(group.item.platform):'';
         const episodeCopy=group.events.some(event=>event.title)?group.events.map(event=>event.label+(event.title?' · '+event.title:'')).join(' / '):episodeLabel;
         return `<button type="button" class="release-card" ${openAttribute}="${esc(group.item.id)}" data-release-at="${esc(group.events[0].raw)}">
           <span class="calendar-poster"><span class="calendar-poster-fallback" aria-hidden="true">${esc(group.item.title.slice(0,1))}</span><img hidden alt="" data-art="${esc(`${group.item.type}:${group.item.imdbId||group.item.tvmazeShowId||group.item.id}`)}" decoding="async"></span>
-          <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${group.item.platform?' on '+platform:''}${group.dateOnly?'':`<span data-countdown="${group.events[0].date.getTime()}"></span>`}</span></span>
+          <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${location}${group.dateOnly?'':`<span data-countdown="${group.events[0].date.getTime()}"></span>`}</span></span>
         </button>`;
       }).join(''):'<p class="release-empty">Nothing listed for this day</p>'}
     </section>`;

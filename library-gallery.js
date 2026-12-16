@@ -685,7 +685,7 @@ window.WatchLogGallery=(()=>{
     availabilityRequest?.abort();
     dialog.classList.remove('has-title-scroll');
     dialog.dataset.item=String(item.id);
-    const show=!isFilm(item);
+    const show=!isFilm(item),inTheatre=isCinemaViewing(item);
     const releases=show?(api.released?.(item)||item.releasedEpisodes||{}):{};
     const watched=show?(api.watched?.(item,releases)||item.watchedEpisodes||{}):{};
     dialog._renderedItem=typeof cloneLibrarySnapshot==='function'?cloneLibrarySnapshot([item])[0]:null;
@@ -737,11 +737,11 @@ window.WatchLogGallery=(()=>{
         ${show?'<section class="series-next" hidden></section>':''}
         ${show&&next?`<button type="button" class="btn btn-primary gallery-watch-next" data-gallery-watch-next="${next.season}:${next.episode}" aria-label="Mark S${next.season} E${next.episode} watched">Mark S${next.season} E${next.episode} watched</button>`:''}
         ${show?`<section class="gallery-season-list"><div class="gallery-episodes-heading"><h3>All Episodes</h3>${episodeTotal?`<span class="gallery-episodes-progress" role="img" aria-label="${watchedTotal} of ${episodeTotal} released episodes watched" style="--watched-progress:${Math.round(watchedTotal/episodeTotal*100)}%"></span>`:''}</div>${viewingSummary(item,episodeTotal,watchedTotal)}${seasons.map(season=>seasonRow(item,season,releases,watched)).join('')||'<p class="gallery-empty">Episode list unavailable or not yet released. Refresh verified episode data to check again.</p><button type="button" class="btn btn-secondary" data-gallery-retry-episodes>Refresh episodes</button>'}</section>`:''}
-        <div class="gallery-detail-copy" data-gallery-watch-summary>${show?(!next&&seasons.length?'<p class="gallery-caught-up" role="status">All released episodes watched</p>':''):''}<strong>${esc(item.status||'Planned')}</strong>${show?`<p data-gallery-watched-to>Watched to: ${esc(watchedTo)}</p>`:''}<p>Watched on: ${esc(item.platform||'Not specified')}</p></div>
+        <div class="gallery-detail-copy" data-gallery-watch-summary>${show?(!next&&seasons.length?'<p class="gallery-caught-up" role="status">All released episodes watched</p>':''):''}<strong>${esc(item.status||'Planned')}</strong>${show?`<p data-gallery-watched-to>Watched to: ${esc(watchedTo)}</p>`:''}<p>${inTheatre?'Watched in theatre':`Watched on: ${esc(item.platform||'Not specified')}`}</p></div>
       </section>
       <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><section class="availability-card"><h3>UK availability</h3>
           <div data-title-services aria-live="polite" aria-busy="true">Checking services…</div>
-          ${item.platform?`<p class="saved-service">Watched on <b>${esc(item.platform)}</b></p>`:''}
+          ${item.platform?`<p class="saved-service">Watched ${inTheatre?'in <b>theatre</b>':`on <b>${esc(item.platform)}</b>`}</p>`:''}
         </section>
         <div data-gallery-details aria-live="polite" aria-busy="true">Loading details…</div></section>
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>

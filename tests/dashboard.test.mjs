@@ -11,7 +11,7 @@ const helper=suite.slice(suite.indexOf('function extractFunction'),suite.indexOf
 const {extractFunction}=new Function('html','assert','vm',helper+'\nreturn {extractFunction};')(html,assert,vm);
 function app(){
  const c=vm.createContext({Date,console});
- vm.runInContext(['toMillis','isDateOnlyReleaseValue','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','calendarWindowEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
+ vm.runInContext(['toMillis','isCinemaViewing','isDateOnlyReleaseValue','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','calendarWindowEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
 }
 test('The real release resolver excludes a broadcast from an unmatched selected streaming platform',()=>{
  const c=app();vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
@@ -636,4 +636,16 @@ test('Only Series entries go into Dates without a confirmed time',()=>{
  const result=c.calendarWindowEvents(items,'upcoming',new Date('2026-12-16T10:00:00Z'));
  assert.deepEqual(Array.from(result.unconfirmedTimes,e=>e.item.id),['show']);
  assert.deepEqual(Array.from(result.events,e=>[e.item.id,e.dateOnly]),[['film',false],['anime',true]]);
+});
+
+test('Film calendar cards use in theatre for Cinema and keep on for streaming platforms',()=>{
+ const c=app(),start=new Date('2026-12-18T00:00:00Z');
+ c.USER_LOCALE='en-GB';c.esc=String;c.scheduleProgressMarker=()=>'';
+ c.DASHBOARD_TIME_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'});
+ vm.runInContext(extractFunction(html,'releaseAgendaDays'),c);
+ const card=platform=>c.releaseAgendaDays({start,days:1,events:[{item:{id:'film',title:'Film',type:'Film',platform},date:start,raw:start.toISOString(),label:'Film release'}]});
+ for(const platform of ['Cinema',' cinema ','Theatre','Theater'])assert.match(card(platform),/00:00 in theatre/);
+ assert.match(card('Netflix'),/00:00 on Netflix/);
+ assert.match(card('Sky Cinema'),/00:00 on Sky Cinema/);
+ assert.equal(c.isCinemaViewing({type:'Series',platform:'Cinema'}),false);
 });
