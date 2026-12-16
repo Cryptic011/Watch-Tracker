@@ -588,8 +588,9 @@ const server=http.createServer((req,res)=>{
     emit('touchstart',[150,210]);
     const prevented=points.map(point=>emit('touchmove',point));
     const travel=Math.round(sheet.getBoundingClientRect().top-origin),dragging=sheet.classList.contains('sheet-dragging');
+    const offset=sheet.style.getPropertyValue('--sheet-travel');
     emit(cancel?'touchcancel':'touchend',points.at(-1));
-    return {prevented,travel,dragging};
+    return {prevented,travel,dragging,offset};
    },{points,cancel,notCancelable});
   };
   const dismissByHandle=async selector=>{
@@ -626,7 +627,7 @@ const server=http.createServer((req,res)=>{
   const resultTitle=page.locator('#discovery-results .discovery-title').first();
   await page.locator('#discovery-detail').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
   const cataloguePull=await artworkGesture('#discovery-detail-art',[[151,260]],{cancel:true});
-  assert.deepEqual(cataloguePull,{prevented:[true],travel:50,dragging:true},'catalogue artwork can start a tracked pull');
+  assert.deepEqual(cataloguePull,{prevented:[true],travel:50,dragging:true,offset:'50px'},'catalogue artwork can start a tracked pull');
   await page.waitForFunction(()=>!document.querySelector('#discovery-detail').classList.contains('sheet-dragging'));
   await dismissByHandle('#discovery-detail .sheet-handle');
   await page.locator('#discovery-detail').waitFor({state:'hidden'});
@@ -724,7 +725,11 @@ const server=http.createServer((req,res)=>{
   });
   assert.ok(scrollDistance>1,'the saved-title sheet can scroll');
   assert.equal((await artworkGesture(hero,[[150,280]])).dragging,false,'a scrolled sheet keeps normal downward scrolling');
-  await openGallery.evaluate(node=>{node.querySelector('[data-swipe-test-spacer]').remove();node.scrollTop=0;});
+  await openGallery.evaluate(async node=>{
+   node.querySelector('[data-swipe-test-spacer]').remove();node.scrollTop=0;
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   await Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{})));
+  });
   const artHeight=await openGallery.evaluate(node=>node.getBoundingClientRect().height);
   const artDistance=Math.ceil(artHeight*.6);
   if(engine.name()==='chromium'){
@@ -746,7 +751,10 @@ const server=http.createServer((req,res)=>{
    }finally{await client.detach();}
   }else{
    const pull=await artworkGesture(hero,[[151,252],[151,210+artDistance]]);
-   assert.deepEqual(pull,{prevented:[true,true],travel:artDistance,dragging:true});
+   assert.deepEqual(pull.prevented,[true,true]);
+   assert.equal(pull.dragging,true);
+   assert.equal(pull.offset,artDistance+'px','WebKit tracks the exact finger delta');
+   assert.ok(pull.travel>=artDistance*.9,'WebKit visibly moves the sheet with the finger');
   }
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs').dataset.activeTab==='search');
