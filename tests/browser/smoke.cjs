@@ -20,7 +20,7 @@ const server=http.createServer((req,res)=>{
   const page=await context.newPage(),errors=[];let phase='login';
   page.on('pageerror',error=>{const message=String(error.message||'');const expectedWebKitPinCors=engine.name()==='webkit'&&message.includes('watchlog-pin?forceFunctionRegion=eu-west-1')&&message.includes('access control checks');if(!expectedWebKitPinCors)errors.push(message);console.error(`${engine.name()} [${phase}] page error: ${error.stack||error.message}`);});
   page.on('requestfailed',request=>console.error(`${engine.name()} [${phase}] request failed: ${request.method()} ${new URL(request.url()).pathname} ${request.failure()?.errorText}`));
-  let items=[],revision=0,failSave=false,saves=0,loads=0,changelogRequests=0,reminderEnabled=false,reminderExpiredTest=false;const catalogQueries=[],reminderTests=[],recommendationRequests=[],detailRequests=[];
+  let items=[],revision=0,failSave=false,saves=0,loads=0,changelogRequests=0,reminderEnabled=false,reminderExpiredTest=false;const catalogQueries=[],reminderTests=[],recommendationRequests=[],detailRequests=[],availabilityRequests=[];
   const account={id:'browser-test',email:'browser@example.test',displayName:'Browser Test'};
   let advertisedBuild='',updateNavigations=0;
   await context.route('**/*',async route=>{
@@ -63,6 +63,7 @@ const server=http.createServer((req,res)=>{
    }
    if(req.url().includes('/functions/v1/watchlog-pin')){
     const body=req.postDataJSON();let data={ok:true};
+    if(body.action==='uk_availability')availabilityRequests.push(body.title);
     if(body.action==='uk_availability'&&body.title==='Browser Test Film')data={ok:true,state:'available',providers:[{name:'Netflix',types:['Subscription']}]};
     if(body.action==='uk_availability'&&body.title==='Dune: Part Three')data={ok:true,state:'none',providers:[]};
     if(body.action==='episode_artwork')data={ok:true,state:'ready',artworkPolicy:'publisher-labelled-posters-v2',episodeImages:body.tvmazeShowId==='12'?{1:{1:'https://wwwimage-us.pplusstatic.com/episode-poster.jpg'}}:{}};
@@ -735,9 +736,12 @@ const server=http.createServer((req,res)=>{
   });
   assert.equal(sameHeader,true,'refreshing an unchanged title keeps its existing dialog DOM');
   assert.equal(detailRequests.length,requestsBeforeOverview,'the film overview does not request an unopened Details panel');
+  const beforeFilmAvailability=availabilityRequests.length;
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('coastal town'));
-  assert.equal(await page.locator('[data-title-services] .provider-pills span').first().textContent(),'Netflix · Subscription');
+  assert.equal(await page.getByRole('heading',{name:'UK availability',exact:true}).count(),0);
+  assert.equal(availabilityRequests.length,beforeFilmAvailability,'viewing Details no longer makes a separate UK availability request');
+  assert.equal(await page.locator('[data-gallery-details] dt').last().textContent(),'Platform');
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'the compact facts panel omits source rows');
   await dismissByHandle('.gallery-detail .sheet-handle');
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
@@ -772,7 +776,8 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>openMediaRow(mediaItems[0].id));
   assert.equal(await page.locator('[data-gallery-watch-summary] p').last().textContent(),'Watched in theatre');
   await page.locator('#gallery-info-tab').click();
-  assert.equal(await page.locator('.saved-service').textContent(),'Watched in theatre');
+  await page.locator('[data-gallery-details] dt').last().waitFor();
+  assert.equal(await page.locator('[data-gallery-details] dd').last().textContent(),'Cinema','Details shows the saved platform without changing theatre wording in Overview');
   await page.locator('[data-gallery-close]').click();
   phase='editor local write races';
   const editor=page.locator('#modal'),save=page.locator('#save-btn'),platform=page.locator('#platform');
@@ -965,8 +970,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances past already-watched episodes');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
-  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status']);
-  assert.match(await page.locator('[data-title-services][aria-busy=false]').textContent(),/Streaming availability unconfirmed/);
+  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status','Platform']);
+  assert.equal(await page.locator('[data-gallery-details] dd').last().textContent(),'Netflix');
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'extra source rows are removed');
   assert.doesNotMatch(await page.locator('[data-gallery-details]').textContent(),/Genres|rating|Runtime|Language/);
   if(process.env.BROWSER_SCREENSHOT_DIR){

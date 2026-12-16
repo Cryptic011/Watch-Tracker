@@ -547,48 +547,29 @@ window.WatchLogGallery=(()=>{
       }
     }
   }
-  let availabilityRequest=null;
-  async function loadAvailability(item){
-    const target=dialog.querySelector('[data-title-services]');
-    const cinema=window.ukCinemaRelease?.(item);
-    const controller=new AbortController();
-    availabilityRequest?.abort();
-    availabilityRequest=controller;
-    let listing;
-    try{listing=await api.availability?.(item,controller.signal);}catch{/* The saved platform remains available offline. */}
-    if(controller.signal.aborted||!dialog.open||target!==dialog.querySelector('[data-title-services]'))return;
-    const services=listing?.services||[];
-    const notice=services.length?'UK listings via JustWatch.':listing?.state==='none'?'No UK streaming services listed.':'Streaming availability unconfirmed.';
-    target.innerHTML=`<div class="provider-pills">
-      ${cinema?`<span>UK cinema · ${esc(cinema.date.split('-').reverse().join('/'))}</span>`:''}
-      ${services.map(({name,rank})=>`<span>${esc(name)} · ${['Subscription','Free / ads','Rent','Buy'][rank]}</span>`).join('')}
-      </div><p>${notice}</p>`;
-    target.setAttribute('aria-busy','false');
-  }
   async function loadTitleDetails(item){
     const target=dialog.querySelector('[data-gallery-details]');
     target.setAttribute('aria-busy','true');
     target.textContent='Loading details…';
-    try{
-      const details=await api.titleDetails?.(item)||{};
-      if(target!==dialog.querySelector('[data-gallery-details]'))return;
-      const decoder=document.createElement('textarea');
-      decoder.innerHTML=String(details.description||'').replace(/<[^>]*>/g,' ');
-      const description=decoder.value.replace(/[^\S\n]+/g,' ').trim();
-      const released=api.released?.(item)||item.releasedEpisodes||{};
-      const releasedCount=Object.values(released).filter(episodes=>Array.isArray(episodes)&&episodes.length>0).length;
-      const releasedSeasons=releasedCount||item.episodeScheduleVerified===true?releasedCount:(details.releasedSeasons??'Unconfirmed');
-      const premiere=item.type==='Film'?(item.filmReleaseDate||details.premiered||''):(details.premiered||item.seriesReleaseDate||'');
-      const facts=[
-        ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
-        ['Released seasons',isFilm(item)?'':releasedSeasons],['Status',details.status||dialog._trackerArtwork?.details?.status||'Unconfirmed']
-      ].filter(([,value])=>value!=='');
-      target.innerHTML=`<div class="detail-kicker">Synopsis</div><h3>${esc(item.title)}</h3>${descriptionMarkup(description||'A verified description is temporarily unavailable.')}${facts.length?`<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
-      wireDescriptions(target);
-    }catch(_){
-      if(target!==dialog.querySelector('[data-gallery-details]'))return;
-      target.innerHTML='<p>Details are temporarily unavailable.</p><button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>';
-    }finally{target.setAttribute('aria-busy','false');}
+    // Saved facts are still usable if verified catalogue details are offline.
+    const details=await Promise.resolve().then(()=>api.titleDetails?.(item)).catch(()=>null)||{};
+    if(target!==dialog.querySelector('[data-gallery-details]'))return;
+    const decoder=document.createElement('textarea');
+    decoder.innerHTML=String(details.description||'').replace(/<[^>]*>/g,' ');
+    const description=decoder.value.replace(/[^\S\n]+/g,' ').trim();
+    const released=api.released?.(item)||item.releasedEpisodes||{};
+    const releasedCount=Object.values(released).filter(episodes=>Array.isArray(episodes)&&episodes.length>0).length;
+    const releasedSeasons=releasedCount||item.episodeScheduleVerified===true?releasedCount:(details.releasedSeasons??'Unconfirmed');
+    const premiere=item.type==='Film'?(item.filmReleaseDate||details.premiered||''):(details.premiered||item.seriesReleaseDate||'');
+    const facts=[
+      ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
+      ['Released seasons',isFilm(item)?'':releasedSeasons],
+      ['Status',details.status||dialog._trackerArtwork?.details?.status||'Unconfirmed'],
+      ['Platform',String(item.platform||'').trim()||'Not specified']
+    ].filter(([,value])=>value!=='');
+    target.innerHTML=`<div class="detail-kicker">Synopsis</div><h3>${esc(item.title)}</h3>${descriptionMarkup(description||'A verified description is temporarily unavailable.')}<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
+    target.setAttribute('aria-busy','false');
+    wireDescriptions(target);
   }
   let episodeDescriptionDialog=null,episodeDescriptionSequence=0;
   function descriptionText(value){
@@ -742,11 +723,10 @@ window.WatchLogGallery=(()=>{
       dialog.addEventListener('scroll',()=>{updateSeriesHeaders();if(typeof saveNavigationPosition==='function')saveNavigationPosition();},{passive:true});
       dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
       bindSheetDismiss(dialog,()=>dialog.close(),mayCloseDetail);
-      dialog.addEventListener('close',()=>{availabilityRequest?.abort();const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
+      dialog.addEventListener('close',()=>{const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
       document.addEventListener('visibilitychange',refreshDetailReminder);
       window.addEventListener('focus',refreshDetailReminder);
     }
-    availabilityRequest?.abort();
     dialog.classList.remove('has-title-scroll');
     dialog.dataset.item=String(item.id);
     const show=!isFilm(item),inTheatre=isCinemaViewing(item);
@@ -803,10 +783,7 @@ window.WatchLogGallery=(()=>{
         ${show?`<section class="gallery-season-list"><div class="gallery-episodes-heading"><h3>All Episodes</h3>${episodeTotal?`<span class="gallery-episodes-progress" role="img" aria-label="${watchedTotal} of ${episodeTotal} released episodes watched" style="--watched-progress:${Math.round(watchedTotal/episodeTotal*100)}%"></span>`:''}</div>${viewingSummary(item,episodeTotal,watchedTotal)}${seasons.map(season=>seasonRow(item,season,releases,watched)).join('')||'<p class="gallery-empty">Episode list unavailable or not yet released. Refresh verified episode data to check again.</p><button type="button" class="btn btn-secondary" data-gallery-retry-episodes>Refresh episodes</button>'}</section>`:''}
         <div class="gallery-detail-copy" data-gallery-watch-summary>${show?(!next&&seasons.length?'<p class="gallery-caught-up" role="status">All released episodes watched</p>':''):''}<strong>${esc(item.status||'Planned')}</strong>${show?`<p data-gallery-watched-to>Watched to: ${esc(watchedTo)}</p>`:''}<p>${inTheatre?'Watched in theatre':`Watched on: ${esc(item.platform||'Not specified')}`}</p></div>
       </section>
-      <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><section class="availability-card"><h3>UK availability</h3>
-          <div data-title-services aria-live="polite" aria-busy="true">Checking services…</div>
-          ${item.platform?`<p class="saved-service">Watched ${inTheatre?'in <b>theatre</b>':`on <b>${esc(item.platform)}</b>`}</p>`:''}
-        </section>
+      <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details">
         <div data-gallery-details aria-live="polite" aria-busy="true">Loading details…</div></section>
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
@@ -842,7 +819,7 @@ window.WatchLogGallery=(()=>{
     const tabs=[...dialog.querySelectorAll('[data-gallery-view]')];
     let detailsRequested=false;
     const selectView=(name,focus=false)=>{
-      if(name==='details'&&!detailsRequested){detailsRequested=true;void loadTitleDetails(item);void loadAvailability(item);}
+      if(name==='details'&&!detailsRequested){detailsRequested=true;void loadTitleDetails(item);}
       for(const tab of tabs){const selected=tab.dataset.galleryView===name;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(selected&&focus)tab.focus();}
       for(const panel of dialog.querySelectorAll('[data-gallery-panel]'))panel.classList.toggle('hidden',panel.dataset.galleryPanel!==name);
     };
