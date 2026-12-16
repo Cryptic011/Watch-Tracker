@@ -578,6 +578,7 @@ const server=http.createServer((req,res)=>{
   const dismissByHandle=async selector=>{
    const handle=page.locator(selector);
    await handle.waitFor();
+   await handle.evaluate(node=>Promise.all(node.closest("dialog").getAnimations().map(animation=>animation.finished.catch(()=>{}))));
    assert.equal(await handle.evaluate(node=>{
     const {x,y,width,height}=node.getBoundingClientRect();
     return document.elementFromPoint(x+width/2,y+height/2)===node&&getComputedStyle(node).touchAction==='none';
@@ -586,10 +587,21 @@ const server=http.createServer((req,res)=>{
    const client=await context.newCDPSession(page),{x,y,width,height}=await handle.boundingBox();
    const point={x:Math.round(x+width/2),y:Math.round(y+height/2)};
    try{
+    await handle.evaluate(node=>{
+     const dialog=node.closest('dialog');
+     window._sheetGestureEvents=[];
+     for(const type of ['pointerdown','pointermove','pointerup','pointercancel']){
+      dialog.addEventListener(type,event=>window._sheetGestureEvents.push([type,event.pointerType,event.isPrimary,event.target.className,event.clientY]),{once:true,capture:true});
+     }
+    });
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+38}]});
     await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+100}]});
     await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const dialog=handle.locator('xpath=ancestor::dialog');
+    await dialog.waitFor({state:'hidden',timeout:4000}).catch(async error=>{
+     console.error('Handle drag events',await page.evaluate(()=>window._sheetGestureEvents));throw error;
+    });
    }finally{await client.detach();}
   };
   const resultTitle=page.locator('#discovery-results .discovery-title').first();
