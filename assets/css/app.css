@@ -22,7 +22,7 @@
     form{display:flex;flex-direction:column;gap:12px}label{font-size:.75rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;display:block}input,select{width:100%;min-width:0;max-width:100%;background:var(--inner);border:1px solid var(--border);color:var(--text);padding:11px 12px;border-radius:10px;font-size:.95rem}.form-row{display:flex;gap:10px}.form-group{flex:1;min-width:0}.localized-date-shell{position:relative;width:100%;min-width:0}.localized-date-shell .localized-native-date{position:relative;z-index:1;width:100%;color:transparent!important;-webkit-text-fill-color:transparent!important;caret-color:transparent}.localized-date-shell .localized-native-date::-webkit-datetime-edit,.localized-date-shell .localized-native-date::-webkit-date-and-time-value,.localized-date-shell .localized-native-date::-webkit-datetime-edit-fields-wrapper,.localized-date-shell .localized-native-date::-webkit-datetime-edit-text,.localized-date-shell .localized-native-date::-webkit-datetime-edit-month-field,.localized-date-shell .localized-native-date::-webkit-datetime-edit-day-field,.localized-date-shell .localized-native-date::-webkit-datetime-edit-year-field,.localized-date-shell .localized-native-date::-webkit-datetime-edit-hour-field,.localized-date-shell .localized-native-date::-webkit-datetime-edit-minute-field,.localized-date-shell .localized-native-date::-webkit-datetime-edit-ampm-field{color:transparent!important;-webkit-text-fill-color:transparent!important}.localized-date-shell .localized-native-date::-webkit-calendar-picker-indicator{opacity:.9;cursor:pointer;filter:invert(1);position:relative;z-index:3}.localized-date-overlay{position:absolute;z-index:2;inset:0;display:flex;align-items:center;min-width:0;padding:11px 48px 11px 12px;color:var(--text);font-size:.95rem;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}.localized-date-overlay.empty{color:var(--muted)}.btn{padding:12px 18px;border-radius:10px;border:none;font-weight:700;font-size:.95rem;cursor:pointer}.btn:disabled{opacity:.55;cursor:default}.btn-primary,.header-save-btn,.episode-watch-next{background:var(--accent);color:#fff;box-shadow:inset 0 1px 0 #ffffff30,0 4px 12px #1c4ad02b}.btn-secondary{background:#252a34;color:#fff;border:1px solid #343a46}.btn-danger{background:#b92339;color:#fff}.btn-full{width:100%}
     .top-nav{position:sticky;top:0;z-index:45;padding:calc(12px + var(--sticky-safe-top)) 16px 10px}.nav-header{display:flex;justify-content:flex-start;align-items:center;margin-bottom:14px}.user-pill{background:var(--card);border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:20px;display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:700;cursor:pointer}.user-dot{width:8px;height:8px;background:var(--green);border-radius:50%}h1{font-size:clamp(2.15rem,8vw,2.6rem);font-weight:850;letter-spacing:-.045em;margin-bottom:12px}
     .filter-pills{display:flex;gap:6px;background:var(--card);padding:4px;border-radius:14px;margin-bottom:20px}.pill-btn{flex:1 0 auto;min-width:44px;min-height:44px;background:transparent;border:none;color:var(--muted);padding:8px 0;border-radius:10px;font-size:.88rem;font-weight:600;cursor:pointer}.pill-btn.active{background:var(--selected-bg);color:var(--selected-text);box-shadow:var(--card-shadow)}
-    .titles-group:not(.gallery-active),.profile-card,.auth-card,.settings-category-menu,.settings-quick-actions,.shows-poster-card,.library-filter-panel{box-shadow:var(--card-shadow)}
+    .titles-group:not(.gallery-active),.profile-card,.auth-card,.settings-category-menu,.shows-poster-card,.library-filter-panel{box-shadow:var(--card-shadow)}
     input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
     .container{padding:0 16px;max-width:600px;margin:0 auto}.section-label{font-size:1rem;font-weight:700;margin-bottom:12px}.titles-group{background:var(--card);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden;display:flex;flex-direction:column}.title-item{padding:16px;display:flex;flex-direction:column;gap:10px;cursor:pointer;border-bottom:1px solid var(--border);content-visibility:auto;contain-intrinsic-size:auto 150px}.title-item:last-child{border-bottom:none}.item-row{display:flex;align-items:center;gap:14px}.item-icon{align-self:start;min-width:0}.item-icon .gallery-art{width:100%;padding:6px}.item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.item-name{font-size:1.05rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.item-sub{font-size:.82rem;color:var(--muted);display:flex;gap:6px;align-items:center}.platform{display:flex;align-items:center;gap:6px;color:var(--blue2);font-size:.82rem;font-weight:600}.platform svg{width:14px;height:14px;fill:var(--blue2)}
     .progress-line{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:.78rem;font-weight:750;font-variant-numeric:tabular-nums}
@@ -195,14 +195,6 @@ html,body{touch-action:manipulation}button,.btn,.pill-btn,.tab-btn,select{touch-
 .settings-section .notification-rule:last-of-type{border-bottom:0}
 .settings-section .notification-rule-dot{flex:0 0 9px;width:9px;height:9px;margin-top:6px;border-radius:50%;background:var(--blue2)}
 .settings-section .notification-actions{display:grid;gap:10px;margin-top:8px}
-.settings-section #account-sync-card{gap:0}
-.settings-section #account-sync-card>.profile-header{padding:2px 0 18px;border-bottom:1px solid var(--border);margin-bottom:16px}
-.settings-section #account-sync-card .sync-box{background:transparent;border:0;border-radius:0;padding:14px 0;border-bottom:1px solid var(--border);gap:10px}
-.settings-section #account-sync-card .sync-box:last-of-type{border-bottom:0}
-.settings-section #account-sync-card .sync-title{font-size:.96rem}
-.settings-section #account-sync-card .sync-text,.settings-section #account-sync-card .small-note{font-size:.82rem;line-height:1.5}
-.settings-section #account-sync-card .form-group{margin:4px 0}
-.settings-section #logout-btn{margin-top:14px}
 @media(max-width:380px){.settings-section>.profile-card{padding:15px}.settings-section .appearance-card .form-group{grid-template-columns:minmax(0,1fr) minmax(112px,44%);gap:8px}}
 
 /* Grouped Settings panels. */
@@ -222,13 +214,6 @@ html,body{touch-action:manipulation}button,.btn,.pill-btn,.tab-btn,select{touch-
 .settings-section .notification-status{border-radius:12px;background:var(--inner)}
 .settings-section .notification-rule{padding:13px 0;border-color:#444}
 .settings-section .notification-actions{margin-top:14px}
-.settings-section #account-sync-card{padding:8px 16px}
-.settings-section #account-sync-card>.profile-header{padding:12px 0 17px;border-color:#444}
-.settings-section #account-sync-card .sync-box{padding:15px 0;border-color:#444}
-.settings-section #account-sync-card .sync-title{font-size:1rem;font-weight:700}
-.settings-section #account-sync-card .sync-text,.settings-section #account-sync-card .small-note{font-size:.82rem;line-height:1.45}
-.settings-section #account-sync-card .form-group{margin:12px 0}
-.settings-section #logout-btn{margin:16px 0 8px}
 @media(max-width:390px){.preferences-heading h2{font-size:2.15rem}.settings-section>.profile-card{padding-right:14px;padding-left:14px}.settings-section .appearance-card .form-group{grid-template-columns:minmax(0,1fr) auto}.settings-section .appearance-card select{min-width:112px}}
 /* Prevent release rows from squeezing metadata into a character-wide column on phones. */
 #library-view .prior-release-row,#library-view .prior-release-item,#library-view .release-history-row,#library-view .release-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,auto);align-items:start;column-gap:16px;min-width:0}
@@ -242,7 +227,7 @@ html,body{touch-action:manipulation}button,.btn,.pill-btn,.tab-btn,select{touch-
 .preferences-heading{padding:22px 2px 28px}
 .preferences-heading h2{font-size:2.35rem;line-height:1.08;letter-spacing:-.045em;font-weight:850;margin:0}
 .preferences-heading p{display:none}
-.settings-category-menu,.settings-quick-actions{background:var(--card);border-radius:27px;padding:4px 18px;margin:0 0 22px;overflow:hidden}
+.settings-category-menu{background:var(--card);border-radius:27px;padding:4px 18px;margin:0 0 22px;overflow:hidden}
 .settings-category-row{display:grid;grid-template-columns:54px minmax(0,1fr) 22px;align-items:center;gap:14px;width:100%;min-height:73px;padding:11px 0;border:0;border-radius:0;background:transparent;color:var(--text);text-align:left;font:inherit;font-size:1rem;font-weight:650;cursor:pointer}
 .settings-category-row+.settings-category-row{border-top:1px solid var(--border)}
 .settings-category-icon{width:48px;height:48px;display:grid;place-items:center;border:1px solid #48484c;border-radius:14px;background:linear-gradient(145deg,#38383b,#111113);color:#fff;font-size:1.55rem;font-weight:700;box-shadow:0 2px 3px #0003}
@@ -251,10 +236,8 @@ html,body{touch-action:manipulation}button,.btn,.pill-btn,.tab-btn,select{touch-
 .settings-category-row[data-settings-open="reminders"] .settings-category-icon{background:linear-gradient(145deg,#ff8274,#d93548);border-color:#ff9588;color:#fff}
 .settings-category-row[data-settings-open="account"] .settings-category-icon{background:linear-gradient(145deg,#55d7ea,#1388b7);border-color:#6be3ef;color:#fff}
 .settings-category-row[data-settings-open="maintenance"] .settings-category-icon{background:linear-gradient(145deg,#ffca62,#d88518);border-color:#ffda83;color:#fff}
-.settings-quick-actions .settings-category-icon{background:linear-gradient(145deg,#63d78c,#168348);border-color:#78e69d;color:#fff}
+.settings-category-row[data-settings-open="sync"] .settings-category-icon{background:linear-gradient(145deg,#63d78c,#168348);border-color:#78e69d;color:#fff}
 .settings-chevron{justify-self:end;color:#737378;font-size:2rem;line-height:1;font-weight:400}
-.settings-quick-actions{padding-top:0;padding-bottom:0}
-.settings-quick-actions .settings-category-row{min-height:78px}
 .settings-category-row small{display:block;margin-top:4px;font-size:.8rem;line-height:1.35;color:var(--muted);font-weight:450}
 .settings-category-row:active{background:var(--inner)}
 .settings-detail-panel{margin:0 0 24px}
@@ -265,15 +248,14 @@ html,body{touch-action:manipulation}button,.btn,.pill-btn,.tab-btn,select{touch-
 .settings-detail-panel .appearance-card select{min-width:130px;width:auto;max-width:45vw;border:0;background:transparent;text-align:right}
 .settings-detail-panel .appearance-copy{border-top:1px solid var(--border)}
 .settings-detail-panel .background-reminder-card{padding:14px 17px}
-.settings-detail-panel #account-sync-card .sync-box{padding:15px 0;border-color:var(--border)}
 .maintenance-admin>.section-label{color:var(--amber)}
 .maintenance-admin>.profile-card{background:var(--card);border-color:var(--border)}
 .maintenance-admin .maintenance-message{background:var(--inner);border-color:var(--border);color:var(--text)}
 .maintenance-admin .maintenance-admin-status{padding:8px 10px;border-radius:10px;background:var(--inner)}
-html[data-theme="light"] .settings-category-menu,html[data-theme="light"] .settings-quick-actions{background:#fff}
+html[data-theme="light"] .settings-category-menu{background:#fff}
 html[data-theme="light"] .settings-category-row+.settings-category-row{border-color:#e1e5eb}
 html[data-theme="light"] .settings-detail-panel>.profile-card{background:#fff}
-@media(max-width:390px){.preferences-heading h2{font-size:2.2rem}.settings-category-menu,.settings-quick-actions{padding-left:14px;padding-right:14px}.settings-category-row{grid-template-columns:48px minmax(0,1fr) 18px;gap:11px}.settings-category-icon{width:44px;height:44px}}
+@media(max-width:390px){.preferences-heading h2{font-size:2.2rem}.settings-category-menu{padding-left:14px;padding-right:14px}.settings-category-row{grid-template-columns:48px minmax(0,1fr) 18px;gap:11px}.settings-category-icon{width:44px;height:44px}}
 #private-reminder-history{margin:16px 0 0;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--inner)}
 #private-reminder-history h3{margin:0 0 6px;font-size:.96rem}
 #private-reminder-history .small-note{margin:0 0 12px}
@@ -376,7 +358,7 @@ h1,h2,h3{letter-spacing:-.032em;text-wrap:balance}
 .bottom-tabs .tab-glass{background:linear-gradient(140deg,color-mix(in srgb,var(--violet) 16%,var(--selected-bg)),var(--selected-bg));border-color:color-mix(in srgb,var(--blue2) 28%,transparent)}
 .bottom-tabs .tab-btn.active .tab-icon{color:var(--selected-text)}
 .bottom-tabs:not(.is-dragging) .tab-btn:enabled:active{transform:scale(.94);background:color-mix(in srgb,var(--blue2) 12%,transparent)}
-.settings-category-menu,.settings-quick-actions,.settings-section>.profile-card{
+.settings-category-menu,.settings-section>.profile-card{
   border:1px solid var(--border);border-radius:20px;background:var(--card);box-shadow:var(--card-shadow)
 }
 .settings-category-row{letter-spacing:-.012em}
@@ -450,3 +432,17 @@ html:not([data-theme="light"]) :is(.modal-content,#modal .modal-content,.episode
 html:not([data-theme="light"]) :is(.btn-secondary,.release-card,.app-toast:not(.success):not(.warn)){
   background:var(--inner);border-color:var(--border);color:var(--text);
 }
+
+/* Keep account identity, security, sync and library data on separate settings pages. */
+.settings-account-card .profile-header{margin:4px 0}
+.settings-account-card .profile-info{min-width:0;overflow-wrap:anywhere}
+.settings-control-card>.sync-box{background:transparent;border:0;border-radius:0;padding:14px 0;gap:10px}
+.settings-control-card>.sync-box+.sync-box{border-top:1px solid var(--border)}
+.settings-control-card :is(h3,h4,.sync-title){font-size:1rem;margin:0}
+.settings-control-card :is(.sync-text,.small-note){font-size:.82rem;line-height:1.5}
+.settings-control-card .form-group{margin:4px 0}
+.settings-control-card .small-note:empty{display:none}
+.settings-detail-panel>.appearance-card+#viewer-options{margin-top:16px}
+#settings-footer{display:grid;gap:16px}
+#settings-footer .whats-new-button{margin:0}
+#settings-footer #logout-btn{min-height:48px;margin:0}

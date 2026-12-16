@@ -175,13 +175,14 @@ function patch(items,changes){
    await page.locator('[data-gallery-close]').click();await page.waitForFunction(()=>!document.querySelector('.gallery-detail[open]'));
    await page.locator('[data-tab="collection"]').click();
    await page.locator('[data-gallery-category="Series"]').click();await page.locator('[data-saved-shows]').click();
-   await page.locator('[data-tab="settings"]').click();await page.locator('[data-settings-open="account"]').click();
+   await page.locator('[data-tab="settings"]').click();await page.locator('[data-settings-open="security"]').click();
    await page.locator('#recovery-current-pin').fill('1234');await page.locator('#generate-recovery-code').click();
    await page.locator('#recovery-code-dialog').waitFor({state:'visible'});assert.equal(await page.locator('#recovery-code-output').textContent(),code);
    assert.equal(await page.locator('#close-recovery-code').isDisabled(),true);
    assert.equal(await page.evaluate(value=>JSON.stringify(localStorage).includes(value),code),false,'recovery code is not persisted in browser storage');
    await page.locator('#recovery-code-saved').check();await page.locator('#close-recovery-code').click();
    assert.equal(await page.locator('#recovery-code-output').textContent(),'');
+   await page.locator('[data-settings-panel="security"] [data-settings-back]').click();
    await page.locator('#logout-btn').click();await page.locator('#auth-screen').waitFor({state:'visible'});
    assert.equal(await page.locator('#continue-watching').count(),1,'sign-out preserves the live progress container for the next sign-in');
    await page.locator('#forgot-pin').click();await page.locator('#recover-email').fill(account.email);await page.locator('#recover-code').fill(code);await page.locator('#recover-pin').fill('4321');await page.locator('#recover-submit').click();

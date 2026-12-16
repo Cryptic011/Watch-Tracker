@@ -4,8 +4,8 @@
   const button=document.createElement('button');button.type='button';button.className='btn btn-secondary btn-full';button.id='passkey-sign-in';button.textContent='Sign in with a passkey';button.hidden=!supported;
   authForm.after(button);
   const section=document.createElement('section');section.className='sync-box';
-  section.innerHTML='<h3>Face ID &amp; passkeys</h3><p class="small-note">Use Face ID, Touch ID or your device lock to sign in. Apple Passwords can sync your passkey through iCloud Keychain when enabled on your devices.</p><label for="passkey-current-pin">Current PIN</label><input id="passkey-current-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password"><button id="passkey-create" type="button" class="btn btn-secondary btn-full">Add a passkey</button><p id="passkey-status" role="status"></p><div id="passkey-list"></div>';
-  document.querySelector('.library-backup').before(section);
+  section.innerHTML='<h4>Face ID &amp; passkeys</h4><p class="small-note">Use Face ID, Touch ID or your device lock to sign in. Apple Passwords can sync your passkey through iCloud Keychain when enabled on your devices.</p><label for="passkey-current-pin">Current PIN</label><input id="passkey-current-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password"><button id="passkey-create" type="button" class="btn btn-secondary btn-full">Add a passkey</button><p id="passkey-status" role="status"></p><div id="passkey-list"></div>';
+  $('account-recovery').before(section);
   if(!supported){$('passkey-create').disabled=true;$('passkey-status').textContent='Passkeys are not supported in this browser. Use your email and PIN.';}
   const from64=value=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0));
   const to64=value=>btoa(String.fromCharCode(...new Uint8Array(value))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');

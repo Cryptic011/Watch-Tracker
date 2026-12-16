@@ -3,23 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const read=name=>fs.readFileSync(new URL('../'+name,import.meta.url),'utf8');
 
-test('Account & Sync belongs to Settings, never the Library view',()=>{
- const html=read('index.html').replaceAll('&amp;','&');
+test('Settings puts account identity, security, sync and data in separate destinations',()=>{
+ const html=read('index.html'),core=read('assets/js/app-core.js'),passkeys=read('assets/js/passkeys.js');
  const library=html.slice(html.indexOf('<div id="library-view"'),html.indexOf('<div id="settings-view"'));
  const settings=html.slice(html.indexOf('<div id="settings-view"'),html.indexOf('<section id="discovery-view"'));
- assert.doesNotMatch(library,/Account & Sync|id="profile-card"|id="sync-now"|id="logout-btn"/);
- assert.match(settings,/Account & Sync/);assert.match(settings,/id="sync-now"/);assert.match(settings,/id="logout-btn"/);
-});
-
-test('Settings is consolidated into General, Release Reminders, and Account & Sync sections',()=>{
- const html=read('index.html').replaceAll('&amp;','&'),core=read('assets/js/app-core.js');
- const settings=html.slice(html.indexOf('<div id="settings-view"'),html.indexOf('<section id="discovery-view"'));
- const positions=['General','Release Reminders','Account & Sync'].map(label=>settings.indexOf(label));
- assert.ok(positions.every(p=>p>=0),'all static settings sections exist');
- assert.deepEqual([...positions].sort((a,b)=>a-b),positions,'static sections retain requested order');
+ assert.doesNotMatch(library,/id="(?:sync-now|logout-btn|profile-name)"/);
+ const home=settings.slice(0,settings.indexOf('data-settings-panel'));
+ assert.deepEqual([...home.matchAll(/data-settings-open="([^"]+)"/g)].map(m=>m[1]),['account','security','sync','general','reminders','data','maintenance']);
+ assert.match(home,/<footer id="settings-footer"><button id="logout-btn"[^>]*>Sign Out<\/button>/);
+ for(const [name,ids] of Object.entries({account:['profile-name','profile-email'],security:['new-pin','change-pin-status','recovery-current-pin'],sync:['sync-now','refresh-offline-copy'],data:['settings-data-card']})){
+   const panel=settings.split('data-settings-panel="'+name+'"')[1]?.split('data-settings-panel=')[0];
+   for(const id of ids)assert.ok(panel.includes('id="'+id+'"'),id+' belongs in '+name);
+ }
  assert.match(core,/settingsView\.appendChild\(maintenanceAdminSection\)/);
- assert.match(core,/maintenanceAdminSection\.after\(whatsNewButton\)/);
- assert.doesNotMatch(core,/maintenanceAdminSection\.before\(whatsNewButton\)/);
+ assert.ok(core.includes('$("logout-btn").before(whatsNewButton)'));
+ assert.ok(core.includes('$("settings-data-card").appendChild(backupSection)'));
+ assert.ok(passkeys.includes("$('account-recovery').before(section)"));
 });
 
 test('Settings categories use scalable icons and Prior Releases reserves readable metadata width',()=>{
@@ -38,7 +37,7 @@ test('Settings categories use scalable icons and Prior Releases reserves readabl
 
 test('Settings surfaces share the Changelog theme colour rather than fixed lighter greys',()=>{
  const css=read('assets/css/app.css');
- assert.ok(css.includes('.settings-category-menu,.settings-quick-actions{background:var(--card)'));
+ assert.ok(css.includes('.settings-category-menu{background:var(--card)'));
  assert.ok(css.includes('.settings-detail-panel>.profile-card{border-radius:25px;background:var(--card)'));
  assert.ok(!css.includes('background:#292929')&&!css.includes('background:#2b2b2d'));
 });
