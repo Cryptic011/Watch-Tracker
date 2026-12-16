@@ -190,3 +190,6 @@ html:not([data-theme="light"]) .hero-copy::before{
 @media (prefers-reduced-transparency:reduce){
   html:not([data-theme="light"]){--dark-glass:#121214}
 }
+
+/* Detail headings wrap freely. Only fallback titles inside shelf tiles are clipped. */
+.hero-copy .gallery-art-title{overflow:visible;-webkit-line-clamp:unset}
