@@ -567,6 +567,38 @@ const server=http.createServer((req,res)=>{
   await page.locator('#discovery-results .discovery-title').filter({hasText:'Browser Test Film'}).waitFor();
   await page.locator('#discovery-results summary').first().click();assert.equal(await page.locator('#discovery-results details').first().getAttribute('open'),'');
   await page.locator('#discovery-results .discovery-title').first().click();await page.locator('#discovery-detail').waitFor({state:'visible'});
+  const gesture=async(selector,moves,{cancel=false,pointerType='touch'}={})=>{
+   await page.locator(selector).evaluate((target,{moves,cancel,pointerType})=>{
+    const emit=(type,[x,y])=>target.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:11,pointerType,isPrimary:true,clientX:x,clientY:y}));
+    emit('pointerdown',[100,100]);
+    for(const point of moves)emit('pointermove',point);
+    emit(cancel?'pointercancel':'pointerup',moves.at(-1));
+   },{moves,cancel,pointerType});
+  };
+  const dismissByHandle=async selector=>{
+   const handle=page.locator(selector);
+   await handle.waitFor();
+   assert.equal(await handle.evaluate(node=>{
+    const {x,y,width,height}=node.getBoundingClientRect();
+    return document.elementFromPoint(x+width/2,y+height/2)===node&&getComputedStyle(node).touchAction==='none';
+   }),true,'the visible grabber is a touch target');
+   if(engine.name()!=='chromium')return gesture(selector,[[101,140],[102,200]]);
+   const client=await context.newCDPSession(page),{x,y,width,height}=await handle.boundingBox();
+   const point={x:Math.round(x+width/2),y:Math.round(y+height/2)};
+   try{
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+38}]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+100}]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   }finally{await client.detach();}
+  };
+  const resultTitle=page.locator('#discovery-results .discovery-title').first();
+  await dismissByHandle('#discovery-detail .sheet-handle');
+  await page.locator('#discovery-detail').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test Film');
+  assert.equal(await page.locator('[data-discovery-filter="Film"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#discovery-results details').first().getAttribute('open'),'');
+  await resultTitle.click();
   await page.locator('[data-discovery-detail-source] a[href="https://www.imdb.com/title/tt1234567/"]').waitFor();
   assert.ok((await page.locator('.discovery-full-description').textContent()).length>100);
   const discoveryMore=page.locator('[data-discovery-description] [data-description-toggle]');
@@ -605,7 +637,20 @@ const server=http.createServer((req,res)=>{
   assert.ok(await page.locator('.gallery-detail .hero-copy [data-series-edit]').isVisible());
   assert.equal(await page.locator('[data-gallery-watch-next]').count(),0,'films do not show an episode action');
   assert.equal(await page.locator('#modal').isVisible(),false,'viewing a saved search result is not editing it');
-  await page.locator('[data-gallery-close]').click();
+  const savedHandle='.gallery-detail .sheet-handle';
+  for(const [target,moves,options] of [
+   ['.gallery-detail-body',[[102,220]],{}],
+   [savedHandle,[[101,136]],{}],
+   [savedHandle,[[101,20]],{}],
+   [savedHandle,[[220,112],[220,240]],{}],
+   [savedHandle,[[101,220]],{cancel:true}],
+   [savedHandle,[[101,220]],{pointerType:'mouse'}],
+  ]){
+   await gesture(target,moves,options);
+   assert.equal(await page.locator('.gallery-detail').isVisible(),true,'only a deliberate downward touch starting on the grabber closes it');
+  }
+  assert.equal(await page.locator('.gallery-detail-body').evaluate(node=>getComputedStyle(node).touchAction),'auto');
+  await dismissByHandle(savedHandle);
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs').dataset.activeTab==='search');
   assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test','title details return to Search with the query intact');
@@ -661,7 +706,10 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('coastal town'));
   assert.equal(await page.locator('[data-title-services] .provider-pills span').first().textContent(),'Netflix · Subscription');
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'the compact facts panel omits source rows');
-  await page.locator('[data-gallery-close]').click();
+  await dismissByHandle('.gallery-detail .sheet-handle');
+  await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
+  assert.equal(await page.locator('.bottom-tabs').getAttribute('data-active-tab'),'collection');
+  assert.equal(await page.locator('.filter-pills [aria-pressed=true]').getAttribute('data-filter'),'Watched','swipe restores the same Library filter');
   await page.locator('[data-filter="All"]').click();await page.locator('[data-library-back]').click();
   // Cinema dates are available independently of the streaming provider response.
   await page.evaluate(async()=>{

@@ -305,6 +305,7 @@
     const add=event.target.closest("[data-discovery-add]");if(add){addDiscoveryTitle(discoveryRows[Number(add.dataset.discoveryAdd)]);return;}
     const open=event.target.closest("[data-discovery-open]");if(open)showDiscoveryDetail(discoveryRows[Number(open.dataset.discoveryOpen)],open);
   });
+  if(typeof window!=="undefined")window.WatchLogGallery?.bindSheetDismiss?.(discoveryDialog,()=>discoveryDialog.close());
   $("discovery-close").addEventListener('click',()=>discoveryDialog.close());
   discoveryDialog.addEventListener("click",event=>{
     if(event.target.closest('[data-detail-add]'))addDiscoveryTitle(discoveryDetailItem);

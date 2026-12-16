@@ -80,4 +80,5 @@ html.search-keyboard-open .search-sheet-results{padding-bottom:16px}
 .cinema-rail button{max-width:190px;border-radius:16px;text-align:left;scroll-snap-align:start;overflow-wrap:anywhere}
 .cinema-rail time{display:block;font-size:.74rem;color:var(--blue2);margin-bottom:4px}
 .discovery-view button:focus-visible{outline-offset:-2px}
-.discovery-detail-intro::before{content:"";position:absolute;top:10px;left:50%;z-index:2;transform:translateX(-50%);background:#ffffffb0;border-radius:9px;width:38px;height:5px}
+.discovery-detail-intro .sheet-handle{top:4px}
+.discovery-detail-intro .sheet-handle::before{width:38px;background:#ffffffb0;box-shadow:none}

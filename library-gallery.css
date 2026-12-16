@@ -215,8 +215,9 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
   mask-image:linear-gradient(transparent 22%,black 72%)
 }
 .hero-copy::before{background:linear-gradient(transparent,#070914df 100px,#090a14fa)}
-.sheet-handle{position:absolute;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);width:42px;height:5px;border-radius:9px;background:#ffffffae;box-shadow:0 1px 4px #0005;pointer-events:none}
-.has-title-scroll .sheet-handle{background:var(--muted)}
+.sheet-handle{position:absolute;top:env(safe-area-inset-top,0px);left:50%;z-index:2;transform:translateX(-50%);width:88px;height:24px;pointer-events:auto;touch-action:none}
+.sheet-handle::before{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);width:42px;height:5px;border-radius:9px;background:#ffffffae;box-shadow:0 1px 4px #0005;pointer-events:none}
+.has-title-scroll .sheet-handle::before{background:var(--muted)}
 .hero-copy .gallery-art-title,.discovery-detail-intro h2{letter-spacing:-.045em;color:#fff}
 .gallery-detail .hero-facts,.discovery-detail-intro .hero-facts{font-variant-numeric:tabular-nums}
 .gallery-detail .series-overview button,.discovery-detail-intro .btn{background:#f8f9ff;color:#171830;box-shadow:0 4px 18px #0003}

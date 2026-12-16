@@ -642,6 +642,30 @@ window.WatchLogGallery=(()=>{
     target.querySelector('[data-episode-description-copy]').innerHTML=descriptionMarkup(descriptionText(summary)||'An episode description is temporarily unavailable.');
     wireDescriptions(target);
   }
+  function bindSheetDismiss(sheet,close){
+    let start=null;
+    const end=event=>{if(start?.id===event.pointerId)start=null;};
+    sheet.addEventListener('pointerdown',event=>{
+      if(!event.isPrimary){start=null;return;}
+      if(event.pointerType!=='touch'||!event.target.closest('.sheet-handle'))return;
+      // Touch pointers are implicitly captured by the handle until release.
+      start={id:event.pointerId,x:event.clientX,y:event.clientY};
+    });
+    sheet.addEventListener('pointermove',event=>{
+      if(start?.id!==event.pointerId)return;
+      const dx=Math.abs(event.clientX-start.x),dy=event.clientY-start.y;
+      if(dy < -12 || (dx > 12 && dx >= Math.max(0,dy)))start=null;
+    });
+    sheet.addEventListener('pointerup',event=>{
+      if(start?.id!==event.pointerId)return;
+      const dx=Math.abs(event.clientX-start.x),dy=event.clientY-start.y;
+      start=null;
+      if(sheet.open&&dy>=72&&dy>=dx*1.5)close();
+    });
+    sheet.addEventListener('pointercancel',end);
+    sheet.addEventListener('lostpointercapture',end);
+    sheet.addEventListener('close',()=>{start=null;});
+  }
   function closeDetail(){
     const notes=dialog?.querySelector('[data-gallery-notes-field]'),editing=dialog?.querySelector('[data-gallery-notes-editor]:not(.hidden)');
     if(editing&&notes.value.trim()!==dialog._savedNotes&&!confirm('Discard unsaved notes?'))return false;
@@ -678,6 +702,7 @@ window.WatchLogGallery=(()=>{
       dialog.addEventListener('click',event=>{if(event.target===dialog||event.target.closest('[data-gallery-close]'))closeDetail();});
       dialog.addEventListener('scroll',()=>{updateSeriesHeaders();if(typeof saveNavigationPosition==='function')saveNavigationPosition();},{passive:true});
       dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
+      bindSheetDismiss(dialog,closeDetail);
       dialog.addEventListener('close',()=>{availabilityRequest?.abort();const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
       document.addEventListener('visibilitychange',refreshDetailReminder);
       window.addEventListener('focus',refreshDetailReminder);
@@ -974,5 +999,5 @@ window.WatchLogGallery=(()=>{
     observe(root,items);
   }
   function clearArtwork(){observer?.disconnect();artTargets.clear();queue.length=0;pending.clear();cache.clear();}
-  return {mount,open,poster:art,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
+  return {mount,open,bindSheetDismiss,poster:art,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
 })();
