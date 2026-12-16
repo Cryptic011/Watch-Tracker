@@ -76,6 +76,7 @@ const DASHBOARD_WEEKDAY_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:
 const DASHBOARD_DATE_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",day:"numeric",month:"short"});
 const DASHBOARD_TIME_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",hour:"2-digit",minute:"2-digit"});
 const DASHBOARD_PRIOR_DATE_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"});
+const DASHBOARD_DAY_HEADING_FORMATTER=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:"UTC",weekday:"long",day:"numeric",month:"short",year:"numeric"});
 let selectedCalendarRange='upcoming',selectedScheduleView='';
 function homeSchedulesVisible(){
   return Boolean(currentUser&&currentTab==='library'&&(typeof calendarOnlyPage==='undefined'||calendarOnlyPage));
@@ -410,8 +411,10 @@ function renderWatchStatistics(){
   if(!statsTarget)return;
   const stats=watchStatistics(mediaItems);
   const minutes=mediaItems.reduce((sum,item)=>sum+viewerProgress(item).done*viewingMinutes(item),0);
-  updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Estimates use 45 min per episode and 110 min per film when runtime is unknown.</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
-  statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;settingsWatchStatsDirty=false;
+  // Compare the displayed totals, not a proxy based on aggregate episode counts.
+  const watchSig=JSON.stringify([account,stats,minutes]);
+  if(statsTarget._watchStatsSig!==watchSig||!statsTarget.firstChild)updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Estimates use 45 min per episode and 110 min per film when runtime is unknown.</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
+  statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;statsTarget._watchStatsSig=watchSig;settingsWatchStatsDirty=false;
 }
 
 function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-dashboard-open',progressMarkers=new Map()){
@@ -422,7 +425,7 @@ function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-da
     const date=new Date(start);date.setUTCDate(date.getUTCDate()+offset);
     const key=localISODate(date),rows=eventsByDay.get(key)||[];
     if(!rows.length)continue;
-    const dayLabel=new Intl.DateTimeFormat(USER_LOCALE,{timeZone:'UTC',weekday:'long',day:'numeric',month:'short',year:'numeric'}).format(date);
+    const dayLabel=DASHBOARD_DAY_HEADING_FORMATTER.format(date);
     // Group episodes of the same title airing at the same time into one compact card.
     const grouped=[],groupsByKey=new Map();
     for(const event of rows){

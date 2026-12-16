@@ -28,7 +28,7 @@
 .gallery-grid .gallery-art{padding:clamp(8px,3vw,14px)}
 :is(.gallery-grid,.shows-poster-card,.item-icon,.watch-lead) .gallery-art>span[aria-hidden]{position:static;align-self:center;margin-block:auto;font-size:clamp(1.5rem,9vw,3rem);line-height:1.1}
 :is(.gallery-grid,.shows-poster-card,.item-icon,.watch-lead) .gallery-art-title{overflow-wrap:anywhere}
-.gallery-tile{min-width:0;display:block;border:0;padding:0;background:transparent;color:var(--text);text-align:left;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 360px;overflow:visible;overflow-clip-margin:12px}
+.gallery-tile{min-width:0;display:block;border:0;padding:0;background:transparent;color:var(--text);text-align:left;cursor:pointer;content-visibility:auto;contain:layout style;contain-intrinsic-size:auto 360px;overflow:visible;overflow-clip-margin:12px}
 .gallery-tile strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:1rem;font-weight:800;letter-spacing:-.015em;line-height:1.3;margin-top:7px;overflow-wrap:anywhere}
 .gallery-tile small{display:block;color:var(--muted);font-size:.76rem;line-height:1.4;margin-top:4px}
 .gallery-tile .gallery-art{width:100%}
@@ -148,7 +148,6 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .gallery-detail-body>.gallery-art::after,.discovery-detail-intro::after{
   content:"";position:absolute;inset:0;pointer-events:none;height:auto;z-index:0;
   background:#070c1a80;
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
   mask-image:linear-gradient(transparent 30%,black 70%);
 }
 .gallery-detail-body>.gallery-art:has(img:not([hidden]))>span{display:none}
@@ -240,3 +239,7 @@ dialog.sheet-dragging[open]::backdrop{background:transparent}
 .gallery-info-panel .detail-kicker{margin-bottom:5px}
 .gallery-info-panel [data-gallery-details] h3{font-size:1.28rem;letter-spacing:-.025em}
 .gallery-info-panel dd{font-weight:650}
+
+@media(prefers-reduced-transparency:reduce){
+  .gallery-detail-body>.gallery-art::after,.discovery-detail-intro::after{-webkit-backdrop-filter:none;backdrop-filter:none}
+}

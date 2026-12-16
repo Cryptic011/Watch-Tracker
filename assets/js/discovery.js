@@ -322,7 +322,7 @@
 
   // Keyboard and browser chrome resize the visual viewport independently of
   // the layout viewport. Keep only results scrollable and preserve the page.
-  let titleSearchSheetOpen=false;
+  let titleSearchSheetOpen=false,lastTitleSearchTop=-1,lastTitleSearchHeight=-1,lastTitleSearchKeyboardOpen=null;
   function titleSearchViewportBounds(viewport,layoutHeight){
     const height=Math.max(1,Number(viewport?.height)||Number(layoutHeight)||1);
     const maximumOffset=Math.max(0,Number(layoutHeight)-height);
@@ -332,9 +332,12 @@
     if(!titleSearchSheetOpen)return;
     const layoutHeight=Math.max(window.innerHeight||0,document.documentElement.clientHeight||0);
     const bounds=titleSearchViewportBounds(window.visualViewport,layoutHeight),sheet=$("discovery-view");
+    const keyboardOpen=layoutHeight-bounds.height>120;
+    if(bounds.top===lastTitleSearchTop&&bounds.height===lastTitleSearchHeight&&keyboardOpen===lastTitleSearchKeyboardOpen)return;
+    lastTitleSearchTop=bounds.top;lastTitleSearchHeight=bounds.height;lastTitleSearchKeyboardOpen=keyboardOpen;
     sheet.style.setProperty('--search-viewport-top',bounds.top+'px');
     sheet.style.setProperty('--search-viewport-height',bounds.height+'px');
-    document.documentElement.classList?.toggle('search-keyboard-open',layoutHeight-bounds.height>120);
+    document.documentElement.classList?.toggle('search-keyboard-open',keyboardOpen);
   }
   function setTitleSearchSheetOpen(open){
     if(open){
@@ -342,6 +345,7 @@
       updateTitleSearchViewport();
     }else if(titleSearchSheetOpen){
       titleSearchSheetOpen=false;
+      lastTitleSearchTop=-1;lastTitleSearchHeight=-1;lastTitleSearchKeyboardOpen=null;
       const sheet=$("discovery-view");
       sheet.style.removeProperty('--search-viewport-top');
       sheet.style.removeProperty('--search-viewport-height');

@@ -1,4 +1,4 @@
-.home-section{margin:8px 0 30px}
+.home-section{margin:8px 0 30px;contain:layout style}
 .home-section h2,.home-welcome h2{font-size:1.35rem;font-weight:800;letter-spacing:-.032em;margin:0 0 14px}
 .home-carousel{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:8px}
 .home-poster,.home-continue{flex:0 0 clamp(120px,32vw,172px);min-width:0;scroll-snap-align:start}

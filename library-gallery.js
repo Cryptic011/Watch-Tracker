@@ -17,14 +17,26 @@ window.WatchLogGallery=(()=>{
   function persistArt(){
     try{localStorage.setItem(ARTWORK_STORAGE_KEY,JSON.stringify([...cache].filter(([,entry])=>entry.url).slice(-250)));}catch(_){}
   }
+  function revealImage(img){
+    delete img.dataset.loading;
+    img.hidden=false;
+    img._galleryImageFailedAt=0;
+  }
   function applyImage(img,url){
     if(!url)return;
     if(img.getAttribute?.('src')===url&&(!img._galleryImageFailedAt||Date.now()-img._galleryImageFailedAt<60000))return;
     img._galleryImageFailedAt=0;
+    img._decodeGen=(img._decodeGen||0)+1;
     if(!img._artListeners){
       img._artListeners=true;
-      img.addEventListener('load',()=>{delete img.dataset.loading;img.hidden=false;img._galleryImageFailedAt=0;});
+      img.addEventListener('load',()=>{
+        const gen=img._decodeGen;
+        if(typeof img.decode==='function'){
+          img.decode().catch(()=>{}).finally(()=>{if(img._decodeGen===gen&&img.getAttribute?.('src'))revealImage(img);});
+        }else revealImage(img);
+      });
       img.addEventListener('error',()=>{
+        img._decodeGen++;
         const url=img.getAttribute('src');
         delete img.dataset.loading;
         img.hidden=true;img._galleryImageFailedAt=Date.now();
@@ -136,9 +148,11 @@ window.WatchLogGallery=(()=>{
         if(img?._galleryItem)enqueue(img,img._galleryItem);
       }
     },{rootMargin:'160px'});
+    let prioritySlot=0;
     for(const img of root.querySelectorAll('[data-art]')){
       const item=byKey.get(img.dataset.art);img._galleryItem=item;
       if(!item)continue;
+      if(!img.getAttribute?.('src'))img.fetchPriority=prioritySlot++<6?'high':'low';
       if(!artTargets.has(img.dataset.art))artTargets.set(img.dataset.art,new Set());
       artTargets.get(img.dataset.art).add(img);
       const cached=freshArt(img.dataset.art);
@@ -403,13 +417,15 @@ window.WatchLogGallery=(()=>{
   }
   // Keep a single accessible summary and watch control as the poster compacts.
   function updateSeriesHeaders(){
-    if(!dialog.open)return;
-    const edge=dialog.querySelector('.gallery-detail-header').getBoundingClientRect().bottom;
-    const title=dialog.querySelector('.gallery-art-title').getBoundingClientRect();
+    if(!dialog?.open)return;
+    const header=dialog.querySelector('.gallery-detail-header'),titleNode=dialog.querySelector('.gallery-art-title');
+    if(!header||!titleNode)return;
+    const edge=header.getBoundingClientRect().bottom;
+    const titleBottom=titleNode.getBoundingClientRect().bottom;
     const pinned=[...dialog.querySelectorAll('.gallery-season[open]')].map(node=>[
       node,node.querySelector('summary').getBoundingClientRect().top<=edge+1
     ]);
-    dialog.classList.toggle('has-title-scroll',title.bottom<=edge);
+    dialog.classList.toggle('has-title-scroll',titleBottom<=edge);
     for(const [node,compact] of pinned)node.classList.toggle('is-pinned',compact);
   }
   function toggleSeasonDetails(node){
@@ -418,7 +434,6 @@ window.WatchLogGallery=(()=>{
     // Restore the whole projecting poster below the title bar after a pinned collapse.
     const anchorTop=Math.max(summary.getBoundingClientRect().top,
       dialog.querySelector('.gallery-detail-header').getBoundingClientRect().bottom+parseFloat(getComputedStyle(node).paddingTop));
-    const start=node.open?container.getBoundingClientRect().height:0;
     node._seasonMotion?.cancel();node._seasonMotion=null;
     node._seasonDesired=expanded;
     node.open=true;dialog._populateSeason(node);
@@ -428,13 +443,19 @@ window.WatchLogGallery=(()=>{
       if(!expanded)dialog.scrollTop+=summary.getBoundingClientRect().top-anchorTop;
       return;
     }
+    const anchorScroll=dialog.scrollTop;
     container.classList.add('is-animating');
-    const motion=container.animate([{height:start+'px',opacity:start?1:0},{height:(expanded?container.scrollHeight:0)+'px',opacity:expanded?1:0}],{duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});
+    const frames=expanded
+      ?[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'translateY(0)'}]
+      :[{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-4px)'}];
+    const motion=container.animate(frames,{duration:expanded?190:130,easing:'cubic-bezier(.2,.75,.25,1)'});
     node._seasonMotion=motion;
     void motion.finished.catch(()=>{}).finally(()=>{
       if(node._seasonMotion!==motion)return;
+      // A scroll or opening Notes during the collapse supersedes its anchor.
+      const restoreAnchor=!expanded&&node.isConnected&&dialog.scrollTop===anchorScroll;
       node.open=expanded;node._seasonMotion=null;delete node._seasonDesired;container.classList.remove('is-animating');
-      if(!expanded&&node.isConnected)dialog.scrollTop+=summary.getBoundingClientRect().top-anchorTop;
+      if(restoreAnchor)dialog.scrollTop+=summary.getBoundingClientRect().top-anchorTop;
     });
   }
   function refreshEpisodeSummary(section,fresh,total,done){
@@ -745,7 +766,15 @@ window.WatchLogGallery=(()=>{
     if(!dialog){
       dialog=document.createElement('dialog');dialog.className='gallery-detail';dialog.setAttribute('aria-label','Title details');document.body.append(dialog);
       dialog.addEventListener('click',event=>{if(event.target===dialog||event.target.closest('[data-gallery-close]'))closeDetail();});
-      dialog.addEventListener('scroll',()=>{updateSeriesHeaders();if(typeof saveNavigationPosition==='function')saveNavigationPosition();},{passive:true});
+      let seriesHeaderFrame=0;
+      dialog.addEventListener('scroll',()=>{
+        if(!seriesHeaderFrame){
+          if(typeof requestAnimationFrame==='function'){
+            seriesHeaderFrame=requestAnimationFrame(()=>{seriesHeaderFrame=0;updateSeriesHeaders();});
+          }else updateSeriesHeaders();
+        }
+        if(typeof saveNavigationPosition==='function')saveNavigationPosition();
+      },{passive:true});
       dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
       dialog._bindDismissArtwork=bindSheetDismiss(dialog,()=>dialog.close(),mayCloseDetail);
       dialog.addEventListener('close',()=>{const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
@@ -825,7 +854,7 @@ window.WatchLogGallery=(()=>{
     dialog.querySelector('[data-gallery-notes]').addEventListener('click',()=>{
       menu.classList.add('hidden');menuButton.setAttribute('aria-expanded','false');
       notes.value=savedNotes;notesStatus.textContent='';preview.classList.add('hidden');editor.classList.remove('hidden');
-      editor.scrollIntoView({block:'start'});notes.focus({preventScroll:true});
+      editor.scrollIntoView({block:'start',behavior:'instant'});notes.focus({preventScroll:true});
     });
     cancelNotes.addEventListener('click',()=>{notes.value=savedNotes;editor.classList.add('hidden');preview.classList.toggle('hidden',!savedNotes);refreshCurrent();dialog.querySelector('[data-gallery-menu]')?.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();});
     saveNotes.addEventListener('click',async()=>{
@@ -1040,6 +1069,20 @@ window.WatchLogGallery=(()=>{
   function observeScheduleArtwork(root,items){
     observe(root,items);
   }
+  function patchItem(item){
+    if(!api||!host||item?.id==null||!globalThis.CSS?.escape)return false;
+    const selector=`[data-gallery-item="${CSS.escape(String(item.id))}"]`;
+    const nodes=host.querySelectorAll(selector);
+    if(!nodes.length)return false;
+    const badgeMarkup=stateBadge(item),progressMarkup=showProgress(item);
+    for(const node of nodes){
+      const badge=node.querySelector('.gallery-tile-status');
+      if(badge)badge.outerHTML=badgeMarkup;
+      node.querySelectorAll('.watch-meter,.meter-caption').forEach(el=>el.remove());
+      if(progressMarkup)node.insertAdjacentHTML('beforeend',progressMarkup);
+    }
+    return true;
+  }
   function clearArtwork(){observer?.disconnect();artTargets.clear();queue.length=0;pending.clear();cache.clear();}
-  return {mount,open,bindSheetDismiss,poster:art,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
+  return {mount,open,patchItem,bindSheetDismiss,poster:art,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
 })();

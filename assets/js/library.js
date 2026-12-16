@@ -8,10 +8,22 @@
     return counts;
   }
   function normalizeReleasedEpisodeMap(value){
+    // Cache only the numeric sort. Regional availability and watched history
+    // are evaluated on every read, including at the exact release instant.
+    const cache=normalizeReleasedEpisodeMap.cache??=new WeakMap();
     const result={};
-    for(const [seasonValue,episodeValue] of Object.entries(value||{})){
-      const season=Number(seasonValue),episodes=[...new Set((Array.isArray(episodeValue)?episodeValue:[]).map(Number).filter(episode=>Number.isInteger(episode)&&episode>0))].sort((a,b)=>a-b);
-      if(Number.isInteger(season)&&season>0&&episodes.length)result[season]=episodes;
+    for(const [seasonValue,source] of Object.entries(value||{})){
+      const season=Number(seasonValue);
+      if(!Number.isInteger(season)||season<=0||!Array.isArray(source)||!source.length)continue;
+      // Imports and sync can update a season in place. Never share a mutable
+      // result with callers or key the cache solely by the title's identity.
+      let entry=cache.get(source);
+      if(!entry||entry.input.length!==source.length||!entry.input.every((v,i)=>v===source[i])){
+        const episodes=[...new Set(source.map(Number).filter(n=>Number.isInteger(n)&&n>0))].sort((a,b)=>a-b);
+        entry={input:source.slice(),episodes};
+        cache.set(source,entry);
+      }
+      if(entry.episodes.length)result[season]=entry.episodes.slice();
     }
     return result;
   }
@@ -169,7 +181,8 @@
     mediaItems[index]=Array.isArray(restoreSeasonEpisodes)?available.reduce((current,number)=>{
       const restoreWatched=restoreSeasonEpisodes.includes(number),isWatched=(watchedEpisodeMap(item,releases)[season]||[]).includes(number);
       return restoreWatched===isWatched?current:applyEpisodeToggle(current,season,number,restoreWatched,{...event,id:uuid(),episode:number,kind:restoreWatched?"mark":"unmark"},false);
-    },item):applyEpisodeToggle(item,season,episode,markWatched,event);render();
+    },item):applyEpisodeToggle(item,season,episode,markWatched,event);
+    window.WatchLogGallery?.patchItem?.(mediaItems[index]);render();
     let saved=false;
     try{
       await persistLibrary(mediaItems,{background:true,precleaned:true});
@@ -199,7 +212,8 @@
     const watched=watchedEpisodeMap(item,releases)[season]||[],markWatched=!episodes.every(episode=>watched.includes(episode));
     const original=item;episodeLogBusy.add(key);
     const events=episodes.map(episode=>({id:uuid(),kind:markWatched?"mark":"unmark",season,episode,watchedAt:nowISO()}));
-    mediaItems[index]=applySeasonToggle(item,season,markWatched,events);render();
+    mediaItems[index]=applySeasonToggle(item,season,markWatched,events);
+    window.WatchLogGallery?.patchItem?.(mediaItems[index]);render();
     try{await persistLibrary(mediaItems,{background:true,precleaned:true});}
     catch(error){console.error(error);const currentIndex=mediaItems.findIndex(row=>String(row.id)===key);if(currentIndex>=0)mediaItems[currentIndex]=original;alert("That season could not be saved. Please try again.");}
     finally{episodeLogBusy.delete(key);render();}

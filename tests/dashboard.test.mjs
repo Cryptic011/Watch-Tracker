@@ -10,7 +10,7 @@ const suite=fs.readFileSync(new URL('./app-behavior.test.mjs',import.meta.url),'
 const helper=suite.slice(suite.indexOf('function extractFunction'),suite.indexOf('test("Current'));
 const {extractFunction}=new Function('html','assert','vm',helper+'\nreturn {extractFunction};')(html,assert,vm);
 function app(){
- const c=vm.createContext({Date,console});
+ const c=vm.createContext({Date,console,DASHBOARD_DAY_HEADING_FORMATTER:new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'long',day:'numeric',month:'short',year:'numeric'})});
  vm.runInContext(['toMillis','isCinemaViewing','isDateOnlyReleaseValue','isEpisodeTrackable','normalizeReleasedEpisodeMap','positiveEpisodeMap','releasedEpisodeMap','normalizeWatchedEpisodeMap','legacyWatchedEpisodeMap','watchedEpisodeMap','nextWatchEpisode','calendarRange','calendarEvents','calendarWindowEvents','localISODate','weeklyReleasePattern','recurringWeeklyShows','scheduleEpisodeAirTimes','recurringScheduleDelay','scheduleBehindLevel','scheduleProgressMarker'].map(n=>extractFunction(html,n)).join('\n'),c);return c;
 }
 test('The real release resolver excludes a broadcast from an unmatched selected streaming platform',()=>{
@@ -648,4 +648,17 @@ test('Film calendar cards use in theatre for Cinema and keep on for streaming pl
  assert.match(card('Netflix'),/00:00 on Netflix/);
  assert.match(card('Sky Cinema'),/00:00 on Sky Cinema/);
  assert.equal(c.isCinemaViewing({type:'Series',platform:'Cinema'}),false);
+});
+
+test('Cached episode normalization respects edits and checks availability again on the same title',()=>{
+ const c=app(),item={type:'Series',episodeScheduleVerified:true,releasedEpisodes:{1:[3,1,1]}};
+ let released=false;
+ c.releaseAvailableEpisodeMap=(_,map)=>released?map:{1:map[1].filter(ep=>ep<3)};
+ assert.deepEqual(Array.from(c.releasedEpisodeMap(item)[1]),[1]);
+ released=true;
+ assert.deepEqual(Array.from(c.releasedEpisodeMap(item)[1]),[1,3]);
+ c.releasedEpisodeMap(item)[1].push(99);
+ assert.deepEqual(Array.from(c.releasedEpisodeMap(item)[1]),[1,3]);
+ item.releasedEpisodes[1][0]=4;
+ assert.deepEqual(Array.from(c.releasedEpisodeMap(item)[1]),[1,4]);
 });

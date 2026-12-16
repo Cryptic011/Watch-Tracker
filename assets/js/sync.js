@@ -994,7 +994,7 @@
          keeps deletions and edits made while offline instead of letting a
          later session silently replace them with the remote library. */
       mediaItems=await mergePendingCache(cached,remoteItems,currentUser.id);
-      const pending=JSON.stringify(mediaItems)!==JSON.stringify(remoteItems);
+      const pending=!sameSyncValue(mediaItems,remoteItems);
       if(pending){
         const snapshot=createLibrarySnapshot(mediaItems,{baseItems:remoteItems,expectedRevision:cloudRevision});
         await queueLocalLibrarySave(snapshot);await queueCloudLibrarySave(snapshot);
