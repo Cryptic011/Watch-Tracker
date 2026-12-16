@@ -79,7 +79,7 @@
   }
   function discoveryCard(item,index){
     const duplicate=discoveryDuplicate(item),meta=[discoveryReleaseLabel(item),item.format,item.detail&&!/^(?:film|series|tv series|tvseries)$/i.test(item.detail)?item.detail:""].filter(Boolean).join(" · ");
-    return `<article class="discovery-card" data-discovery-row="${index}" data-discovery-key="${esc(discoveryResultKey(item))}"><button type="button" class="discovery-poster-button" data-discovery-open="${index}" aria-label="Details for ${esc(item.title)}">${discoveryPoster(item)}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-discovery-open="${index}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${discoveryDescriptionMarkup(item)}<div class="discovery-actions"><span class="discovery-added${duplicate?"":" hidden"}" data-discovery-badge="${index}">✓ Already added</span><button type="button" data-discovery-add="${index}">${duplicate?"View in library":"+ Add"}</button></div></div></article>`;
+    return `<article class="discovery-card" data-discovery-row="${index}" data-discovery-key="${esc(discoveryResultKey(item))}"><button type="button" class="discovery-poster-button" data-discovery-open="${index}" aria-label="Details for ${esc(item.title)}">${discoveryPoster(item)}</button><div class="discovery-copy"><button type="button" class="discovery-title" data-discovery-open="${index}">${esc(item.title)}</button><p class="discovery-meta">${esc(meta)}</p>${discoveryDescriptionMarkup(item)}<div class="discovery-actions"><span class="discovery-added${duplicate?"":" hidden"}" data-discovery-badge="${index}">✓ Already added</span><button type="button" data-discovery-add="${index}" aria-label="Add ${esc(item.title)} to library">${duplicate?"View in library":"+ Add"}</button></div></div></article>`;
   }
   function wireDiscoveryImages(root){
     root.querySelectorAll(".discovery-poster img").forEach(img=>{
@@ -92,7 +92,58 @@
       }
     });
   }
+  // Browse uses existing account-scoped recommendations and saved artwork.
+  // Keep these indices separate from the asynchronous search results.
+  const shelves=$("discovery-shelves");
+  let shelfGenre="",shelfTitles=[];
+  function renderDiscoveryShelves(){
+    shelves.hidden=Boolean(discoveryQuery||!currentUser);
+    if(shelves.hidden)return;
+    const cached=typeof safeReadJSON==="function"?safeReadJSON("watchlog_recommendations_v2_"+currentUser.id,null):null;
+    const picks=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
+    const saved=mediaItems.filter(row=>!row.archived);
+    const genres=item=>Array.isArray(item.genres)?item.genres:[];
+    const categories=[...new Set([...picks,...saved].flatMap(genres).filter(g=>typeof g==="string"&&g))].slice(0,10);
+    if(!categories.includes(shelfGenre))shelfGenre="";
+    const chips=categories.length?`<div class="genre-rail" role="group" aria-label="Browse by genre">${["",...categories].map(genre=>
+      `<button type="button" data-shelf-genre="${esc(genre)}" aria-pressed="${genre===shelfGenre}">${esc(genre||"All genres")}</button>`).join("")}</div>`:"";
+    shelfTitles=[];
+    function shelf(label,rows,local){
+      const cards=rows.filter(row=>!shelfGenre||genres(row).includes(shelfGenre)).slice(0,12).map(item=>{
+        const i=shelfTitles.push({item,local})-1;
+        const poster=discoveryPoster({...item,posterUrl:item.posterUrl||item.poster});
+        return `<article class="browse-tile"><button type="button" data-shelf-open="${i}">${poster}<b>${esc(item.title)}</b>
+          <small>${esc([item.year||item.releaseYear,item.type||item.format].filter(Boolean).join(" · "))}</small></button>
+          ${local?"":`<button class="poster-add" type="button" data-shelf-add="${i}" aria-label="Add ${esc(item.title)} to library">+</button>`}</article>`;
+      }).join("");
+      return cards?`<section class="discovery-section"><h3>${label}</h3><div class="poster-rail">${cards}</div></section>`:"";
+    }
+    const recent=saved.filter(row=>!shelfGenre||genres(row).includes(shelfGenre));
+    if(typeof recentAdditionTime==="function")recent.sort((a,b)=>recentAdditionTime(b)-recentAdditionTime(a));
+    const today=new Date().toISOString().slice(0,10);
+    const cinema=shelfGenre?[]:(globalThis.WATCHLOG_BUILD?.ukCinema||[]).filter(row=>row.date>=today).slice(0,8);
+    const openings=cinema.length?`<section class="discovery-section"><h3>Coming to UK cinemas</h3><div class="cinema-rail">${cinema.map(row=>
+      `<button type="button" data-cinema-title="${esc(row.title)}"><time datetime="${esc(row.date)}">${esc(row.date.split("-").reverse().slice(0,2).join("/"))}</time>${esc(row.title)}</button>`).join("")}</div></section>`:"";
+    const markup=chips+shelf("Picked for you",picks,false)+shelf("Recently added",recent,true)+openings;
+    if(markup===shelves._markup)return;
+    const focused=shelves.contains?.(document.activeElement)?document.activeElement.dataset.shelfGenre:undefined;
+    shelves._markup=markup;shelves.innerHTML=markup;wireDiscoveryImages(shelves);
+    if(focused!==undefined)[...shelves.querySelectorAll("[data-shelf-genre]")].find(button=>button.dataset.shelfGenre===focused)?.focus();
+  }
+  shelves.addEventListener("click",event=>{
+    const button=event.target.closest("button");if(!button||discoveryOwner!==String(currentUser?.id||""))return;
+    const {shelfGenre:genre,shelfOpen,shelfAdd,cinemaTitle}=button.dataset;
+    dismissTitleSearchKeyboard();
+    if(genre!==undefined){shelfGenre=genre;renderDiscoveryShelves();return;}
+    if(cinemaTitle){discoveryInput.value=cinemaTitle;discoveryFilter="All";$("search-sheet-results").scrollTop=0;void runTitleSearch({global:true});return;}
+    const row=shelfTitles[Number(shelfOpen??shelfAdd)];if(!row)return;
+    if(row.local)openMediaRow(row.item.id,button);
+    else if(shelfAdd!==undefined)void addDiscoveryTitle(row.item);
+    else showDiscoveryDetail(row.item,button);
+  });
+
   function renderTitleSearch(){
+    renderDiscoveryShelves();
     $("discovery-format-filters")?.classList.toggle("hidden",!discoveryQuery.trim());
     const expanded=new Set([...discoveryResults.querySelectorAll("[data-discovery-row]")].filter(row=>row.querySelector("details")?.open).map(row=>row.dataset.discoveryKey));
     const local=discoveryLibraryMatches(),localIDs=new Set(local.map(item=>String(item.id)));
@@ -128,6 +179,7 @@
     if(discoveryDialog.open)discoveryDialog.close();
   }
   function resetTitleSearch(){
+    shelfGenre="";shelfTitles=[];shelves._markup=null;shelves.replaceChildren();shelves.hidden=true;
     pauseTitleSearch();$("search-sheet-results").scrollTop=0;discoveryRows=[];discoveryQuery="";discoveryOwner=String(currentUser?.id||"");discoveryInput.value="";discoveryInput.placeholder="Search movies and series";discoveryFilter="All";discoveryError=false;discoveryDetailItem=null;discoveryGlobalRequestedQuery="";discoveryGlobalCompleteQuery="";
     discoveryResults.replaceChildren();discoveryResults._discoveryMarkup=null;$("discovery-library-results").replaceChildren();$("discovery-library-results")._discoveryMarkup=null;$("discovery-library").classList.add("hidden");$("discovery-detail-body").replaceChildren();
     $("discovery-detail-art").replaceChildren();

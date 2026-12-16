@@ -239,6 +239,10 @@ test('Home builds all visible shelves and recommendation seeds in one library pa
  c.recentAdditionTime=item=>{addedCalls++;return Number(item.createdAt)||0;};
  const actual=c.homeShelfData(source);
  const visible=source.filter(item=>!item.archived);
+ const series=visible.filter(item=>item.type==='Series');
+ assert.equal(actual.logged,series.filter(item=>item.watchedEpisodes[1]).length);
+ assert.equal(actual.watching,series.filter(item=>item.status==='Watching').length);
+ assert.equal(actual.shows,series.length);
  const referenceRecent=[...visible].sort((a,b)=>b.createdAt-a.createdAt).slice(0,12).map(item=>item.id);
  const referenceContinue=visible.filter(item=>item.type==='Series'&&item.activity&&item.next)
   .sort((a,b)=>b.activity-a.activity).slice(0,12).map(item=>item.id);

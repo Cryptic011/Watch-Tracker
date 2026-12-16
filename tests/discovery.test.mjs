@@ -332,3 +332,22 @@ test('Quick add saves a UK cinema date before metadata requests, without assumin
  assert.ok(!saved.filmReleaseTimeConfirmed);
  assert.equal(await adding,true);
 });
+
+test('Discovery shelves filter by genre and keep saved and recommended actions distinct',()=>{
+ const {c,$,calls}=quickHarness();
+ c.mediaItems=[{id:'local',title:'Saved series',type:'Series',genres:['Drama']}];
+ c.safeReadJSON=key=>key==='watchlog_recommendations_v2_a'?{items:[{title:'New film',format:'Film',genres:['Comedy']}]}:null;
+ c.renderTitleSearch();
+ const shelves=$('discovery-shelves');
+ const click=dataset=>shelves.listeners.click({target:{closest:()=>({dataset})}});
+ assert.match(shelves.innerHTML,/aria-label="Add New film to library"/);
+ click({shelfGenre:'Drama'});
+ assert.match(shelves.innerHTML,/Saved series/);
+ assert.doesNotMatch(shelves.innerHTML,/data-shelf-add/);
+ click({shelfOpen:'0'});
+ assert.deepEqual(calls,['details:local']);
+ click({shelfGenre:'Comedy'});
+ assert.doesNotMatch(shelves.innerHTML,/Saved series/);
+ click({shelfAdd:'0'});
+ assert.equal(c.mediaItems.filter(item=>item.title==='New film').length,1);
+});

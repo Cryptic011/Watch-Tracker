@@ -63,6 +63,7 @@ const server=http.createServer((req,res)=>{
    }
    if(req.url().includes('/functions/v1/watchlog-pin')){
     const body=req.postDataJSON();let data={ok:true};
+    if(body.action==='uk_availability'&&body.title==='Browser Test Film')data={ok:true,state:'available',providers:[{name:'Netflix',types:['Subscription']}]};
     if(body.action==='uk_availability'&&body.title==='Dune: Part Three')data={ok:true,state:'none',providers:[]};
     if(body.action==='episode_artwork')data={ok:true,state:'ready',artworkPolicy:'publisher-labelled-posters-v2',episodeImages:body.tvmazeShowId==='12'?{1:{1:'https://wwwimage-us.pplusstatic.com/episode-poster.jpg'}}:{}};
     if(body.action==='recommendations'){recommendationRequests.push(body);data={ok:true,results:[{title:'Library recommendation',format:'Series',source:'tvmaze',tvmazeId:'14',posterUrl:'https://static.tvmaze.com/recommendation.jpg',reason:'Like Test Series'}]};}
@@ -165,6 +166,15 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('.home-continue .watch-meter').first().evaluate(node=>node.position),0.5);
   assert.ok(recommendationRequests.at(-1).seeds.find(seed=>seed.tvmazeId==='12').weight>1,'library activity and favourites influence recommendations');
   assert.ok(recommendationRequests.at(-1).exclude.some(row=>row.title==='Legacy poster film'),'all saved titles are excluded from recommendations');
+  await page.evaluate(()=>{
+   const show=mediaItems.find(item=>item.id==='home-known');
+   mediaItems=[3,1,2].map(day=>({...show,id:'airing-'+day,title:'Scheduled show '+day,
+    scheduledEpisodeReleases:[{season:1,number:3,raw:new Date(Date.now()+day*86400000).toISOString()}]}));
+   render();scrollTo(0,0);
+  });
+  await page.locator('.airing-row').nth(2).waitFor();
+  assert.deepEqual(await page.locator('.airing-row .airing-title b').allTextContents(),['Scheduled show 1','Scheduled show 2','Scheduled show 3']);
+  assert.ok(await page.evaluate(()=>document.querySelectorAll('.airing-row')[2].getBoundingClientRect().bottom<=document.querySelector('.bottom-tabs').getBoundingClientRect().top),'three upcoming titles fit above the dock');
   await page.evaluate(original=>{mediaItems=original;render();},beforeHomeProof);
 
   assert.equal(await page.locator('#library-dashboard').isVisible(),false);
@@ -646,6 +656,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(detailRequests.length,requestsBeforeOverview,'the film overview does not request an unopened Details panel');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('coastal town'));
+  assert.equal(await page.locator('[data-title-services] .provider-pills span').first().textContent(),'Netflix · Subscription');
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'the compact facts panel omits source rows');
   await page.locator('[data-gallery-close]').click();
   await page.locator('[data-filter="All"]').click();await page.locator('[data-library-back]').click();
@@ -866,6 +877,7 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
   assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status']);
+  assert.match(await page.locator('[data-title-services][aria-busy=false]').textContent(),/Streaming availability unconfirmed/);
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'extra source rows are removed');
   assert.doesNotMatch(await page.locator('[data-gallery-details]').textContent(),/Genres|rating|Runtime|Language/);
   if(process.env.BROWSER_SCREENSHOT_DIR){

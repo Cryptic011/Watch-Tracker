@@ -450,7 +450,7 @@ window.WatchLogGallery=(()=>{
   function viewingSummary(item,total,done){
     if(!total||typeof viewingMinutes!=='function')return '';
     const left=total-done;
-    return `<div class="watch-summary"><span>${done} / ${total} watched · ${left} left${left?' · ~'+durationLabel(left*viewingMinutes(item)):''}</span>
+    return `<div class="watch-summary"><div class="progress-heading"><b>Episode progress</b><b>${Math.round(done/total*100)}%</b></div><span>${done} / ${total} watched · ${left} left${left?' · ~'+durationLabel(left*viewingMinutes(item)):''}</span>
       <details class="watch-history"><summary>Watch history</summary><div></div></details>${episodeMeter(done,total)}</div>`;
   }
   function bindHistory(item){
@@ -547,6 +547,24 @@ window.WatchLogGallery=(()=>{
       }
     }
   }
+  let availabilityRequest=null;
+  async function loadAvailability(item){
+    const target=dialog.querySelector('[data-title-services]');
+    const cinema=window.ukCinemaRelease?.(item);
+    const controller=new AbortController();
+    availabilityRequest?.abort();
+    availabilityRequest=controller;
+    let listing;
+    try{listing=await api.availability?.(item,controller.signal);}catch{/* The saved platform remains available offline. */}
+    if(controller.signal.aborted||!dialog.open||target!==dialog.querySelector('[data-title-services]'))return;
+    const services=listing?.services||[];
+    const notice=services.length?'UK listings via JustWatch.':listing?.state==='none'?'No UK streaming services listed.':'Streaming availability unconfirmed.';
+    target.innerHTML=`<div class="provider-pills">
+      ${cinema?`<span>UK cinema · ${esc(cinema.date.split('-').reverse().join('/'))}</span>`:''}
+      ${services.map(({name,rank})=>`<span>${esc(name)} · ${['Subscription','Free / ads','Rent','Buy'][rank]}</span>`).join('')}
+      </div><p>${notice}</p>`;
+    target.setAttribute('aria-busy','false');
+  }
   async function loadTitleDetails(item){
     const target=dialog.querySelector('[data-gallery-details]');
     target.setAttribute('aria-busy','true');
@@ -565,7 +583,7 @@ window.WatchLogGallery=(()=>{
         ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
         ['Released seasons',isFilm(item)?'':releasedSeasons],['Status',details.status||dialog._trackerArtwork?.details?.status||'Unconfirmed']
       ].filter(([,value])=>value!=='');
-      target.innerHTML=`<h3>${esc(item.title)}</h3>${descriptionMarkup(description||'A verified description is temporarily unavailable.')}${facts.length?`<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
+      target.innerHTML=`<div class="detail-kicker">Synopsis</div><h3>${esc(item.title)}</h3>${descriptionMarkup(description||'A verified description is temporarily unavailable.')}${facts.length?`<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
       wireDescriptions(target);
     }catch(_){
       if(target!==dialog.querySelector('[data-gallery-details]'))return;
@@ -660,10 +678,11 @@ window.WatchLogGallery=(()=>{
       dialog.addEventListener('click',event=>{if(event.target===dialog||event.target.closest('[data-gallery-close]'))closeDetail();});
       dialog.addEventListener('scroll',()=>{updateSeriesHeaders();if(typeof saveNavigationPosition==='function')saveNavigationPosition();},{passive:true});
       dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
-      dialog.addEventListener('close',()=>{const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
+      dialog.addEventListener('close',()=>{availabilityRequest?.abort();const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
       document.addEventListener('visibilitychange',refreshDetailReminder);
       window.addEventListener('focus',refreshDetailReminder);
     }
+    availabilityRequest?.abort();
     dialog.classList.remove('has-title-scroll');
     dialog.dataset.item=String(item.id);
     const show=!isFilm(item);
@@ -697,7 +716,7 @@ window.WatchLogGallery=(()=>{
       </div>
       <button type="button" class="btn btn-primary" data-series-edit aria-label="Edit viewing status"><span>Edit viewing status</span></button>
     </div>`;
-    dialog.innerHTML=`<header class="gallery-detail-header">${show?'<button type="button" class="gallery-back" data-gallery-close aria-label="Back to Library">‹</button>':''}<h2>${esc(item.title)}</h2><div class="gallery-detail-header-actions">
+    dialog.innerHTML=`<header class="gallery-detail-header"><span class="sheet-handle" aria-hidden="true"></span>${show?'<button type="button" class="gallery-back" data-gallery-close aria-label="Back to Library">‹</button>':''}<h2>${esc(item.title)}</h2><div class="gallery-detail-header-actions">
       <button type="button" class="gallery-menu-button" data-gallery-edit aria-label="Edit ${show?'show':'film'}">
         <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 21l4.8-1.2L20.4 7.2a2.55 2.55 0 0 0 0-3.6 2.55 2.55 0 0 0-3.6 0L4.2 16.2 3 21Zm11.8-15.4 3.6 3.6"/>
@@ -720,7 +739,11 @@ window.WatchLogGallery=(()=>{
         ${show?`<section class="gallery-season-list"><div class="gallery-episodes-heading"><h3>All Episodes</h3>${episodeTotal?`<span class="gallery-episodes-progress" role="img" aria-label="${watchedTotal} of ${episodeTotal} released episodes watched" style="--watched-progress:${Math.round(watchedTotal/episodeTotal*100)}%"></span>`:''}</div>${viewingSummary(item,episodeTotal,watchedTotal)}${seasons.map(season=>seasonRow(item,season,releases,watched)).join('')||'<p class="gallery-empty">Episode list unavailable or not yet released. Refresh verified episode data to check again.</p><button type="button" class="btn btn-secondary" data-gallery-retry-episodes>Refresh episodes</button>'}</section>`:''}
         <div class="gallery-detail-copy" data-gallery-watch-summary>${show?(!next&&seasons.length?'<p class="gallery-caught-up" role="status">All released episodes watched</p>':''):''}<strong>${esc(item.status||'Planned')}</strong>${show?`<p data-gallery-watched-to>Watched to: ${esc(watchedTo)}</p>`:''}<p>Watched on: ${esc(item.platform||'Not specified')}</p></div>
       </section>
-      <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><div data-gallery-details aria-live="polite" aria-busy="true">Loading details…</div></section>
+      <section id="gallery-info-panel" class="gallery-info-panel hidden" role="tabpanel" aria-labelledby="gallery-info-tab" data-gallery-panel="details"><section class="availability-card"><h3>UK availability</h3>
+          <div data-title-services aria-live="polite" aria-busy="true">Checking services…</div>
+          ${item.platform?`<p class="saved-service">Watched on <b>${esc(item.platform)}</b></p>`:''}
+        </section>
+        <div data-gallery-details aria-live="polite" aria-busy="true">Loading details…</div></section>
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
     const editTitle=()=>{if(closeDetail())api.edit(item.id);};
@@ -755,7 +778,7 @@ window.WatchLogGallery=(()=>{
     const tabs=[...dialog.querySelectorAll('[data-gallery-view]')];
     let detailsRequested=false;
     const selectView=(name,focus=false)=>{
-      if(name==='details'&&!detailsRequested){detailsRequested=true;void loadTitleDetails(item);}
+      if(name==='details'&&!detailsRequested){detailsRequested=true;void loadTitleDetails(item);void loadAvailability(item);}
       for(const tab of tabs){const selected=tab.dataset.galleryView===name;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(selected&&focus)tab.focus();}
       for(const panel of dialog.querySelectorAll('[data-gallery-panel]'))panel.classList.toggle('hidden',panel.dataset.galleryPanel!==name);
     };

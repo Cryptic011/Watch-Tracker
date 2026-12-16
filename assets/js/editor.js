@@ -362,6 +362,9 @@
   }
 
   function showEditor(){
+    const context=$("editor-context");
+    context.textContent=$("item-id").value?titleInput.value.trim():"";
+    context.hidden=!context.textContent;
     modal.classList.remove("hidden");
     if(!modal.open)modal.showModal();
     $("modal-title").focus({preventScroll:true});

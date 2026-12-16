@@ -37,18 +37,26 @@ function homeActivityTime(item){
 }
 function homeShelfData(sourceItems){
   const items=[],continued=[],recent=[],seeds=[];
-  let watching=0,watchedCount=0;
+  let watching=0,watchedCount=0,shows=0,logged=0;
   for(const item of sourceItems){
     if(item.archived)continue;
     items.push(item);
-    if(item.status==='Watching')watching++;
+    const trackable=isEpisodeTrackable(item);
+    if(trackable){
+      shows++;
+      if(item.status==='Watching')watching++;
+      // Persisted maps contain unique episode numbers, including older
+      // records whose watched progress was migrated from season totals.
+      const map=item.watchedEpisodes||watchedEpisodeMap(item);
+      for(const season of Object.values(map))if(Array.isArray(season))logged+=season.length;
+    }
     if(item.status==='Watched')watchedCount++;
     const added=recentAdditionTime(item);
     insertHomeTopRow(recent,item,added,12,(left,right)=>right-left);
     const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
     const weight=1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0);
     insertHomeTopRow(seeds,item,{weight,added},32,(left,right)=>right.weight-left.weight||right.added-left.added);
-    if(!isEpisodeTrackable(item))continue;
+    if(!trackable)continue;
     const activity=homeActivityTime(item);
     if(!activity)continue;
     const next=nextWatchEpisode(item);
@@ -58,23 +66,34 @@ function homeShelfData(sourceItems){
     title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,
     genres:item.genres||item.verifiedDetails?.genres||[],description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
   }));
-  return{items,continued,recent,seeds:recommendationSeeds,watching,watchedCount};
+  return{items,continued,recent,seeds:recommendationSeeds,watching,watchedCount,shows,logged};
 }
 function homeSection(title,content){return `<section class="home-section"><h2>${title}</h2>${content}</section>`;}
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
-  const {items,continued,recent,seeds,watching,watchedCount}=homeShelfData(mediaItems),account=String(currentUser.id);
+  const {items,continued,recent,seeds,watching,watchedCount,shows,logged}=homeShelfData(mediaItems),account=String(currentUser.id);
   const today=new Date(),week=new Date(today.getTime()-7*86400000);
   const schedule=calendarEvents(items,week,15,today).events;
-  const upcoming=schedule.filter(event=>!event.dateOnly&&event.date>today&&event.date.getTime()<=today.getTime()+7*86400000).slice(0,12);
+  const todayKey=today.toISOString().slice(0,10),end=today.getTime()+7*86400000;
+  const endKey=new Date(end).toISOString().slice(0,10);
+  const weekAhead=schedule.filter(({date,dateOnly})=>{
+    if(!dateOnly)return date>today&&date.getTime()<=end;
+    const day=date.toISOString().slice(0,10);
+    return day>=todayKey&&day<endKey;
+  });
+  const upcoming=weekAhead.slice(0,12);
+  const timeline=weekAhead.length?airingSoonTimeline(weekAhead):'';
   const signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
   const cached=safeReadJSON(cacheKey,null);
   const recommendations=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
+  const ring=(n,total)=>`<i class="stat-ring" aria-hidden="true" style="--share:${Math.round(n*100/(total||1))}%"></i>`;
   const summary=items.length?`<section class="home-stats" aria-label="Library overview">
-    <div class="watch-stat"><strong>${items.length}</strong><span>In library</span></div>
-    <div class="watch-stat"><strong>${watching}</strong><span>Watching</span></div>
-    <div class="watch-stat"><strong>${watchedCount}</strong><span>Watched</span></div>
+    <div class="stats-heading"><span>Library overview</span><span><strong>${items.length}</strong> in library</span></div>
+    <div class="watch-stat stat-active"><strong>${watching}</strong>${ring(watching,shows)}<span>Active shows</span></div>
+    <div class="watch-stat stat-watched"><strong>${watchedCount}</strong>${ring(watchedCount,items.length)}<span>Total watched</span></div>
+    <div class="watch-stat stat-episodes"><b>${logged}</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="m9 10 2 2 4-4M8 21h8"/></svg><span>Episodes logged</span></div>
+    <button type="button" class="watch-stat stat-releases" data-open-agenda><b>${weekAhead.length}</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-11 5h4m-2-2v4"/></svg><span>Upcoming releases</span><small>Next 7 days</small></button>
   </section>`:`<section class="home-welcome"><h2>Start your library</h2><p>Save a show or film to track your progress and see upcoming releases.</p>
     <button type="button" class="btn btn-primary" data-find-title>Find a show or film</button></section>`;
   const failed=homeRecommendationFailure?.account===account&&homeRecommendationFailure.signature===signature;
@@ -95,7 +114,7 @@ function renderHomeDashboard(){
     if(releases[season]?.includes(episode)&&!watchedEpisodeMap(item,releases)[season]?.includes(episode))fresh.set(item.id,event);
   }
   const released=fresh.size?homeSection('Recently released',carousel([...fresh.values()].map(({item,label,date})=>homePoster(item,`data-home-item="${esc(item.id)}"`,label+' · '+formatLocalDate(date))).join(''))):'';
-  const markup=summary+upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
+  const markup=summary+timeline+upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
   if(root._homeMarkup!==markup||!root.firstElementChild){root.innerHTML=markup;root._homeMarkup=markup;}
   root._recommendations=recommendations;
   root._artItems=[...items,...recommendations.map(homeArtworkItem)];
@@ -116,6 +135,7 @@ function renderHomeDashboard(){
   }
 }
 $('home-view').addEventListener('click',event=>{
+  if(event.target.closest('[data-open-agenda]')){switchTab('calendar');return;}
   const open=event.target.closest('[data-home-item]');
   if(open){openMediaRow(open.dataset.homeItem,open);return;}
   const mark=event.target.closest('[data-home-mark]');

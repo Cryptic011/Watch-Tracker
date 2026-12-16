@@ -258,3 +258,53 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
   .calendar-agenda .release-card-copy strong{font-size:.95rem}
   .calendar-agenda .release-time,.calendar-agenda .release-episode{font-size:.75rem}
 }
+
+/* Home overview. The two rings use the series and full library totals respectively. */
+.home-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 20px}
+.stats-heading,.airing-soon header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stats-heading{grid-column:1/-1;color:var(--muted);font-size:.8rem;font-weight:600}
+.stats-heading>span:first-child,.detail-kicker{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.13em}
+.stats-heading strong{color:var(--text)}
+.home-stats .watch-stat{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:3px 4px;
+  padding:12px 14px;border:1px solid color-mix(in srgb,var(--tone) 21%,var(--border));border-radius:18px;
+  background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--tone) 17%,transparent),transparent 85%),var(--card);
+  color:var(--text);text-align:left;position:relative;
+}
+.home-stats .stat-active{--tone:var(--blue2)}
+.home-stats .stat-watched{--tone:var(--green)}
+.home-stats .stat-episodes{--tone:var(--violet)}
+.home-stats .stat-releases{--tone:var(--amber);cursor:pointer}
+.home-stats .watch-stat :is(strong,b){font-size:clamp(1.65rem,7.5vw,2.25rem);font-weight:830;line-height:1.1;letter-spacing:-.045em;overflow-wrap:anywhere}
+.home-stats .watch-stat span{grid-column:1/-1;font-size:.8rem;font-weight:650}
+.stat-ring{width:30px;aspect-ratio:1;background:conic-gradient(var(--tone) var(--share),var(--track) 0);border-radius:50%;mask:radial-gradient(transparent 47%,black 51%)}
+.watch-stat svg{width:26px;height:26px;stroke:var(--tone);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.home-stats .stat-releases{grid-template-columns:minmax(0,1fr) auto auto}
+.stat-releases svg{grid-area:1/3}
+.stat-releases small{grid-area:1/2;font-size:.66rem;color:var(--amber);font-weight:750}
+.airing-soon header h2{margin:0}
+.airing-soon header button{background:none;color:var(--blue2);font-size:.85rem;min-height:44px;font-weight:750;cursor:pointer;border:0}
+.airing-list{border-radius:var(--radius);border:1px solid var(--border);background:var(--card);box-shadow:var(--card-shadow);overflow:hidden}
+.airing-row{display:grid;grid-template-columns:92px minmax(0,1fr) auto;align-items:center;gap:18px;width:100%;padding:10px 14px;border:0;color:var(--text);background:none;text-align:left;cursor:pointer}
+.airing-row+.airing-row{border-top:1px solid var(--border)}
+.airing-row time{position:relative;display:grid;gap:2px;font-size:.73rem;color:var(--muted);font-weight:640}
+.airing-row time::after{content:"";position:absolute;top:calc(50% - 4px);right:-6px;width:8px;height:8px;border-radius:50%;background:var(--blue2);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue2) 14%,transparent)}
+.airing-row time span{font-size:.86rem;color:var(--blue2);font-weight:800}
+.airing-title{display:grid;min-width:0;gap:2px}
+.airing-title>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.airing-title b{font-size:.95rem;letter-spacing:-.015em}
+.airing-title small,.airing-row>span:last-child{color:var(--muted)}
+.airing-title small{font-size:.77rem}
+.airing-row:focus-visible{outline-offset:-3px}
+@media(max-width:395px){
+  .home-stats .watch-stat{padding:10px}
+}
+@media(max-width:550px){
+  .home-stats .stat-releases{grid-template-columns:minmax(0,1fr) auto}
+  .stat-releases svg{display:none}
+}
+@media(max-width:619px){
+  .calendar-only-page .calendar-agenda .release-day,.calendar-only-page .calendar-agenda .release-day.is-today{margin:11px 0}
+  .calendar-only-page .calendar-agenda .release-day-heading{margin-bottom:6px}
+  .calendar-only-page .calendar-agenda .release-day-name{font-size:1.04rem}
+}

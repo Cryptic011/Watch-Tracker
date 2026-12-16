@@ -154,3 +154,22 @@ img[data-loading]{opacity:0}
   .home-poster strong{margin-top:2px;font-size:.9rem}
   .compact-library .home-poster,.compact-library .home-continue{flex-basis:90px}
 }
+
+/* The shelves retain the same poster dimensions in regular and compact mode. */
+.home-section h2{font-size:1.24rem;letter-spacing:-.035em}
+.home-section .watch-lead{background:linear-gradient(110deg,var(--card),color-mix(in srgb,var(--blue2) 12%,var(--card)));border-color:color-mix(in srgb,var(--blue2) 24%,var(--border))}
+.home-poster small,.meter-caption,.shows-poster-copy>span{font-variant-numeric:tabular-nums}
+.home-continue .home-mark{min-height:44px;border-radius:14px}
+.bottom-tabs,.library-type-dock{background-color:color-mix(in srgb,var(--dock-bg) 84%,transparent);backdrop-filter:blur(28px) saturate(165%);-webkit-backdrop-filter:blur(28px) saturate(165%)}
+@media(prefers-reduced-transparency:reduce){.bottom-tabs,.library-type-dock{background:var(--dock-bg)}}
+@media(prefers-reduced-motion:no-preference){
+  dialog.gallery-detail[open],dialog.discovery-detail[open]{animation:detail-arrive .24s cubic-bezier(.22,.8,.28,1)}
+  @keyframes detail-arrive{from{transform:translateY(min(12dvh,100px));opacity:.4}to{transform:translateY(0);opacity:1}}
+  .gallery-info-panel [data-title-services][aria-busy=true]::after{
+    background-image:linear-gradient(105deg,transparent 35%,var(--shine),transparent 65%);
+    background-size:240% 100%;animation:artwork-shimmer 1.45s ease-in-out infinite
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  dialog.gallery-detail[open],dialog.discovery-detail[open],img[data-art],.discovery-poster img{animation:none;transition:none}
+}

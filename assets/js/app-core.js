@@ -386,7 +386,7 @@
   const mediaList = $("media-list"), emptyState = $("empty-state"), sortMode = $("sort-mode"), modal = $("modal"), closeModal = $("close-modal"), mediaForm = $("media-form"), deleteBtn = $("delete-btn"), saveBtn = $("save-btn"), typeSelect = $("type"), seriesSection = $("series-section"), progressVerifyNote = $("progress-verify-note"), airingSection = $("airing-section"), airingNote = $("airing-note"), upcomingSection = $("upcoming-section"), seasonVerifyNote = $("season-verify-note"), filmSection = $("film-section"), filmVerifyNote = $("film-verify-note"), filmReleaseDate = $("film-release-date"), filmReleaseSource = $("film-release-source"), titleInput = $("title"), suggestList = $("suggest-list");
   const duplicateWarning=document.createElement("div");
   duplicateWarning.id="duplicate-warning";duplicateWarning.className="duplicate-warning hidden";duplicateWarning.setAttribute("role","alert");duplicateWarning.innerHTML='<span id="duplicate-warning-text"></span><button id="open-duplicate" type="button">Open existing</button>';
-  mediaForm.insertBefore(duplicateWarning,mediaForm.querySelector(".form-row"));
+  mediaForm.querySelector(".form-row").before(duplicateWarning);
   const duplicateWarningText=$("duplicate-warning-text"),openDuplicateBtn=$("open-duplicate");
   const appToast=document.createElement("div");appToast.id="app-toast";appToast.className="app-toast";appToast.setAttribute("role","status");appToast.setAttribute("aria-live","polite");document.body.appendChild(appToast);
   let appToastTimer=null,duplicateWarningItemId="";
@@ -614,7 +614,7 @@
     const resolved=mode==="system"?(appearanceQuery.matches?"dark":"light"):mode;
     document.documentElement.dataset.theme=resolved;
     const control=document.getElementById("appearance-mode");if(control)control.value=mode;
-    const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.content=resolved==="dark"?"#090e19":"#f1f5fc";
+    const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.content=resolved==="dark"?"#0c0d12":"#f3f5fa";
     const statusMeta=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(statusMeta)statusMeta.content="black-translucent";
   }
   appearanceQuery.addEventListener?.("change",()=>{if(savedAppearance()==="system")applyAppearance("system");});

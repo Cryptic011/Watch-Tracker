@@ -207,3 +207,35 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .series-next .gallery-episode-art{border-radius:16px}
 .series-next small,.series-next strong{display:block;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .series-next small{margin:8px 0 3px;text-transform:uppercase;color:var(--muted);font-size:.7rem;font-weight:750;letter-spacing:.06em}
+
+/* Keep the original full-size artwork sharp above the frosted lower third. */
+.gallery-detail-body>.gallery-art::after,.discovery-detail-intro::after{
+  background:linear-gradient(0deg,#080914eb,#11122b4d 65%,transparent);
+  backdrop-filter:blur(18px) saturate(120%);-webkit-backdrop-filter:blur(18px) saturate(120%);
+  mask-image:linear-gradient(transparent 22%,black 72%)
+}
+.hero-copy::before{background:linear-gradient(transparent,#070914df 100px,#090a14fa)}
+.sheet-handle{position:absolute;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);width:42px;height:5px;border-radius:9px;background:#ffffffae;box-shadow:0 1px 4px #0005;pointer-events:none}
+.has-title-scroll .sheet-handle{background:var(--muted)}
+.hero-copy .gallery-art-title,.discovery-detail-intro h2{letter-spacing:-.045em;color:#fff}
+.gallery-detail .hero-facts,.discovery-detail-intro .hero-facts{font-variant-numeric:tabular-nums}
+.gallery-detail .series-overview button,.discovery-detail-intro .btn{background:#f8f9ff;color:#171830;box-shadow:0 4px 18px #0003}
+.gallery-detail .gallery-detail-tabs{background:var(--card);padding:5px}
+.gallery-detail-tabs button[aria-selected="true"]{background:var(--selected-bg);color:var(--selected-text)}
+.gallery-season-list .watch-summary{border-radius:16px;background:linear-gradient(125deg,color-mix(in srgb,var(--blue2) 8%,var(--card)),var(--card));color:var(--muted)}
+.progress-heading{display:flex;flex:0 0 100%;gap:8px;justify-content:space-between;color:var(--text);font-size:1rem;letter-spacing:-.02em;margin-bottom:5px}
+.progress-heading b:last-child,.detail-kicker{color:var(--blue2)}
+.gallery-watch-panel>.reminder{padding:14px;border-radius:16px;gap:6px 12px;line-height:1.4;box-shadow:var(--card-shadow)}
+.gallery-watch-panel>.reminder small{font-variant-numeric:tabular-nums}
+.gallery-info-panel{background:none;border:0;box-shadow:none;padding:0}
+.gallery-info-panel>div,.availability-card{border-radius:18px;padding:16px;background:var(--card);border:1px solid var(--border);box-shadow:var(--card-shadow)}
+.availability-card{margin-bottom:14px}
+.provider-pills{display:flex;flex-wrap:wrap;gap:8px}
+.provider-pills span,.saved-service b{display:inline-flex;max-width:100%;padding:5px 11px;border:1px solid var(--border);background:var(--selected-bg);color:var(--selected-text);font-size:.8rem;font-weight:700;border-radius:999px}
+.availability-card p,[data-title-services]{font-size:.81rem;color:var(--muted)}
+.provider-pills:not(:empty)+p,.saved-service{margin-top:10px}
+.saved-service b{margin-left:4px;color:var(--text);background:var(--inner)}
+.gallery-info-panel .detail-kicker{margin-bottom:5px}
+.gallery-info-panel [data-gallery-details] h3{font-size:1.28rem;letter-spacing:-.025em}
+.gallery-info-panel dd{font-weight:650}
+.gallery-info-panel [data-title-services][aria-busy=true]::after{content:"";display:block;border-radius:999px;margin-top:10px;width:65%;height:26px;background:var(--skeleton)}

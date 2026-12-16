@@ -541,3 +541,22 @@ async function refreshPrivateReminderHistory(){
 }
 document.getElementById('refresh-reminder-history').addEventListener('click',async()=>{const dialog=document.getElementById('reminder-history-dialog'),body=document.getElementById('reminder-history-body');body.textContent='Loading reminders…';dialog.showModal();await refreshPrivateReminderHistory();});
 document.getElementById('close-reminder-history').addEventListener('click',()=>document.getElementById('reminder-history-dialog').close());
+
+// The timeline and the seven-day count share Calendar's verified events.
+// Include day-only releases, without turning a placeholder into a showtime.
+function airingSoonTimeline(events){
+  const day=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  const clock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
+  const rows=[],shown=new Set();
+  for(const {item,date,label,dateOnly} of events){
+    if(shown.has(item.id))continue;
+    shown.add(item.id);
+    rows.push(`<button type="button" class="airing-row" data-home-item="${esc(item.id)}">
+      <time datetime="${dateOnly?date.toISOString().slice(0,10):date.toISOString()}">${esc(day.format(date))}<span>${dateOnly?'Time TBA':clock.format(date)}</span></time>
+      <span class="airing-title"><b>${esc(item.title)}</b><small>${esc([label,item.platform].filter(Boolean).join(' · '))}</small></span>
+      <span aria-hidden="true">›</span></button>`);
+    if(rows.length===3)break;
+  }
+  return rows.length?`<section class="home-section airing-soon"><header><h2>Airing soon</h2><button type="button" data-open-agenda>Calendar <span aria-hidden="true">›</span></button></header>
+    <div class="airing-list">${rows.join('')}</div></section>`:'';
+}

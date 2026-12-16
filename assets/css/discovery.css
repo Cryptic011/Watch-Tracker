@@ -48,3 +48,36 @@ body:has(#discovery-view:not(.hidden)){min-height:100dvh;padding-bottom:0}
 html:has(#discovery-view:not(.hidden)) .top-nav{display:none}
 
 html.search-keyboard-open .search-sheet-results{padding-bottom:16px}
+
+/* Shelf widths share the exact poster columns used in search results. */
+.discovery-view{--result-cover:clamp(94px,26vw,116px);background-image:var(--ambient);font-variant-numeric:tabular-nums}
+@media(max-width:359px){.discovery-view{--result-cover:82px}}
+.discovery-view .search-sheet-header{border-bottom:1px solid var(--border);background:transparent}
+.search-sheet-header .discovery-heading h2{font-weight:850;letter-spacing:-.05em}
+.discovery-search{border-radius:18px;background:var(--card);border-color:color-mix(in srgb,var(--blue2) 22%,var(--border))}
+.discovery-search:focus-within{outline:2px solid var(--blue2);outline-offset:2px}
+.discovery-search input{font-size:1rem}
+.genre-rail,.poster-rail,.cinema-rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;padding:3px 2px 12px}
+.genre-rail{gap:7px;margin-bottom:10px}
+.genre-rail button,.cinema-rail button{flex:none;color:var(--text);border-radius:99px;padding:9px 14px;font-size:.81rem;font-weight:700;background:var(--card);border:1px solid var(--border);min-height:42px;cursor:pointer}
+.genre-rail button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text);border-color:var(--blue2)}
+.discovery-section>h3{font-size:1.18rem;letter-spacing:-.03em}
+.browse-tile{position:relative;flex:0 0 var(--result-cover);min-width:0;scroll-snap-align:start}
+.browse-tile [data-shelf-open]{width:100%;padding:0;background:none;color:var(--text);text-align:left;border:0;cursor:pointer}
+.browse-tile b{margin-top:9px;font-size:.88rem;line-height:1.28;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.browse-tile small{display:block;margin-top:4px;color:var(--muted);font-size:.73rem}
+.discovery-card{position:relative;grid-template-columns:var(--result-cover) minmax(0,1fr);border-radius:19px}
+.discovery-actions [data-discovery-add],.poster-add{
+  position:absolute;display:grid;place-items:center;z-index:1;width:44px;height:44px;min-height:44px;padding:0;
+  font-size:0;border:0;background:none;cursor:pointer;left:calc(var(--result-cover) - 32px);top:12px
+}
+.poster-add{top:0;left:calc(100% - 44px)}
+.discovery-actions [data-discovery-add]::before,.poster-add::before{
+  content:"+";display:grid;place-items:center;width:32px;height:32px;border:1px solid #ffffff65;border-radius:100%;
+  font-size:1.4rem;line-height:1;color:white;background:#0b1027e8;box-shadow:0 2px 9px #0004
+}
+.discovery-actions [data-discovery-add]:active::before,.poster-add:active::before{background:var(--blue)}
+.cinema-rail button{max-width:190px;border-radius:16px;text-align:left;scroll-snap-align:start;overflow-wrap:anywhere}
+.cinema-rail time{display:block;font-size:.74rem;color:var(--blue2);margin-bottom:4px}
+.discovery-view button:focus-visible{outline-offset:-2px}
+.discovery-detail-intro::before{content:"";position:absolute;top:10px;left:50%;z-index:2;transform:translateX(-50%);background:#ffffffb0;border-radius:9px;width:38px;height:5px}
