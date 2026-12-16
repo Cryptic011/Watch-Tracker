@@ -126,12 +126,15 @@ function calendarWindowEvents(items,range='upcoming',now=new Date()){
   // next 14 days and again for the current Monday-to-Sunday prior window.
   // One combined pass gives both views and keeps date-only releases together.
   const result=calendarEvents(items,window.priorStart,window.priorDays+window.days,now,window.start);
-  const unconfirmedTimes=[...new Map(result.events.filter(event=>event.dateOnly)
-    .map(event=>[event.item.id+'|'+event.label+'|'+event.raw,event])).values()];
-  return {...window,...result,start:window.start,days:window.days,
-    events:result.events.filter(event=>!event.dateOnly&&event.date.getTime()>=midnight),
-    priorEvents:result.events.filter(event=>!event.dateOnly&&event.date.getTime()<midnight),
-    unconfirmedTimes};
+  const events=[],priorEvents=[],unconfirmed=new Map();
+  for(const event of result.events){
+    if(event.dateOnly&&event.item.type==='Series'){
+      unconfirmed.set(event.item.id+'|'+event.label+'|'+event.raw,event);
+    }else if(event.date.getTime()<midnight)priorEvents.push(event);
+    else events.push(event);
+  }
+  return {...window,...result,start:window.start,days:window.days,events,priorEvents,
+    unconfirmedTimes:[...unconfirmed.values()]};
 }
 function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom=now){
   const start=new Date(now);start.setUTCHours(0,0,0,0);
@@ -183,8 +186,12 @@ function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom
       const candidate=typeof regionalScheduleEvent==="function"?regionalScheduleEvent(item,originalCandidate):originalCandidate;
       if(candidate.suppressCalendarEvent)continue;
       if(!candidate.raw){undated.push(candidate);continue;}
-      const dateOnly=isDateOnlyReleaseValue(candidate.raw,candidate.releaseTimeConfirmed===true);
-      const date=new Date(dateOnly?`${String(candidate.raw).slice(0,10)}T12:00:00Z`:candidate.raw);
+      // Apply midnight only to the calendar projection. The saved film date
+      // stays unconfirmed for showtimes and timed reminders.
+      const sourceDateOnly=isDateOnlyReleaseValue(candidate.raw,candidate.releaseTimeConfirmed===true);
+      const dateOnly=sourceDateOnly&&item.type!=='Film';
+      const raw=sourceDateOnly&&item.type==='Film'?String(candidate.raw).slice(0,10)+'T00:00:00Z':candidate.raw;
+      const date=new Date(dateOnly?String(raw).slice(0,10)+'T12:00:00Z':raw);
       if(!Number.isFinite(date.getTime()))continue;
       const eventTime=date.getTime();
       // Schedule the next calendar refresh from the same candidate scan.
@@ -193,7 +200,7 @@ function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom
       considerRefreshAt(eventTime);
       considerRefreshAt(eventTime+86400000);
       if(date<start||date>=end)continue;
-      if(candidate.streamingUnconfirmed&&(!dateOnly||candidate.releaseSourceMismatch)){
+      if(candidate.streamingUnconfirmed&&(!sourceDateOnly||candidate.releaseSourceMismatch)){
         if(date.getTime()>=unknownFromTime)streamingUnconfirmed=true;
         continue;
       }
@@ -202,7 +209,7 @@ function calendarEvents(items,now=new Date(),days=7,referenceNow=now,unknownFrom
       const key=[String(item.title||"").toLowerCase().trim(),String(item.platform||"").toLowerCase().trim(),
         candidate.label,localISODate(date),date.getTime()].join("|");
       if(seen.has(key))continue;seen.add(key);
-      events.push({...candidate,item:candidate.releaseSchedule?{...item,platform:candidate.platform,releaseSchedule:candidate.releaseSchedule}:item,date,dateOnly});
+      events.push({...candidate,raw,item:candidate.releaseSchedule?{...item,platform:candidate.platform,releaseSchedule:candidate.releaseSchedule}:item,date,dateOnly});
     }
     // Watch status describes the user's intent, never release availability.
     // Only an explicit unreleased episode/season or a future release year

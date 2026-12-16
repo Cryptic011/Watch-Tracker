@@ -17,8 +17,8 @@
     const source=filmReleaseSource.value||"";
     if(!filmReleaseDate.value)filmVerifyNote.textContent="No UK release date confirmed. You can enter a date below.";
     else if($("film-release-time")?.value)filmVerifyNote.textContent="Release time saved in GMT. Planned films can receive timed reminders.";
-    else if(source.startsWith("UK cinema"))filmVerifyNote.textContent=source+". Showtimes vary by cinema.";
-    else filmVerifyNote.textContent=(source==="Manual"?"Your release date. ":"Release date only. ")+"Add a confirmed GMT time for timed reminders.";
+    else if(source.startsWith("UK cinema"))filmVerifyNote.textContent=source+". Calendar uses 00:00 GMT. Showtimes vary by cinema.";
+    else filmVerifyNote.textContent="Calendar uses 00:00 GMT on release day. Add a confirmed time for timed reminders.";
   }
 
   function editorVerificationKey(type=typeSelect.value,title=titleInput.value){

@@ -309,13 +309,16 @@ const server=http.createServer((req,res)=>{
       {id:'agenda-outside',title:'Outside fourteen days',type:'Film',filmReleaseDate:day(14)},
       {id:'agenda-old',title:'Last week',type:'Film',filmReleaseDate:new Date(monday.getTime()-86400000).toISOString()},
       {id:'agenda-prior',title:'Released earlier today',type:'Film',filmReleaseDate:today.toISOString()}];
-    mediaItems=mediaItems.map(item=>({...item,filmReleaseDate:item.filmReleaseDate.length===10?item.filmReleaseDate+'T18:00:00Z':item.filmReleaseDate,filmReleaseSource:'Official test listing',platform:'Test streaming'}));
+    mediaItems=mediaItems.map(item=>({...item,filmReleaseDate:item.id==='agenda-last'?item.filmReleaseDate+'T18:00:00Z':item.filmReleaseDate,filmReleaseSource:'Official test listing',platform:'Test streaming'}));
+    mediaItems.push({id:'agenda-series',type:'Series',title:'Untimed series',scheduledEpisodeReleases:[{season:1,number:1,raw:day(2)}]});
     render();
     switchTab('calendar');
     // Wait for the deferred destination render to reach the browser paint.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const root=document.querySelector('#library-dashboard'),card=root.querySelector('.release-card').getBoundingClientRect(),poster=root.querySelector('.calendar-poster').getBoundingClientRect();
     return {posterAligned:Math.abs(card.left-poster.left)<1&&Math.abs(card.top-poster.top)<1&&Math.abs(poster.height/poster.width-1.5)<.02,posterWidth:poster.width,period:root.querySelector('.calendar-period>span').textContent,controls:root.querySelectorAll('[data-calendar-range],.calendar-range').length,
+      midnight:root.querySelector('[data-dashboard-open="agenda-near"] .release-time')?.textContent,
+      untimed:[...root.querySelectorAll('[data-dashboard-section="date-only"] [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
       days:root.querySelectorAll('.release-day').length,posters:root.querySelectorAll('.calendar-poster img').length,
       future:[...root.querySelectorAll('.release-week-list [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
       prior:[...root.querySelectorAll('.prior-releases [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
@@ -323,7 +326,7 @@ const server=http.createServer((req,res)=>{
       fits:root.scrollWidth<=root.clientWidth,readyImmediately:Boolean(root.querySelector('.calendar-period')&&root.querySelector('.release-week-list [data-dashboard-open="agenda-prior"]'))};
    }finally{mediaItems=saved;selectedCalendarRange=range;renderDashboard();}
   });
-  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:'Next 14 days · GMT',controls:0,days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],priorLast:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, retaining today’s elapsed releases');
+  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:'Next 14 days · GMT',controls:0,midnight:'00:00 on Test streaming',untimed:['agenda-series'],days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],priorLast:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, retaining today’s elapsed releases');
   phase='corrected episode calendar';
   const correctedCalendar=await page.evaluate(()=>{
    const saved=mediaItems;

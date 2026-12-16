@@ -261,9 +261,9 @@ test('Next to watch selects released gaps before later seasons and ignores annou
  item.watchedEpisodes={1:[1,2,4],2:[1]};assert.equal(c.nextWatchEpisode(item),null);
  assert.equal(c.nextWatchEpisode({type:'Film'}),null);
 });
-test('Calendar includes every batch episode, deduplicates next episode, preserves date-only and excludes eighth day',()=>{
+test('Calendar includes every batch episode, deduplicates next episode, places films at midnight and excludes eighth day',()=>{
  const c=app(),now=new Date(2026,8,20,18),items=[{id:'s',title:'Show',type:'Series',airingSeason:1,nextEpisodeNum:2,nextEpisodeDate:'2026-09-21T20:00:00',scheduledEpisodeReleases:[{season:1,number:2,raw:'2026-09-21T20:00:00'},{season:1,number:3,raw:'2026-09-21T20:00:00'}]},{id:'f',title:'Film',type:'Film',filmReleaseDate:'2026-09-20'},{id:'out',title:'Outside',type:'Film',filmReleaseDate:'2026-09-27'},{id:'tba',title:'Unknown',type:'Film',status:'Planned',releaseYear:'2027'}];
- const result=c.calendarEvents(items,now);assert.equal(result.events.length,3);assert.equal(result.events[0].dateOnly,true);assert.equal(result.unknown.length,1);
+ const result=c.calendarEvents(items,now);assert.equal(result.events.length,3);assert.equal(result.events[0].date.toISOString(),'2026-09-20T00:00:00.000Z');assert.equal(result.unknown.length,1);
 });
 test('Sync feedback stays in the header without a duplicate Library banner',()=>{
  const label={textContent:''},quick={dataset:{},querySelector:()=>label};
@@ -441,11 +441,11 @@ test('Fourteen-day agenda keeps elapsed releases today and restricts prior relea
  const rows=dates.map((date,index)=>({id:String(index),title:date,type:'Film',filmReleaseDate:date}));
  const result=c.calendarWindowEvents(rows,'upcoming',now);
  assert.equal(result.days,14);
- assert.deepEqual(Array.from(result.events,event=>event.item.id),['2','4','5']);
- assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['7']);
- assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['1','3']);
- assert.ok(result.events.every(event=>!event.dateOnly),'date-only entries never become confirmed calendar cards');
- for(const range of ['today','week','upcoming'])assert.deepEqual(Array.from(c.calendarWindowEvents(rows,range,now).priorEvents,event=>event.item.id),['7']);
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['3','2','4','5']);
+ assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['1','7']);
+ assert.equal(result.unconfirmedTimes.length,0);
+ assert.equal(result.events[0].releaseTimeConfirmed,false,'a midnight calendar entry does not confirm a film showtime');
+ for(const range of ['today','week','upcoming'])assert.deepEqual(Array.from(c.calendarWindowEvents(rows,range,now).priorEvents,event=>event.item.id),['1','7']);
 });
 test('Prior releases clear at Monday midnight, including month and year boundaries',()=>{
  const c=app(),now=new Date('2027-01-04T00:00:00Z');
@@ -516,7 +516,7 @@ test('Recurring weekday cards prefer a corrected explicit schedule over stale ne
  const rows=c.recurringWeeklyShows([item],new Date('2026-11-01T12:00:00Z'));assert.equal(rows.length,1);assert.equal(rows[0].episodes[0].raw,raw);
 });
 
-test('Announced dates stay available without appearing as confirmed release times',()=>{
+test('Calendar puts films at midnight while keeping unconfirmed series dates separate',()=>{
  const c=app();
  vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
  c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
@@ -526,14 +526,15 @@ test('Announced dates stay available without appearing as confirmed release time
   {id:'confirmed-noon',title:'Confirmed noon release',type:'Series',platform:'Disney+',broadcastPlatform:'Disney+',scheduledEpisodeReleases:[{season:1,number:3,raw:'2026-11-25T12:00:00.000Z',releaseTimeConfirmed:true}]},
   {id:'mismatch',title:'Different streaming platform',type:'Series',platform:'Netflix',broadcastPlatform:'BBC One',scheduledEpisodeReleases:[{season:1,number:1,raw:'2026-11-25'}]}
  ],'upcoming',new Date('2026-11-22T00:00:00Z'));
- assert.deepEqual(Array.from(result.events,event=>event.item.id),['confirmed-noon']);
- assert.equal(result.events[0].date.toISOString(),'2026-11-25T12:00:00.000Z');
- assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id).sort(),['date','date-time-only']);
+ assert.deepEqual(Array.from(result.events,event=>event.item.id),['date','confirmed-noon']);
+ assert.equal(result.events[0].date.toISOString(),'2026-11-25T00:00:00.000Z');
+ assert.equal(result.events[1].date.toISOString(),'2026-11-25T12:00:00.000Z');
+ assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['date-time-only']);
  assert.equal(result.unknown[0].item?.id||result.unknown[0].id,'mismatch');
  c.esc=String;
  c.DASHBOARD_PRIOR_DATE_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
  vm.runInContext(extractFunction(html,'releaseAgendaDateOnly'),c);
- assert.match(c.releaseAgendaDateOnly(result.unconfirmedTimes),/Dates without a confirmed time[\s\S]*Date-only film[\s\S]*25 Nov/);
+ assert.match(c.releaseAgendaDateOnly(result.unconfirmedTimes),/Dates without a confirmed time[\s\S]*Date-only timestamp[\s\S]*25 Nov/);
 });
 
 test('Calendar suppresses NCIS: Origins S3E9 using the real resolver and UTC-rollover provider timestamp',()=>{
@@ -564,9 +565,9 @@ test('Calendar window uses one library pass and retains prior, current-day, futu
  ];
  const result=c.calendarWindowEvents(items,'upcoming',now);
  assert.equal(visited,items.length,'every library title should be normalized exactly once');
- assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['prior']);
+ assert.deepEqual(Array.from(result.priorEvents,event=>event.item.id),['date-only','prior']);
  assert.deepEqual(Array.from(result.events,event=>event.item.id),['current','future']);
- assert.deepEqual(Array.from(result.unconfirmedTimes,event=>event.item.id),['date-only']);
+ assert.equal(result.unconfirmedTimes.length,0);
  assert.equal(result.days,14,'the visible Calendar window remains fourteen dates after the combined scan');
  assert.equal(result.start.toISOString(),'2026-12-06T00:00:00.000Z','the visible range begins today, not at the prior Monday');
 });
@@ -604,4 +605,35 @@ test('Calendar keeps a confirmed noon airtime when only the latest episode point
  assert.equal(result.events.length,1);
  assert.equal(result.events[0].date.toISOString(),item.latestEpisodeDate);
  assert.equal(result.events[0].dateOnly,false);
+});
+
+test('Calendar defaults UK cinema dates to midnight without overwriting user times or changing reminders',()=>{
+ const c=app(),now=new Date('2026-12-16T09:00:00Z');
+ vm.runInContext(fs.readFileSync(new URL('../assets/js/regional-releases.js',import.meta.url),'utf8'),c);
+ c.regionalScheduleEvent=(item,event)=>c.WatchLogRegionalReleases.resolveEvent(item,event,{country:'GB'});
+ const film=Object.freeze({id:'dune',type:'Film',title:'Dune: Part Three',filmReleaseDate:'2026-12-18',filmReleaseSource:'UK cinema · BBFC',filmReleaseTimeConfirmed:false});
+ const items=[film,
+  {...film,id:'legacy',title:'Legacy film',filmReleaseDate:'2026-12-18T12:00:00.000Z'},
+  {...film,id:'timed',title:'Confirmed film',filmReleaseDate:'2026-12-18T12:00:00.000Z',filmReleaseTimeConfirmed:true,filmReleaseSource:'Manual'},
+  {...film,id:'excluded',title:'Hidden film',hideFromWeeklyReleases:true},
+  {...film,id:'unknown',title:'Undated film',filmReleaseDate:''}];
+ const result=c.calendarWindowEvents(items,'upcoming',now);
+ assert.deepEqual(Array.from(result.events,e=>[e.item.id,e.date.toISOString(),e.releaseTimeConfirmed]),[
+  ['dune','2026-12-18T00:00:00.000Z',false],['legacy','2026-12-18T00:00:00.000Z',false],['timed','2026-12-18T12:00:00.000Z',true]
+ ]);
+ assert.equal(result.unconfirmedTimes.length,0);
+ assert.equal(result.nextRefreshAt,Date.parse('2026-12-18T00:00:00Z'));
+ assert.equal(film.filmReleaseDate,'2026-12-18');
+});
+
+test('Only Series entries go into Dates without a confirmed time',()=>{
+ const c=app(),day='2026-12-18',episode={season:1,number:2,raw:day};
+ const items=[
+  {id:'show',title:'Series release',type:'Series',scheduledEpisodeReleases:[episode]},
+  {id:'anime',title:'Anime release',type:'Anime',scheduledEpisodeReleases:[episode]},
+  {id:'film',title:'Cinema release',type:'Film',filmReleaseDate:day}
+ ];
+ const result=c.calendarWindowEvents(items,'upcoming',new Date('2026-12-16T10:00:00Z'));
+ assert.deepEqual(Array.from(result.unconfirmedTimes,e=>e.item.id),['show']);
+ assert.deepEqual(Array.from(result.events,e=>[e.item.id,e.dateOnly]),[['film',false],['anime',true]]);
 });
