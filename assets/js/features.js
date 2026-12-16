@@ -153,7 +153,7 @@ function setupViewer(){
   let box=$('viewer-options');
   if(!box){
     box=document.createElement('section');box.id='viewer-options';box.className='profile-card';
-    panel.querySelector('h3').after(box);
+    panel.querySelector('.appearance-card').after(box);
     box.addEventListener('change',e=>{
       const field=e.target.dataset.pref;
       if(!field)return;

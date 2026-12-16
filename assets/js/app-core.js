@@ -273,14 +273,14 @@
   settingsView.appendChild(maintenanceAdminSection);
   const reminderActivitySection=document.getElementById("private-reminder-history");
   if(reminderActivitySection)document.querySelector('#settings-view [data-settings-panel="reminders"]')?.appendChild(reminderActivitySection);
-  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h3>Import &amp; export</h3><p class="small-note">Import Trakt ZIP, JSON or CSV exports, or a Watch Tracker export. Export your library and watched history for safekeeping.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
-  $("account-sync-card").appendChild(backupSection);
+  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h4>Library backup</h4><p class="small-note">Import Trakt ZIP, JSON or CSV exports, or a Watch Tracker export. Export your library and watched history for safekeeping.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
+  $("settings-data-card").appendChild(backupSection);
   $("choose-library-backup").addEventListener('click',()=>$("import-library-backup").click());
   const whatsNewButton=document.createElement("button");
   whatsNewButton.id="whats-new-button";whatsNewButton.type="button";whatsNewButton.className="whats-new-button";
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");
   whatsNewButton.innerHTML='<span><strong>Changelog</strong><small>Pushes, fixes and deployment results</small></span><span aria-hidden="true">›</span>';
-  maintenanceAdminSection.after(whatsNewButton);
+  $("logout-btn").before(whatsNewButton);
   const changelogDialog=document.createElement("dialog");
   changelogDialog.id="changelog-dialog";changelogDialog.className="changelog-dialog";changelogDialog.setAttribute("aria-labelledby","changelog-title");
   changelogDialog.innerHTML='<header class="changelog-heading"><h2 id="changelog-title">Changelog</h2><button class="close-btn" id="close-changelog" type="button" aria-label="Close changelog" autofocus>&times;</button></header><div class="changelog-body" id="changelog-body"></div>';
@@ -623,30 +623,26 @@
   appearanceQuery.addEventListener?.("change",()=>{if(savedAppearance()==="system")applyAppearance("system");});
   // Keep focus on the active Settings page.
   function showSettingsCategory(category,{focus=false}={}){
-    const menu=document.getElementById("settings-category-menu");
-    const quick=document.querySelector(".settings-quick-actions");
-    const heading=document.querySelector("#settings-view .preferences-heading");
+    const home=$("settings-home");
     const panels=[...document.querySelectorAll("#settings-view [data-settings-panel]")];
     const selected=panels.find(panel=>panel.dataset.settingsPanel===category);
     if(!selected)return;
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
     if(category==="maintenance"&&selected.dataset.authorized!=="true")return;
-    menu?.classList.add("hidden");quick?.classList.add("hidden");heading?.classList.add("hidden");
+    home?.classList.add("hidden");
     panels.forEach(panel=>panel.classList.toggle("hidden",panel!==selected));
     if(focus){
       const title=selected.querySelector(".section-label");
       if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
     }
-    if(category==="account")void window.refreshAccountPasskeys?.();
+    if(category==="security")void window.refreshAccountPasskeys?.();
     if(typeof recordAppNavigation==="function")recordAppNavigation();
     window.scrollTo?.({top:0,behavior:"auto"});
   }
   function showSettingsMenu(){
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
     document.querySelectorAll("#settings-view [data-settings-panel]").forEach(panel=>panel.classList.add("hidden"));
-    document.getElementById("settings-category-menu")?.classList.remove("hidden");
-    document.querySelector(".settings-quick-actions")?.classList.remove("hidden");
-    document.querySelector("#settings-view .preferences-heading")?.classList.remove("hidden");
+    $("settings-home")?.classList.remove("hidden");
     if(typeof recordAppNavigation==="function")recordAppNavigation();
     window.scrollTo?.({top:0,behavior:"auto"});
   }
@@ -656,6 +652,5 @@
     showSettingsMenu();
     document.querySelector(`#settings-view [data-settings-open="${category}"]`)?.focus({preventScroll:true});
   }));
-  document.getElementById("settings-sync-shortcut")?.addEventListener("click",()=>{document.getElementById("sync-now")?.click();});
 
   async function sha256(value){const bytes=new TextEncoder().encode(String(value));const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");}

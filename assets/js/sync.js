@@ -1058,23 +1058,10 @@
   });
 
   syncNowBtn.addEventListener('click',async()=>{
-    const shortcut=$("settings-sync-shortcut"),hint=$("settings-sync-hint");
-    if(navigator.onLine===false){
-      const message="Connect to the internet to sync.";
-      setSync(message,"warn");
-      if(hint)hint.textContent=message;
-      return;
-    }
+    if(navigator.onLine===false){setSync("Connect to the internet to sync.","warn");return;}
     syncNowBtn.disabled=true;
-    if(shortcut)shortcut.disabled=true;
-    if(hint)hint.textContent="Syncing…";
-    try{
-      const synced=await synchronizeCloudLibrary({manual:true});
-      if(hint)hint.textContent=synced?"Library synced.":"Sync unavailable. Open Account & Sync for details.";
-    }finally{
-      syncNowBtn.disabled=false;
-      if(shortcut)shortcut.disabled=false;
-    }
+    try{await synchronizeCloudLibrary({manual:true});}
+    finally{syncNowBtn.disabled=false;}
   });
 
   document.getElementById("export-library-backup")?.addEventListener("click",()=>{
@@ -1096,7 +1083,7 @@
   }
   function notifyRemovedEdits(){
     void refreshRemovedEditExport();
-    showAppToast("A title was removed on another device. Export your unsynced edits from Account & Sync.","warn",8000);
+    showAppToast("A title was removed on another device. Export your unsynced edits from Settings → Import & Export.","warn",8000);
   }
   $("export-removed-edits").addEventListener('click',async()=>{
     const context={accountId:String(currentUser?.id||""),token:cloudSessionToken,generation:persistenceGeneration};
@@ -1156,10 +1143,12 @@
   });
 
   changePinBtn.addEventListener('click',async()=>{
-    const pin=newPinInput.value;if(!validPin(pin)){setSync("New PIN must be exactly 4 digits.","warn");return;}
+    const status=$("change-pin-status"),pin=newPinInput.value;
+    if(!validPin(pin)){status.textContent="New PIN must be exactly 4 digits.";return;}
     changePinBtn.disabled=true;
-    try{await pinApi("change_pin",{pin});newPinInput.value="";setSync("PIN changed. Use the new PIN when signing in on other devices.","ok");}
-    catch(e){console.error(e);setSync(e.message||"Could not change PIN.","warn");}
+    status.textContent="Changing PIN…";
+    try{await pinApi("change_pin",{pin});newPinInput.value="";status.textContent="PIN changed. Use the new PIN when signing in on other devices.";}
+    catch(e){console.error(e);status.textContent=e.message||"Could not change PIN.";}
     finally{changePinBtn.disabled=false;}
   });
 

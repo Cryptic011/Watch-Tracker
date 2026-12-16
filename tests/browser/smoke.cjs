@@ -1215,7 +1215,8 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.querySelector('#settings-view').classList.contains('hidden')&&document.querySelector('#library-view').classList.contains('hidden'));
   assert.equal(await page.locator('#settings-category-menu').isVisible(),true,'Settings category menu is visible');
   assert.equal(await page.getByRole('heading',{name:'Settings',exact:true}).isVisible(),true,'Settings has its own page title');
-  assert.equal(await page.locator('.settings-quick-actions').isVisible(),true,'Track Sync shortcut is visible');
+  assert.deepEqual(await page.locator('#settings-category-menu [data-settings-open]:visible').evaluateAll(rows=>rows.map(row=>row.dataset.settingsOpen)),['account','security','sync','general','reminders','data']);
+  assert.equal(await page.locator('#settings-footer > :last-child').getAttribute('id'),'logout-btn','Sign Out is the last Settings home action');
   await assertSettingsOnly();
   phase='centred navigation';
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -1275,7 +1276,7 @@ const server=http.createServer((req,res)=>{
    await page.waitForTimeout(250);
    const colours=await page.evaluate(()=>{
     const reference=getComputedStyle(document.querySelector('.whats-new-button')).backgroundColor;
-    return {reference,panels:[...document.querySelectorAll('.settings-category-menu,.settings-quick-actions,.settings-detail-panel>.profile-card')].map(panel=>getComputedStyle(panel).backgroundColor)};
+    return {reference,panels:[...document.querySelectorAll('.settings-category-menu,.settings-detail-panel>.profile-card')].map(panel=>getComputedStyle(panel).backgroundColor)};
    });
    assert.ok(colours.panels.length>=5);
    assert.ok(colours.panels.every(colour=>colour===colours.reference),'all Settings panels match Changelog in '+theme+' mode');
@@ -1332,18 +1333,26 @@ const server=http.createServer((req,res)=>{
   console.log(engine.name()+': reminder reconnect, missing subscription, expired endpoint and device turn-off passed');
   await page.locator('[data-settings-panel="reminders"] [data-settings-back]').click();
   await page.locator('#user-pill').click();
-  assert.equal(await page.locator('[data-settings-panel="account"]').isVisible(),true,'profile shortcut opens Account & Sync directly');
+  assert.equal(await page.locator('[data-settings-panel="account"]').isVisible(),true,'profile shortcut opens Account');
   await assertSettingsOnly();
-  for(const selector of ['[data-settings-panel="account"] .profile-card','#sync-now','#logout-btn']){
-    assert.ok(await page.locator(selector).count()>=1,selector+' exists in the document');
-    assert.equal(await page.locator(selector).first().isVisible(),true,selector+' visible in Account & Sync');
+  assert.equal(await page.locator('#profile-email').isVisible(),true);
+  for(const selector of ['#sync-now','#new-pin','#logout-btn','#refresh-offline-copy']){
+   assert.equal(await page.locator(selector).isVisible(),false,selector+' is not in Account');
   }
   await page.locator('[data-settings-panel="account"] [data-settings-back]').click();
+  await page.locator('[data-settings-open="security"]').click();
+  assert.equal(await page.getByRole('heading',{name:'Face ID & passkeys',exact:true}).isVisible(),true);
+  assert.equal(await page.locator('#recovery-current-pin').isVisible(),true);
+  await page.locator('#change-pin').click();
+  assert.match(await page.locator('#change-pin-status').textContent(),/exactly 4 digits/);
+  await page.locator('[data-settings-panel="security"] [data-settings-back]').click();
+  await page.locator('[data-settings-open="sync"]').click();
+  assert.equal(await page.locator('#refresh-offline-copy').isVisible(),true);
   await page.waitForFunction(()=>!cloudSyncInFlight&&!cloudSaveInFlight&&!localSaveInFlight);
   const loadsBeforeTrackSync=loads;
-  await page.locator('#settings-sync-shortcut').click();
+  await page.locator('#sync-now').click();
   for(let attempt=0;attempt<100&&loads===loadsBeforeTrackSync;attempt++)await new Promise(resolve=>setTimeout(resolve,50));
-  assert.ok(loads>loadsBeforeTrackSync,'Track Sync performs a cloud library load');
+  assert.ok(loads>loadsBeforeTrackSync,'Sync Now performs a cloud library load');
   await page.waitForFunction(()=>!document.querySelector('#sync-now').disabled&&document.querySelector('#sync-status').textContent.includes('Synced.'),null,{timeout:10000});
   await assertSettingsOnly();
   await page.locator('[data-tab="collection"]').click();
@@ -1622,9 +1631,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-category]').count(),2);
   phase='Trakt import and export';
   await page.locator('[data-tab="settings"]').click();
-  await page.locator('[data-settings-open="account"]').click();
-  assert.equal(await page.getByRole('heading',{name:'Import & export',exact:true}).isVisible(),true);
-  assert.equal(await page.getByRole('heading',{name:'Face ID & passkeys',exact:true}).isVisible(),true);
+  await page.locator('[data-settings-open="data"]').click();
+  assert.equal(await page.getByRole('heading',{name:'Import & Export',exact:true}).isVisible(),true);
+  assert.equal(await page.locator('#new-pin').isVisible(),false);
   const importFixture=await page.evaluate(()=>{
     const show=mediaItems.find(item=>item.id==='show');
     return {count:mediaItems.length,id:show.id,row:{type:'episode',show:{title:show.title,year:Number(show.releaseYear),ids:{imdb:show.imdbId}},episode:{season:1,number:1},watched_at:'2026-10-01T10:00:00Z'}};

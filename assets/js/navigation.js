@@ -18,7 +18,7 @@ function appPageHash(page){
 function parseAppHash(hash){
   const [path,query='']=String(hash||'#/library').replace(/^#\/?/,'').split('?'),parts=path.split('/'),params=new URLSearchParams(query);
   const page={tab:'library',category:'',schedule:'',calendarRange:'upcoming',settings:'',title:'',scope:params.get('collection')||'',query:params.get('q')||'',filter:['All','Recent','Planned','Watching','Watched'].includes(params.get('filter'))?params.get('filter'):'All',sort:['current','recent','release','title','platform','watched','shows','latest','lastViewed','completion'].includes(params.get('sort'))?params.get('sort'):'',scroll:0,dialogScroll:0};
-  if(parts[0]==='settings'){page.tab='settings';page.settings=['general','reminders','account','maintenance'].includes(parts[1])?parts[1]:'';}
+  if(parts[0]==='settings'){page.tab='settings';page.settings=['general','reminders','account','security','sync','data','maintenance'].includes(parts[1])?parts[1]:'';}
   else if(parts[0]==='calendar'||parts[0]==='recurring'){page.tab=parts[0];}
   else if(parts[0]==='collection'){page.tab='collection';if(!params.has('filter'))page.filter='Recent';if(['movies','series','all'].includes(parts[1]))page.category=parts[1]==='all'?'All':parts[1]==='movies'?'Film':'Series';}
   else if(parts[0]==='search'){page.tab='search';page.searchText=params.get('q')||'';page.query='';page.searchFormat=['Film','Series'].includes(params.get('format'))?params.get('format'):'All';}
