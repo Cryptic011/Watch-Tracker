@@ -236,14 +236,7 @@ dialog.sheet-dragging[open]::backdrop{background:transparent}
 .gallery-watch-panel>.reminder{padding:14px;border-radius:16px;gap:6px 12px;line-height:1.4;box-shadow:var(--card-shadow)}
 .gallery-watch-panel>.reminder small{font-variant-numeric:tabular-nums}
 .gallery-info-panel{background:none;border:0;box-shadow:none;padding:0}
-.gallery-info-panel>div,.availability-card{border-radius:18px;padding:16px;background:var(--card);border:1px solid var(--border);box-shadow:var(--card-shadow)}
-.availability-card{margin-bottom:14px}
-.provider-pills{display:flex;flex-wrap:wrap;gap:8px}
-.provider-pills span,.saved-service b{display:inline-flex;max-width:100%;padding:5px 11px;border:1px solid var(--border);background:var(--selected-bg);color:var(--selected-text);font-size:.8rem;font-weight:700;border-radius:999px}
-.availability-card p,[data-title-services]{font-size:.81rem;color:var(--muted)}
-.provider-pills:not(:empty)+p,.saved-service{margin-top:10px}
-.saved-service b{margin-left:4px;color:var(--text);background:var(--inner)}
+.gallery-info-panel>div{border-radius:18px;padding:16px;background:var(--card);border:1px solid var(--border);box-shadow:var(--card-shadow)}
 .gallery-info-panel .detail-kicker{margin-bottom:5px}
 .gallery-info-panel [data-gallery-details] h3{font-size:1.28rem;letter-spacing:-.025em}
 .gallery-info-panel dd{font-weight:650}
-.gallery-info-panel [data-title-services][aria-busy=true]::after{content:"";display:block;border-radius:999px;margin-top:10px;width:65%;height:26px;background:var(--skeleton)}
