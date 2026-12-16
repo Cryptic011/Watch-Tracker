@@ -583,7 +583,8 @@ const server=http.createServer((req,res)=>{
     const {x,y,width,height}=node.getBoundingClientRect();
     return document.elementFromPoint(x+width/2,y+height/2)===node&&getComputedStyle(node).touchAction==='none';
    }),true,'the visible grabber is a touch target');
-   if(engine.name()!=='chromium')return gesture(selector,[[101,140],[102,200]]);
+   const distance=await handle.evaluate(node=>Math.ceil(node.closest('dialog').getBoundingClientRect().height*.6));
+   if(engine.name()!=='chromium')return gesture(selector,[[101,140],[102,100+distance]]);
    const client=await context.newCDPSession(page),{x,y,width,height}=await handle.boundingBox();
    const point={x:Math.round(x+width/2),y:Math.round(y+height/2)};
    try{
@@ -596,9 +597,10 @@ const server=http.createServer((req,res)=>{
     });
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+38}]});
-    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+100}]});
-    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+distance}]});
     const dialog=handle.locator('xpath=ancestor::dialog');
+    assert.equal(await dialog.evaluate(node=>node.open&&node.classList.contains('sheet-dragging')),true,'crossing halfway keeps the sheet open until release');
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await dialog.waitFor({state:'hidden',timeout:4000}).catch(async error=>{
      console.error('Handle drag events',await page.evaluate(()=>window._sheetGestureEvents));throw error;
     });
@@ -650,6 +652,24 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-watch-next]').count(),0,'films do not show an episode action');
   assert.equal(await page.locator('#modal').isVisible(),false,'viewing a saved search result is not editing it');
   const savedHandle='.gallery-detail .sheet-handle';
+  const openGallery=page.locator('.gallery-detail');
+  const inspectDrag=await page.locator(savedHandle).evaluate(async node=>{
+   const sheet=node.closest('dialog');
+   await Promise.all(sheet.getAnimations().map(animation=>animation.finished.catch(()=>{})));
+   const origin=sheet.getBoundingClientRect().top;
+   const distance=Math.floor(sheet.getBoundingClientRect().height*.45);
+   const emit=(name,y)=>node.dispatchEvent(new PointerEvent(name,{bubbles:true,pointerId:12,pointerType:'touch',isPrimary:true,clientX:100,clientY:y}));
+   emit('pointerdown',100);emit('pointermove',100+distance);
+   const result={motion:Math.round(sheet.getBoundingClientRect().top-origin),distance,backdrop:getComputedStyle(sheet,'::backdrop').backgroundColor,open:sheet.open};
+   emit('pointerup',100+distance);
+   return result;
+  });
+  assert.equal(inspectDrag.motion,inspectDrag.distance,'the sheet follows the finger at less than halfway');
+  assert.equal(inspectDrag.backdrop,'rgba(0, 0, 0, 0)','the previous page is not obscured while dragging');
+  assert.equal(inspectDrag.open,true);
+  await page.waitForFunction(()=>!document.querySelector('.gallery-detail').classList.contains('sheet-dragging'));
+  assert.equal(await openGallery.isVisible(),true,'releasing below halfway returns the sheet to its starting position');
+  assert.equal(await openGallery.evaluate(node=>getComputedStyle(node).translate),'none');
   for(const [target,moves,options] of [
    ['.gallery-detail-body',[[102,220]],{}],
    [savedHandle,[[101,136]],{}],
@@ -659,7 +679,8 @@ const server=http.createServer((req,res)=>{
    [savedHandle,[[101,220]],{pointerType:'mouse'}],
   ]){
    await gesture(target,moves,options);
-   assert.equal(await page.locator('.gallery-detail').isVisible(),true,'only a deliberate downward touch starting on the grabber closes it');
+   await page.waitForFunction(()=>!document.querySelector('.gallery-detail').classList.contains('sheet-dragging'));
+   assert.equal(await openGallery.isVisible(),true,'cancelled and off-axis touches do not close the sheet');
   }
   assert.equal(await page.locator('.gallery-detail-body').evaluate(node=>getComputedStyle(node).touchAction),'auto');
   await dismissByHandle(savedHandle);

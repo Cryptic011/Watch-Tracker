@@ -642,33 +642,72 @@ window.WatchLogGallery=(()=>{
     target.querySelector('[data-episode-description-copy]').innerHTML=descriptionMarkup(descriptionText(summary)||'An episode description is temporarily unavailable.');
     wireDescriptions(target);
   }
-  function bindSheetDismiss(sheet,close){
-    let start=null;
-    const end=event=>{if(start?.id===event.pointerId)start=null;};
+  function bindSheetDismiss(sheet,close,mayClose=()=>true){
+    let start=null,settling=null;
+    const reset=()=>{
+      start=null;
+      clearTimeout(settling);settling=null;
+      sheet.classList.remove('sheet-dragging','sheet-settling');
+      sheet.style.removeProperty('--sheet-travel');
+    };
+    const move=distance=>sheet.style.setProperty('--sheet-travel',Math.max(0,distance)+'px');
+    const settle=(dismiss,height)=>{
+      start=null;
+      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        if(dismiss)close();
+        reset();return;
+      }
+      sheet.classList.add('sheet-settling');
+      move(dismiss?height:0);
+      // The timeout also cleans up when transitionend is suppressed.
+      settling=setTimeout(()=>{if(dismiss&&sheet.open)close();reset();},200);
+    };
     sheet.addEventListener('pointerdown',event=>{
-      if(!event.isPrimary){start=null;return;}
-      if(event.pointerType!=='touch'||!event.target.closest('.sheet-handle'))return;
+      if(!event.isPrimary){
+        if(start?.dragging)settle(false,0);
+        else start=null;
+        return;
+      }
+      if(settling!==null||event.pointerType!=='touch'||!event.target.closest('.sheet-handle'))return;
       // Touch pointers are implicitly captured by the handle until release.
-      start={id:event.pointerId,x:event.clientX,y:event.clientY};
+      const bounds=sheet.getBoundingClientRect();
+      start={id:event.pointerId,x:event.clientX,y:event.clientY,height:bounds.height,
+        exitDistance:Math.max(bounds.height,window.innerHeight-bounds.top),dragging:false};
     });
     sheet.addEventListener('pointermove',event=>{
       if(start?.id!==event.pointerId)return;
       const dx=Math.abs(event.clientX-start.x),dy=event.clientY-start.y;
-      if(dy < -12 || (dx > 12 && dx >= Math.max(0,dy)))start=null;
+      if(!start.dragging){
+        if(dy < -12 || (dx > 12 && dx >= Math.max(0,dy))){start=null;return;}
+        if(dy<8||dy<dx*1.5)return;
+        start.dragging=true;
+        sheet.classList.add('sheet-dragging');
+      }
+      move(dy);
     });
     sheet.addEventListener('pointerup',event=>{
       if(start?.id!==event.pointerId)return;
-      const dx=Math.abs(event.clientX-start.x),dy=event.clientY-start.y;
+      const {y,height,exitDistance,dragging}=start;
       start=null;
-      if(sheet.open&&dy>=72&&dy>=dx*1.5)close();
+      if(!dragging||!sheet.open)return;
+      const dismiss=event.clientY-y>height/2&&mayClose();
+      settle(dismiss,exitDistance);
     });
-    sheet.addEventListener('pointercancel',end);
-    sheet.addEventListener('lostpointercapture',end);
-    sheet.addEventListener('close',()=>{start=null;});
+    const cancel=event=>{
+      if(start?.id!==event.pointerId)return;
+      if(start.dragging)settle(false,0);
+      else start=null;
+    };
+    sheet.addEventListener('pointercancel',cancel);
+    sheet.addEventListener('lostpointercapture',cancel);
+    sheet.addEventListener('close',reset);
+  }
+  function mayCloseDetail(){
+    const notes=dialog?.querySelector('[data-gallery-notes-field]'),editing=dialog?.querySelector('[data-gallery-notes-editor]:not(.hidden)');
+    return !editing||notes.value.trim()===dialog._savedNotes||confirm('Discard unsaved notes?');
   }
   function closeDetail(){
-    const notes=dialog?.querySelector('[data-gallery-notes-field]'),editing=dialog?.querySelector('[data-gallery-notes-editor]:not(.hidden)');
-    if(editing&&notes.value.trim()!==dialog._savedNotes&&!confirm('Discard unsaved notes?'))return false;
+    if(!mayCloseDetail())return false;
     dialog?.close();return true;
   }
   function refreshDetailReminder(){
@@ -702,7 +741,7 @@ window.WatchLogGallery=(()=>{
       dialog.addEventListener('click',event=>{if(event.target===dialog||event.target.closest('[data-gallery-close]'))closeDetail();});
       dialog.addEventListener('scroll',()=>{updateSeriesHeaders();if(typeof saveNavigationPosition==='function')saveNavigationPosition();},{passive:true});
       dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
-      bindSheetDismiss(dialog,closeDetail);
+      bindSheetDismiss(dialog,()=>dialog.close(),mayCloseDetail);
       dialog.addEventListener('close',()=>{availabilityRequest?.abort();const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast);clearTimeout(reminderTimer);reminderTimer=null;if(dialog._authPaused)return;if(typeof applyPendingAppUpdate==='function')setTimeout(applyPendingAppUpdate,0);window.WatchLogNavigation?.titleClosed?.();const target=returnFocus?.isConnected?returnFocus:host?.querySelector(`[data-gallery-item="${CSS.escape(dialog.dataset.item||'')}"]`);target?.focus({preventScroll:true});});
       document.addEventListener('visibilitychange',refreshDetailReminder);
       window.addEventListener('focus',refreshDetailReminder);
