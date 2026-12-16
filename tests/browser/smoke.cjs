@@ -716,10 +716,15 @@ const server=http.createServer((req,res)=>{
    assert.equal(move.prevented.some(Boolean),false,'artwork swipe does not intercept scrolling, controls or a native gesture already in progress');
    assert.equal(move.dragging,false);
   }
-  const scrollDistance=await openGallery.evaluate(node=>{node.scrollTop=90;return node.scrollTop;});
+  const scrollDistance=await openGallery.evaluate(node=>{
+   // The film fixture can fit on one screen. Make its scroll range deterministic.
+   const spacer=document.createElement('div');spacer.dataset.swipeTestSpacer='';spacer.style.height='100vh';
+   node.querySelector('.gallery-detail-body').append(spacer);
+   node.scrollTop=90;return node.scrollTop;
+  });
   assert.ok(scrollDistance>1,'the saved-title sheet can scroll');
   assert.equal((await artworkGesture(hero,[[150,280]])).dragging,false,'a scrolled sheet keeps normal downward scrolling');
-  await openGallery.evaluate(node=>{node.scrollTop=0;});
+  await openGallery.evaluate(node=>{node.querySelector('[data-swipe-test-spacer]').remove();node.scrollTop=0;});
   const artHeight=await openGallery.evaluate(node=>node.getBoundingClientRect().height);
   const artDistance=Math.ceil(artHeight*.6);
   if(engine.name()==='chromium'){
