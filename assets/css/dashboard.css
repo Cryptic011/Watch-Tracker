@@ -247,3 +247,14 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
   overflow-wrap:anywhere;
   word-break:normal;
 }
+
+/* Compact mobile Home and Calendar agenda; preserve Library sizing. */
+@media(max-width:619px){
+  .calendar-agenda .release-day,.calendar-agenda .release-day.is-today{margin:12px 0 16px}
+  .calendar-agenda .release-day-heading{margin-bottom:8px}
+  .calendar-agenda .release-card,.calendar-only-page .calendar-agenda .release-card{grid-template-columns:60px minmax(0,1fr);min-height:90px;gap:10px;margin:6px 0}
+  .calendar-agenda .calendar-poster,.calendar-only-page .calendar-agenda .calendar-poster{width:60px;min-height:90px}
+  .calendar-agenda .release-card-copy,.calendar-only-page .calendar-agenda .release-card-copy{padding:7px 10px 7px 0;gap:3px}
+  .calendar-agenda .release-card-copy strong{font-size:.95rem}
+  .calendar-agenda .release-time,.calendar-agenda .release-episode{font-size:.75rem}
+}
