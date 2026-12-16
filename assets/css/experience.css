@@ -143,3 +143,14 @@ img[data-loading]{opacity:0}
 .watch-month button[aria-pressed=true]{outline:2px solid var(--green)}
 .calendar-agenda .calendar-period{flex-wrap:wrap;gap:6px}
 [data-countdown]{color:var(--green)}
+
+/* Match Home poster shelves to the Library poster sizing on phones. */
+@media(max-width:619px){
+  .home-poster,.home-continue{flex-basis:clamp(120px,32vw,172px)}
+  .home-section{margin:8px 0 20px}
+  .home-section h2{margin-bottom:10px}
+  .home-carousel{gap:10px;padding-bottom:6px}
+  .home-poster-art{border-radius:12px}
+  .home-poster strong{margin-top:2px;font-size:.9rem}
+  .compact-library .home-poster,.compact-library .home-continue{flex-basis:90px}
+}
