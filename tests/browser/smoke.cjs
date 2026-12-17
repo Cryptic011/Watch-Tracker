@@ -759,7 +759,13 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
   await page.waitForFunction(()=>document.querySelector('.bottom-tabs').dataset.activeTab==='search');
   assert.equal(await page.locator('#discovery-query').inputValue(),'Browser Test','title details return to Search with the query intact');
-  await page.locator('[data-tab="collection"]').click();await searchTab.click();assert.equal(await page.locator('#discovery-query').inputValue(),'','Search control returns to Search home');
+  await page.locator('[data-tab="collection"]').click();
+  const searchButton=await searchTab.boundingBox();
+  const tapSearch=()=>page.touchscreen.tap(searchButton.x+searchButton.width/2,searchButton.y+searchButton.height/2);
+  await tapSearch();
+  await tapSearch();
+  assert.equal(await page.locator('#discovery-query').inputValue(),'','Search control returns to Search home');
+  assert.equal(await page.locator('#discovery-query').evaluate(input=>input===document.activeElement),true,'double tapping Search focuses the input for keyboard entry');
   await page.locator('#discovery-manual').click();await page.locator('#modal').waitFor({state:'visible'});await page.locator('#close-modal').click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   await navTab('collection').click();

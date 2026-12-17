@@ -522,9 +522,20 @@
     }
     if(typeof recordAppNavigation==="function")recordAppNavigation();
   }
+  let lastSearchTap=-Infinity;
   bottomTabs.addEventListener('click',event=>{
     const button=event.target.closest('[data-tab]');
-    if(button&&tabBtns.includes(button))goToTabHome(button.dataset.tab,button.dataset.tab==='collection'?'Series':'');
+    if(!button||!tabBtns.includes(button))return;
+    const tab=button.dataset.tab;
+    const searchTap=tab==='search'&&event.detail>0;
+    if(searchTap&&currentTab==='search'&&event.timeStamp-lastSearchTap<=400){
+      lastSearchTap=-Infinity;
+      // Keep focus inside the user gesture so iOS can open the keyboard.
+      discoveryInput.focus({preventScroll:true});
+      return;
+    }
+    lastSearchTap=searchTap?event.timeStamp:-Infinity;
+    goToTabHome(tab,tab==='collection'?'Series':'');
   });
   libraryView.addEventListener('click',event=>{
     const category=event.target.closest('[data-gallery-category]');
