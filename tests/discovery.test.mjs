@@ -351,3 +351,12 @@ test('Discovery shelves filter by genre and keep saved and recommended actions d
  click({shelfAdd:'0'});
  assert.equal(c.mediaItems.filter(item=>item.title==='New film').length,1);
 });
+
+test('Local search reflects in-place title, platform and collection edits',()=>{
+ const {c}=harness(),row={id:'a',title:'Original',platform:'Cinema',lists:['Family']};
+ c.mediaItems=[row];
+ assert.equal(c.discoveryLibraryMatches('Original Cinema Family').length,1);
+ row.title='Updated';row.platform='Stream';row.lists[0]='Friends';
+ assert.equal(c.discoveryLibraryMatches('Original').length,0);
+ assert.equal(c.discoveryLibraryMatches('Updated Stream Friends').length,1);
+});

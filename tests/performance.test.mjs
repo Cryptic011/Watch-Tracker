@@ -312,3 +312,19 @@ test('Artwork with the same episode membership preserves the mounted episode row
  assert.equal(c.renderSeasonEpisodes(container,item,1,[1,2,3],new Set(),schedule),true);
  assert.equal(writes,2);
 });
+
+test('Switching tabs in the same frame as a data change still invalidates cached views',()=>{
+ const frames=new Map();let id=0,updates=0;
+ const c=functions(['scheduleNavigationRender','scheduleRender','render'],{
+  navigationRenderFrame:0,renderFrame:0,currentTab:'settings',currentUser:{id:'test'},
+  requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:key=>frames.delete(key),
+  updatePageShell(){updates++;},updateEpisodeTracker(){}
+ });
+ for(const order of [['scheduleNavigationRender','scheduleRender'],['scheduleRender','scheduleNavigationRender']]){
+  c.homeRenderDirty=c.libraryRenderDirty=c.scheduleRenderDirty=false;
+  for(const task of order)c[task]();
+  for(const [key,fn] of frames){frames.delete(key);fn();}
+  assert.ok(c.homeRenderDirty&&c.libraryRenderDirty&&c.scheduleRenderDirty);
+ }
+ assert.equal(updates,2);
+});

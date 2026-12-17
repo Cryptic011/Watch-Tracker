@@ -82,3 +82,10 @@ html.search-keyboard-open .search-sheet-results{padding-bottom:16px}
 .discovery-view button:focus-visible{outline-offset:-2px}
 .discovery-detail-intro .sheet-handle{top:4px}
 .discovery-detail-intro .sheet-handle::before{width:38px;background:#ffffffb0;box-shadow:none}
+
+/* Keep poster shadows visible while deferring layout of distant library hits. */
+#discovery-library-results .discovery-card{
+  content-visibility:auto;
+  contain-intrinsic-block-size:auto 170px;
+  overflow-clip-margin:16px;
+}

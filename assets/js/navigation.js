@@ -1,9 +1,9 @@
 /* Hash URLs work on GitHub Pages and in the installed offline app. */
 let navigationApplying=false,navigationReady=false,navigationAccount='',navigationRestore=0;
-function currentAppPage(){
+function currentAppPage(knownScroll){
   const dialog=document.querySelector('.gallery-detail[open]');
   const panel=[...document.querySelectorAll('#settings-view [data-settings-panel]')].find(node=>!node.classList.contains('hidden'));
-  return {schedule:typeof selectedScheduleView==='string'?selectedScheduleView:'',calendarRange:typeof selectedCalendarRange==='string'?selectedCalendarRange:'upcoming',searchText:typeof discoveryInput!=='undefined'?discoveryInput.value.trim():'',searchFormat:typeof discoveryFilter!=='undefined'?discoveryFilter:'All',tab:typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&currentTab==="library"?"collection":typeof calendarOnlyPage!=="undefined"&&calendarOnlyPage&&currentTab==="library"?(selectedScheduleView==='recurring'?'recurring':'calendar'):currentTab,category:libraryOnlyPage&&currentTab==='library'?(window.WatchLogGallery?.getCategory?.()||''):'',savedShows,scope:typeof libraryScope==='string'?libraryScope:'',settings:panel?.dataset.settingsPanel||'',title:dialog?.dataset.item||'',query:searchQuery,filter:activeFilter,sort:activeSort,scroll:currentTab==="search"?($("search-sheet-results").scrollTop||0):(window.scrollY||0),dialogScroll:dialog?.scrollTop||0};
+  return {schedule:typeof selectedScheduleView==='string'?selectedScheduleView:'',calendarRange:typeof selectedCalendarRange==='string'?selectedCalendarRange:'upcoming',searchText:typeof discoveryInput!=='undefined'?discoveryInput.value.trim():'',searchFormat:typeof discoveryFilter!=='undefined'?discoveryFilter:'All',tab:typeof libraryOnlyPage!=="undefined"&&libraryOnlyPage&&currentTab==="library"?"collection":typeof calendarOnlyPage!=="undefined"&&calendarOnlyPage&&currentTab==="library"?(selectedScheduleView==='recurring'?'recurring':'calendar'):currentTab,category:libraryOnlyPage&&currentTab==='library'?(window.WatchLogGallery?.getCategory?.()||''):'',savedShows,scope:typeof libraryScope==='string'?libraryScope:'',settings:panel?.dataset.settingsPanel||'',title:dialog?.dataset.item||'',query:searchQuery,filter:activeFilter,sort:activeSort,scroll:knownScroll??(currentTab==="search"?($("search-sheet-results").scrollTop||0):(window.scrollY||0)),dialogScroll:dialog?.scrollTop||0};
 }
 function appPageHash(page){
   let path=page.title?'title/'+encodeURIComponent(page.title):page.tab==='settings'?'settings'+(page.settings?'/'+page.settings:''):page.tab==='search'?'search':page.tab==='recurring'?'recurring':page.tab==='calendar'?'calendar':page.tab==='collection'?'collection'+(page.category?'/'+(page.category==='All'?'all':page.category==='Film'?'movies':'series'):''):'library'+(page.schedule?'/'+page.schedule:page.category?'/'+(page.category==='All'?'all':page.category==='Film'?'movies':'series'):'');
@@ -39,9 +39,9 @@ function saveNavigationPosition(){
     history.replaceState({...state,page},'',window.location.href);
   }
 }
-function recordAppNavigation(replace=false){
+function recordAppNavigation(replace=false,knownScroll){
   if(!navigationReady||navigationApplying||!currentUser)return;
-  const page=currentAppPage(),hash=appPageHash(page),previous=history.state;
+  const page=currentAppPage(knownScroll),hash=appPageHash(page),previous=history.state;
   if(replace||hash===window.location.hash){history.replaceState({...previous,watchlog:true,owner:String(currentUser.id),page},'',hash);return;}
   history.pushState({watchlog:true,owner:String(currentUser.id),depth:(previous?.depth||0)+1,page,parent:previous?.page||null},'',hash);
 }
@@ -79,7 +79,8 @@ function goToTabHome(tab,category='',savedShows=false){
   saveNavigationPosition();
   if(tab==='search'&&typeof resetTitleSearch==='function')resetTitleSearch();
   applyAppPage({tab,category:tab==='collection'?category:'',savedShows,schedule:'',calendarRange:'upcoming',settings:'',title:'',scope:'',query:'',filter:tab==='collection'?'Recent':'All',searchText:'',searchFormat:'All',scroll:0,dialogScroll:0});
-  recordAppNavigation();
+  // The destination is always at the top. Avoid forcing layout mid-transition.
+  recordAppNavigation(false,0);
 }
 function initAppNavigation(){
   if(!currentUser||!window.location||typeof history==='undefined')return;

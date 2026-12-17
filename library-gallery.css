@@ -218,7 +218,9 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .sheet-handle::before{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);width:42px;height:5px;border-radius:9px;background:#ffffffae;box-shadow:0 1px 4px #0005;pointer-events:none}
 .has-title-scroll .sheet-handle::before{background:var(--muted)}
 /* Keep the original page visible but inert until the sheet finishes closing. */
-dialog.sheet-dragging[open]{translate:0 var(--sheet-travel,0px);animation:none!important}
+/* Travel belongs to the sheet alone. Never restart its entrance on snap-back. */
+@property --sheet-travel{syntax:"<length>";inherits:false;initial-value:0px}
+dialog.sheet-dragging[open]{translate:0 var(--sheet-travel,0px);will-change:translate}
 dialog.sheet-dragging[open]::backdrop{background:transparent}
 @media(prefers-reduced-motion:no-preference){
   dialog.sheet-settling[open]{transition:translate 180ms cubic-bezier(.2,.75,.25,1)}

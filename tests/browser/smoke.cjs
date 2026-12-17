@@ -490,6 +490,20 @@ const server=http.createServer((req,res)=>{
     return Math.abs(cursor.left-active.left)<1;
   });
   if(process.env.BROWSER_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.BROWSER_SCREENSHOT_DIR,engine.name()+'-search.png')});
+  const firstBatch=await page.evaluate(()=>{
+    window.savedSearchItems=mediaItems;
+    mediaItems=Array.from({length:80},(_,i)=>({id:'batch-'+i,title:'Batch '+i,type:'Film'}));
+    const input=document.querySelector('#discovery-query');
+    input.value='Batch';input.dispatchEvent(new Event('input'));
+    return document.querySelectorAll('[data-library-result]').length;
+  });
+  assert.ok(firstBatch>0&&firstBatch<80,'broad matches render in batches');
+  await page.waitForFunction(()=>document.querySelectorAll('[data-library-result]').length===80);
+  await page.locator('#discovery-query').fill('Bat');
+  await page.locator('#discovery-query').fill('Batch 79');
+  await page.waitForTimeout(220);
+  assert.deepEqual(await page.locator('[data-library-result]').evaluateAll(nodes=>nodes.map(n=>n.dataset.libraryResult)),['batch-79'],'a stale batch cannot overwrite the current search');
+  await page.evaluate(()=>{mediaItems=window.savedSearchItems;delete window.savedSearchItems;});
   await page.locator('#discovery-query').fill('B');
   assert.equal(await page.evaluate(()=>location.hash),'#/search?q=B');
   await page.evaluate(()=>history.back());
@@ -692,6 +706,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.querySelector('.gallery-detail').classList.contains('sheet-dragging'));
   assert.equal(await openGallery.isVisible(),true,'releasing below halfway returns the sheet to its starting position');
   assert.equal(await openGallery.evaluate(node=>getComputedStyle(node).translate),'none');
+  assert.equal(await openGallery.evaluate(node=>node.getAnimations().some(a=>a.animationName==='detail-arrive')),false,'snap-back does not replay the entrance animation');
   for(const [target,moves,options] of [
    ['.gallery-detail-body',[[102,220]],{}],
    [savedHandle,[[101,136]],{}],
@@ -1114,6 +1129,20 @@ const server=http.createServer((req,res)=>{
   assert.equal(await episodeDate.isVisible(),true);
   assert.equal(await episodeDate.evaluate(node=>node.previousElementSibling.classList.contains('gallery-episode-title')),true,'the date sits directly beside its episode name');
   assert.doesNotMatch(await page.locator('.gallery-season-episodes').allTextContents().then(rows=>rows.join(' ')),/\d+\. Episode \d+/);
+  const historyWrites=await openGallery.evaluate(node=>{
+    const replace=history.replaceState,original=node.scrollTop;
+    let writes=0;
+    history.replaceState=function(...args){writes++;return replace.apply(this,args);};
+    try{
+      for(let i=1;i<=16;i++){node.scrollTop=i*3;node.dispatchEvent(new Event('scroll'));}
+      const during=writes;
+      node.dispatchEvent(new Event('scrollend'));
+      return {during,saved:history.state.page.dialogScroll,actual:node.scrollTop};
+    }finally{history.replaceState=replace;node.scrollTop=original;}
+  });
+  assert.equal(historyWrites.during,0,'dragging a sheet does not write history on each scroll');
+  assert.ok(historyWrites.actual>0);
+  assert.equal(historyWrites.saved,historyWrites.actual,'the final scroll position is saved');
   const firstSeason=page.locator('.gallery-season[data-season="1"]');
   await page.waitForFunction(()=>!document.querySelector('.gallery-season[data-season="1"]')?._seasonMotion);
   if(await firstSeason.getAttribute('open')===null){

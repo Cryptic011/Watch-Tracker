@@ -385,6 +385,7 @@
   libraryTypeDock.addEventListener('pointerdown',event=>{
     const button=event.target.closest('[data-gallery-category]');
     if(libraryTypeDrag||event.isPrimary===false||event.button!==0||!button)return;
+    suppressLibraryTypeClick=false;
     const first=libraryTypeButtons[0].getBoundingClientRect(),selected=libraryTypeIndicator.hidden?libraryTypeButtons.indexOf(button):Number(libraryTypeDock.dataset.selection)||0;
     libraryTypeDrag={id:event.pointerId,x:event.clientX,y:event.clientY,step:first.width,offset:libraryTypeIndicator.hidden?selected*first.width:libraryTypeIndicator.getBoundingClientRect().left-first.left,moved:false};
   });
@@ -400,7 +401,10 @@
     event.preventDefault();
     drag.position=Math.max(0,Math.min(drag.step,drag.offset+dx));
     libraryTypeIndicator.style.transform=`translateX(${drag.position}px)`;
-    libraryTypeButtons.forEach((button,index)=>button.classList.toggle('drag-preview',index===Math.round(drag.position/drag.step)));
+    const preview=Math.round(drag.position/drag.step);
+    if(drag.preview===preview)return;
+    drag.preview=preview;
+    libraryTypeButtons.forEach((button,index)=>button.classList.toggle('drag-preview',index===preview));
   });
   function finishLibraryTypeDrag(event,cancelled=false){
     const drag=libraryTypeDrag;if(!drag||drag.id!==event.pointerId)return;
@@ -457,6 +461,8 @@
     drag.position=Math.max(0,Math.min((tabBtns.length-1)*drag.step,drag.offset+dx));
     tabIndicator.style.transform="translateX("+drag.position+"px)";
     const preview=Math.round(drag.position/drag.step);
+    if(drag.preview===preview)return;
+    drag.preview=preview;
     tabBtns.forEach((button,index)=>button.classList.toggle("drag-preview",index===preview));
   });
   function finishNavigationDrag(event,cancelled=false){
@@ -652,7 +658,8 @@
     titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems};
   }
   function render(navigationOnly=false){
-    if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
+    // A queued data refresh must win over a same-frame tab change.
+    if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;navigationOnly=false;}
     if(!navigationOnly){
       homeRenderDirty=libraryRenderDirty=scheduleRenderDirty=true;
       settingsWatchStatsDirty=true;
@@ -752,7 +759,7 @@
   });
   let navigationRenderFrame=0;
   function scheduleNavigationRender(){
-    if(navigationRenderFrame)return;
+    if(navigationRenderFrame||renderFrame)return;
     navigationRenderFrame=requestAnimationFrame(()=>{
       navigationRenderFrame=0;
       render(true);
