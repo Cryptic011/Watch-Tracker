@@ -247,9 +247,48 @@ window.WatchLogGallery=(()=>{
       else container.innerHTML=placeholder;
     });
   }
+  // Reviewed previews fill gaps while catalogue providers catch up.
+  // The ABC premiere is a US broadcast anchor only, never a local release override.
+  const episodePreviews=[
+    {imdb:'tt7587890',title:'The Rookie',year:2018,season:9,episode:1,
+     name:'Once Upon a Time',broadcast:'2027-01-07T02:00:00Z',
+     source:'https://bleedingcool.com/tv/the-rookie-season-9-e01-once-upon-a-time-images-overview-released/',
+     summary:'Nolan, Harper and Lopez go off the books to bring Tim and Lucy home. As Miles and Celina try to hold their nerve, Grey turns to an unlikely contact for answers.',
+     still:'https://mlpnk72yciwc.i.optimole.com/cqhiHLc.IIZS~2ef73/w:auto/h:auto/q:75/https://bleedingcool.com/wp-content/uploads/2026/12/182949-0047.jpg'}
+  ];
+  function mergeTrackerDetails(item,previous,incoming){
+    const result={...previous,...incoming,previews:{}};
+    for(const field of ['episodeTitles','episodeDescriptions','episodeReleaseDates','episodeImages','episodeImageFallbacks']){
+      const rows=result[field]={};
+      for(const source of [previous,incoming]){
+        for(const [season,values] of Object.entries(source[field]||{})){
+          for(const [number,value] of Object.entries(values||{})){
+            if(!value||(field==='episodeTitles'&&!episodeTitle(value)))continue;
+            if(field==='episodeDescriptions'&&!String(value).replace(/<[^>]*>/g,'').trim())continue;
+            (rows[season]??={})[number]=value;
+          }
+        }
+      }
+    }
+    result.seasonImages={...previous.seasonImages,...incoming.seasonImages};
+    for(const preview of episodePreviews){
+      if(item.imdbId?item.imdbId!==preview.imdb:
+        String(item.title).trim().toLowerCase()!==preview.title.toLowerCase()||Number(item.releaseYear)!==preview.year)continue;
+      const {season,episode,name,summary,still,broadcast}=preview;
+      const current=result.episodeTitles[season]?.[episode];
+      if(current&&current.trim().toLowerCase()!==name.toLowerCase())continue;
+      result.previews[season+':'+episode]=preview;
+      (result.episodeTitles[season]??={})[episode] ||= name;
+      (result.episodeDescriptions[season]??={})[episode] ||= summary;
+      (result.episodeReleaseDates[season]??={})[episode] ||= broadcast;
+      (result.episodeImages[season]??={})[episode] ||= still;
+      (result.episodeImageFallbacks[season]??={})[episode] ||= still;
+    }
+    return result;
+  }
   function episodeTitle(value){
     const title=String(value||'').trim();
-    return /^(?:episode|ep\.?)\s*\d+$/i.test(title)?'':title;
+    return /^(?:(?:episode|ep\.?)\s*\d+|TBA|TBD|to be announced|untitled)$/i.test(title)?'':title;
   }
   function episodeDate(value){
     const date=new Date(value);
@@ -303,11 +342,14 @@ window.WatchLogGallery=(()=>{
         if(!Number.isInteger(episode)||episode<1||available.has(episode))continue;
         const scheduled=schedule.get(seasonNumber+':'+episode);
         const raw=scheduled?.raw||artwork.episodeReleaseDates?.[season]?.[number];
-        if(!raw||!episodeTitle(value)||!descriptionText(artwork.episodeDescriptions?.[season]?.[number]))continue;
+        if(!raw||!episodeTitle(value))continue;
+        if(!descriptionText(artwork.episodeDescriptions?.[season]?.[number])&&!artwork.episodeImages?.[season]?.[number])continue;
         const event=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{...scheduled,kind:'episode',season:seasonNumber,number:episode,raw}):{raw};
-        if(!event.raw||event.releaseSourceMismatch)continue;
-        const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(event.raw);
-        const releaseDate=new Date(dateOnly?event.raw+'T12:00:00Z':event.raw);
+        const preview=artwork.previews?.[seasonNumber+':'+episode];
+        if((!event.raw||event.releaseSourceMismatch)&&!preview)continue;
+        const groupDate=event.releaseSourceMismatch||!event.raw?preview.broadcast:event.raw;
+        const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(groupDate);
+        const releaseDate=new Date(dateOnly?groupDate+'T12:00:00Z':groupDate);
         if(!Number.isFinite(releaseDate.getTime())||releaseDate.getTime()<=Date.now())continue;
         if(!groups.has(seasonNumber))groups.set(seasonNumber,[]);
         groups.get(seasonNumber).push(episode);
@@ -359,13 +401,15 @@ window.WatchLogGallery=(()=>{
     const section=dialog.querySelector('.gallery-season-list'),callbacks=api;
     if(!section)return;
     dialog._trackerArtwork={releaseItem:item,posterUrl:savedArt(item)||freshArt(key(item))?.url||'',episodeReleaseDates:item.episodeReleaseDates||{},episodeTitles:item.episodeTitles||{},episodeDescriptions:item.episodeDescriptions||{},episodePosterPolicy:'posters-with-verified-episode-stills-v4',episodeImages:{},episodeImageFallbacks:{},seasonImages:item.seasonImagesSource==='TVMaze'?item.seasonImages||{}:{}};
+    dialog._trackerArtwork=mergeTrackerDetails(item,dialog._trackerArtwork,{});
+    addConfirmedUpcomingEpisodes(item,dialog._trackerArtwork);
     paintTrackerArtwork(section,dialog._trackerArtwork);
     if(!callbacks.trackerArtwork)return;
     const applyArtwork=artwork=>{
       // Reauthentication temporarily closes the same dialog without replacing it.
       // Keep its response, but never paint a dismissed or replaced title.
       if(!artwork||!(dialog.open||dialog._authPaused)||section!==dialog.querySelector('.gallery-season-list')||dialog.dataset.item!==String(item.id))return;
-      dialog._trackerArtwork={...dialog._trackerArtwork,...artwork};
+      dialog._trackerArtwork=mergeTrackerDetails(item,dialog._trackerArtwork,artwork);
       addConfirmedUpcomingEpisodes(item,dialog._trackerArtwork);
       paintTrackerArtwork(section,dialog._trackerArtwork);
       const current=api.items().find(row=>String(row.id)===String(item.id))||item;
@@ -642,6 +686,13 @@ window.WatchLogGallery=(()=>{
     }
     if(sequence!==episodeDescriptionSequence||!target.open)return;
     target.querySelector('[data-episode-description-copy]').innerHTML=descriptionMarkup(descriptionText(summary)||'An episode description is temporarily unavailable.');
+    const preview=dialog._trackerArtwork?.previews?.[season+':'+episode];
+    if(preview){
+      const link=document.createElement('a');
+      link.href=preview.source;link.target='_blank';link.rel='noopener noreferrer';
+      link.textContent='Episode preview and photos · Bleeding Cool';
+      target.querySelector('[data-episode-description-copy]').append(link);
+    }
     wireDescriptions(target);
   }
   function bindSheetDismiss(sheet,close,mayClose=()=>true){
