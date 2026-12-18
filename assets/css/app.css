@@ -449,3 +449,54 @@ html:not([data-theme="light"]) :is(.btn-secondary,.release-card,.app-toast:not(.
 #settings-footer{display:grid;gap:16px}
 #settings-footer .whats-new-button{margin:0}
 #settings-footer #logout-btn{min-height:48px;margin:0}
+
+/* Grouped iOS-style Settings layout */
+body:has(#settings-view:not(.hidden)) .quick-status{display:none}
+#settings-view{padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+#settings-home .preferences-heading{padding:10px 2px 14px}
+#settings-home .preferences-heading h2{font-size:clamp(1.9rem,7.2vw,2.2rem)}
+#settings-category-menu,html[data-theme="light"] #settings-category-menu{
+  display:grid;gap:14px;margin:0 0 14px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible
+}
+.settings-group,html[data-theme="light"] .settings-group{
+  background:var(--card);border:1px solid var(--border);border-radius:18px;padding:0 14px;overflow:hidden;box-shadow:var(--card-shadow)
+}
+.settings-group:not(:has(>.settings-category-row:not(.hidden))){display:none}
+#settings-category-menu .settings-category-row{
+  grid-template-columns:32px minmax(0,1fr) auto 14px;gap:12px;min-height:52px;padding:9px 0;font-size:.95rem;font-weight:600
+}
+#settings-category-menu .settings-category-row+.settings-category-row{border-top:1px solid var(--border)}
+#settings-category-menu .settings-category-icon{
+  width:32px;height:32px;border-radius:9px;font-size:1rem
+}
+#settings-category-menu .settings-category-icon svg{width:18px;height:18px}
+#settings-category-menu .settings-category-row[data-settings-open="security"] .settings-category-icon{
+  background:linear-gradient(145deg,#8b7bff,#4e3ad6);border-color:#a395ff;color:#fff
+}
+#settings-category-menu .settings-category-row[data-settings-open="data"] .settings-category-icon{
+  background:linear-gradient(145deg,#56b8c4,#2c6e85);border-color:#74ccd6;color:#fff
+}
+.settings-row-meta{
+  grid-column:3;color:var(--muted);font-size:.82rem;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap
+}
+.settings-row-meta:empty{display:none}
+.settings-row-meta[data-state="ok"]{color:var(--green)}
+.settings-row-meta[data-state="syncing"]{color:var(--blue2)}
+.settings-row-meta[data-state="attention"]{color:var(--amber)}
+#settings-category-menu .settings-chevron{grid-column:4;font-size:1.35rem;color:var(--muted)}
+#settings-footer{gap:14px}
+#settings-footer .whats-new-button{
+  min-height:52px;padding:10px 14px;border-radius:18px;background:var(--card);border-color:var(--border);box-shadow:var(--card-shadow)
+}
+.whats-new-button>.settings-row-trailing{
+  display:inline-flex;align-items:center;gap:8px;flex-shrink:0;font-size:inherit;color:inherit
+}
+.whats-new-button [data-settings-meta="changelog"]{
+  font:600 .72rem ui-monospace,monospace;color:var(--muted)
+}
+.whats-new-button .settings-chevron{font-size:1.35rem;line-height:1;color:var(--muted)}
+#settings-footer #logout-btn{
+  min-height:48px;border-radius:18px;background:var(--card);border:1px solid var(--border);
+  color:var(--red);font-weight:650;box-shadow:var(--card-shadow)
+}
+#settings-footer #logout-btn:active{background:var(--inner)}

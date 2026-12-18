@@ -9,7 +9,7 @@ test('Settings puts account identity, security, sync and data in separate destin
  const settings=html.slice(html.indexOf('<div id="settings-view"'),html.indexOf('<section id="discovery-view"'));
  assert.doesNotMatch(library,/id="(?:sync-now|logout-btn|profile-name)"/);
  const home=settings.slice(0,settings.indexOf('data-settings-panel'));
- assert.deepEqual([...home.matchAll(/data-settings-open="([^"]+)"/g)].map(m=>m[1]),['account','security','sync','general','reminders','data','maintenance']);
+ assert.deepEqual([...home.matchAll(/data-settings-open="([^"]+)"/g)].map(m=>m[1]),['account','security','general','reminders','sync','data','maintenance']);
  assert.match(home,/<footer id="settings-footer"><button id="logout-btn"[^>]*>Sign Out<\/button>/);
  for(const [name,ids] of Object.entries({account:['profile-name','profile-email'],security:['new-pin','change-pin-status','recovery-current-pin'],sync:['sync-now','refresh-offline-copy'],data:['settings-data-card']})){
    const panel=settings.split('data-settings-panel="'+name+'"')[1]?.split('data-settings-panel=')[0];

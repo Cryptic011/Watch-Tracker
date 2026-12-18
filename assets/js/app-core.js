@@ -280,7 +280,10 @@
   const whatsNewButton=document.createElement("button");
   whatsNewButton.id="whats-new-button";whatsNewButton.type="button";whatsNewButton.className="whats-new-button";
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");
-  whatsNewButton.innerHTML='<span><strong>Changelog</strong><small>Pushes, fixes and deployment results</small></span><span aria-hidden="true">›</span>';
+  const buildBadge=document.getElementById("quick-build")?.textContent?.trim()||"";
+  whatsNewButton.innerHTML='<span><strong>Changelog</strong><small>Pushes, fixes and deployment results</small></span><span class="settings-row-trailing"><span class="settings-row-meta" data-settings-meta="changelog"></span><span class="settings-chevron" aria-hidden="true">›</span></span>';
+  const changelogMeta=whatsNewButton.querySelector('[data-settings-meta="changelog"]');
+  if(changelogMeta&&buildBadge)changelogMeta.textContent=buildBadge;
   $("logout-btn").before(whatsNewButton);
   const changelogDialog=document.createElement("dialog");
   changelogDialog.id="changelog-dialog";changelogDialog.className="changelog-dialog";changelogDialog.setAttribute("aria-labelledby","changelog-title");

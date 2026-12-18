@@ -24,9 +24,15 @@
     if(disableBackgroundReminders)disableBackgroundReminders.disabled=backgroundReminderBusy;
     const test=document.getElementById("test-background-reminder");
     if(test)test.disabled=backgroundReminderBusy||connection!=="on";
+    const attention=state==="error";
     const quick=document.getElementById("quick-reminder-status");
     const quickLabel=quick?.querySelector?.("span");
-    if(quick&&quickLabel){const attention=state==="error";quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";quickLabel.textContent=attention?"Reminder issue":connection==="pending"?"Reminders · awaiting connection":enabled?"Reminders on":connection==="checking"?"Checking reminders":connection==="signed-out"?"Reminders":"Reminders off";}
+    if(quick&&quickLabel){quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";quickLabel.textContent=attention?"Reminder issue":connection==="pending"?"Reminders · awaiting connection":enabled?"Reminders on":connection==="checking"?"Checking reminders":connection==="signed-out"?"Reminders":"Reminders off";}
+    const rowMeta=document.querySelector?.('[data-settings-meta="reminders"]');
+    if(rowMeta){
+      rowMeta.dataset.state=attention?"attention":connection==="on"?"ok":"idle";
+      rowMeta.textContent=attention?"Issue":connection==="pending"?"Pending":enabled?"On":connection==="checking"?"Checking":connection==="signed-out"?"":"Off";
+    }
   }
   function pushSupportError(){
     if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return"Background notifications are not supported in this browser.";

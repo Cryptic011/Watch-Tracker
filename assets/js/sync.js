@@ -41,9 +41,15 @@
 
   function setSync(text,state="ok"){
     syncStatus.textContent=text;syncDot.className=`sync-dot ${state==="ok"?"ok":state==="warn"?"warn":""}`;
+    const pending=/^(Syncing|Saving)/i.test(text),attention=state==="warn"&&!pending;
     const quick=document.getElementById("quick-sync-status");
     const quickLabel=quick?.querySelector?.("span");
-    if(quick&&quickLabel){const pending=/^(Syncing|Saving)/i.test(text),attention=state==="warn"&&!pending;quick.dataset.state=pending?"syncing":attention?"attention":"ok";quickLabel.textContent=pending?"Syncing":attention?"Needs attention":"Synced";}
+    if(quick&&quickLabel){quick.dataset.state=pending?"syncing":attention?"attention":"ok";quickLabel.textContent=pending?"Syncing":attention?"Needs attention":"Synced";}
+    const rowMeta=document.querySelector?.('[data-settings-meta="sync"]');
+    if(rowMeta){
+      rowMeta.dataset.state=pending?"syncing":attention?"attention":"ok";
+      rowMeta.textContent=pending?"Syncing":attention?"Attention":"Synced";
+    }
   }
 
   async function readLegacyLocalSnapshotById(id){

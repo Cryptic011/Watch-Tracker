@@ -1326,7 +1326,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.querySelector('#settings-view').classList.contains('hidden')&&document.querySelector('#library-view').classList.contains('hidden'));
   assert.equal(await page.locator('#settings-category-menu').isVisible(),true,'Settings category menu is visible');
   assert.equal(await page.getByRole('heading',{name:'Settings',exact:true}).isVisible(),true,'Settings has its own page title');
-  assert.deepEqual(await page.locator('#settings-category-menu [data-settings-open]:visible').evaluateAll(rows=>rows.map(row=>row.dataset.settingsOpen)),['account','security','sync','general','reminders','data']);
+  assert.deepEqual(await page.locator('#settings-category-menu [data-settings-open]:visible').evaluateAll(rows=>rows.map(row=>row.dataset.settingsOpen)),['account','security','general','reminders','sync','data']);
   assert.equal(await page.locator('#settings-footer > :last-child').getAttribute('id'),'logout-btn','Sign Out is the last Settings home action');
   await assertSettingsOnly();
   phase='centred navigation';
@@ -1375,6 +1375,10 @@ const server=http.createServer((req,res)=>{
 
   await assertSettingsOnly();
   phase='settings visibility';
+  assert.equal(await page.locator('.settings-group:visible').count(),3,'hidden Maintenance leaves no empty card');
+  assert.equal(await page.locator('.quick-status').isVisible(),false);
+  assert.equal(await page.locator('[data-settings-meta="changelog"]').textContent(),(await page.locator('#quick-build').textContent()).trim());
+  assert.equal(await page.locator('[data-settings-meta="sync"]').getAttribute('data-state'),await page.locator('#quick-sync-status').getAttribute('data-state'));
   await page.locator('#whats-new-button').click();
   await page.waitForFunction(()=>!pushStatusesInFlight&&document.querySelector('.changelog-entry'));
   assert.equal(changelogRequests,1,'workflow history loads only when Changelog opens');
@@ -1387,8 +1391,13 @@ const server=http.createServer((req,res)=>{
    await page.waitForTimeout(250);
    const colours=await page.evaluate(()=>{
     const reference=getComputedStyle(document.querySelector('.whats-new-button')).backgroundColor;
-    return {reference,panels:[...document.querySelectorAll('.settings-category-menu,.settings-detail-panel>.profile-card')].map(panel=>getComputedStyle(panel).backgroundColor)};
+    return {reference,panels:[...document.querySelectorAll('.settings-group,.settings-detail-panel>.profile-card')].map(panel=>getComputedStyle(panel).backgroundColor)};
    });
+   const dockTop=(await page.locator('.bottom-tabs').boundingBox()).y;
+   for(const selector of ['#whats-new-button','#logout-btn']){
+    const box=await page.locator(selector).boundingBox();
+    assert.ok(box&&box.y>=0&&box.y+box.height<=dockTop,selector+' fits above the dock in '+theme);
+   }
    assert.ok(colours.panels.length>=5);
    assert.ok(colours.panels.every(colour=>colour===colours.reference),'all Settings panels match Changelog in '+theme+' mode');
   }
@@ -1420,6 +1429,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#test-background-reminder').isDisabled(),true);
   await page.locator('#enable-background-reminders').click();
   await page.waitForFunction(()=>document.querySelector('#quick-reminder-status span').textContent==='Reminders on');
+  assert.equal(await page.locator('[data-settings-meta="reminders"]').textContent(),'On');
   assert.equal(await page.locator('#disable-background-reminders').isVisible(),true);
   await page.evaluate(async()=>{window._reminderSubscription=null;await refreshBackgroundReminderStatus();});
   assert.equal(await page.locator('#quick-reminder-status span').textContent(),'Reminders on','a saved device reconnects without another activation');
@@ -1433,6 +1443,7 @@ const server=http.createServer((req,res)=>{
   assert.notEqual(reminderTests[1].endpoint,reminderTests[2].endpoint);
   await page.locator('#disable-background-reminders').click();
   await page.waitForFunction(()=>document.querySelector('#quick-reminder-status span').textContent==='Reminders off');
+  assert.equal(await page.locator('[data-settings-meta="reminders"]').textContent(),'Off');
   assert.equal(reminderEnabled,false);
   assert.equal(await page.locator('#test-background-reminder').isDisabled(),true);
   await page.evaluate(async()=>{
