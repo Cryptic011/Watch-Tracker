@@ -240,9 +240,10 @@ test('Home builds all visible shelves and recommendation seeds in one library pa
  const actual=c.homeShelfData(source);
  const visible=source.filter(item=>!item.archived);
  const series=visible.filter(item=>item.type==='Series');
- assert.equal(actual.logged,series.filter(item=>item.watchedEpisodes[1]).length);
- assert.equal(actual.watching,series.filter(item=>item.status==='Watching').length);
- assert.equal(actual.shows,series.length);
+ const profile=functions(['profileStatusCounts'],{isEpisodeTrackable:c.isEpisodeTrackable}).profileStatusCounts(actual.items);
+ assert.equal(profile.watching,series.filter(item=>item.status==='Watching').length);
+ assert.equal(profile.shows,series.length);
+ assert.equal(profile.watchedCount,0);
  const referenceRecent=[...visible].sort((a,b)=>b.createdAt-a.createdAt).slice(0,12).map(item=>item.id);
  const referenceContinue=visible.filter(item=>item.type==='Series'&&item.activity&&item.next)
   .sort((a,b)=>b.activity-a.activity).slice(0,12).map(item=>item.id);
@@ -281,9 +282,10 @@ test('Recent Library ordering parses each visible date once',()=>{
 
 test('Settings can reuse fresh statistics only for the same account and dataset',()=>{
  let reads=0,progressReads=0,now=100000,markup="";
- const node={},c=functions(['renderWatchStatistics'],{
+ const node={closest:()=>null},c=functions(['renderWatchStatistics','profileStatusCounts'],{
+  isEpisodeTrackable:()=>false,calendarEvents:()=>({events:[]}),releasesInNextWeek:()=>[],
   currentUser:{id:'a'},currentTab:'settings',settingsWatchStatsDirty:true,
-  document:{getElementById:()=>node},Date:{now:()=>now},mediaItems:[{}],
+  document:{getElementById:()=>node},Date:class extends Date{static now(){return now;}},mediaItems:[{}],
   watchStatistics(){reads++;return{};},viewerProgress(){progressReads++;return{done:2};},
   viewingMinutes:()=>45,durationLabel:minutes=>minutes+" minutes",updateDashboardMarkup(_node,html){markup=html;},
  });

@@ -401,19 +401,51 @@ function recurringScheduleDelay(rows,now=new Date(),items=[],precomputedNextRefr
   return Math.max(1,deadline-now.getTime());
 }
 
+function profileStatusCounts(items){
+  let watching=0,watchedCount=0,shows=0;
+  for(const item of items){
+    if(isEpisodeTrackable(item)){
+      shows++;
+      if(item.status==='Watching')watching++;
+    }
+    if(item.status==='Watched')watchedCount++;
+  }
+  return {watching,watchedCount,shows};
+}
+
 let settingsWatchStatsDirty=true;
 function renderWatchStatistics(){
   if(!currentUser||currentTab!=="settings")return;
   const now=Date.now(),account=String(currentUser.id);
-  let statsTarget=document.getElementById('settings-watch-statistics');
-  if(!settingsWatchStatsDirty&&statsTarget?._watchStatsAccount===account&&now-(statsTarget._watchStatsAt||0)<60000)return;
-  if(!statsTarget){const settings=document.getElementById('settings-view'),accountCard=settings?.querySelector('.profile-card');if(settings&&accountCard){statsTarget=document.createElement('div');statsTarget.id='settings-watch-statistics';accountCard.before(statsTarget);}}
-  if(!statsTarget)return;
+  const statsTarget=document.getElementById('settings-watch-statistics');
+  if(!statsTarget||statsTarget.closest('.hidden'))return;
+  if(!settingsWatchStatsDirty&&statsTarget._watchStatsAccount===account&&now-(statsTarget._watchStatsAt||0)<60000)return;
+  const items=mediaItems.filter(item=>!item.archived);
+  const today=new Date(now);
+  const upcomingCount=releasesInNextWeek(calendarEvents(items,today,8,today).events,today).length;
+  const {watching,watchedCount,shows}=profileStatusCounts(items);
   const stats=watchStatistics(mediaItems);
   const minutes=mediaItems.reduce((sum,item)=>sum+viewerProgress(item).done*viewingMinutes(item),0);
   // Compare the displayed totals, not a proxy based on aggregate episode counts.
-  const watchSig=JSON.stringify([account,stats,minutes]);
-  if(statsTarget._watchStatsSig!==watchSig||!statsTarget.firstChild)updateDashboardMarkup(statsTarget,`<section class="dashboard-section watch-statistics" aria-labelledby="watch-statistics-title"><header class="watch-statistics-heading"><div><h2 id="watch-statistics-title">Your watch statistics</h2><p class="dashboard-note">Estimates use 45 min per episode and 110 min per film when runtime is unknown.</p></div></header><div class="watch-statistics-grid"><div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div><div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div><div class="watch-stat"><strong>${stats.episodesWatched}</strong><span>Episodes logged</span></div><div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div><div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div><div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div></div></section>`);
+  const watchSig=JSON.stringify([account,stats,minutes,watching,watchedCount,shows,items.length,upcomingCount]);
+  const ring=(n,total)=>`<i class="stat-ring" aria-hidden="true" style="--share:${Math.round(n*100/(total||1))}%"></i>`;
+  if(statsTarget._watchStatsSig!==watchSig||!statsTarget.firstChild)updateDashboardMarkup(statsTarget,`
+    <header class="watch-statistics-heading"><h2 id="watch-statistics-title">Viewing statistics</h2></header>
+    <div class="home-stats">
+    <div class="watch-stat stat-active"><strong>${watching}</strong>${ring(watching,shows)}<span>Active shows</span></div>
+    <div class="watch-stat stat-watched"><strong>${watchedCount}</strong>${ring(watchedCount,items.length)}<span>Total watched</span></div>
+    <div class="watch-stat stat-episodes"><b>${stats.episodesWatched}</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="m9 10 2 2 4-4M8 21h8"/></svg><span>Episodes logged</span></div>
+    <button type="button" class="watch-stat stat-releases" data-open-agenda><b>${upcomingCount}</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-11 5h4m-2-2v4"/></svg><span>Upcoming releases</span><small>Next 7 days</small></button>
+    </div>
+    <div class="watch-statistics-grid">
+      <div class="watch-stat"><strong>${durationLabel(minutes)}</strong><span>Estimated watch time</span></div>
+      <div class="watch-stat"><strong>${stats.libraryCount}</strong><span>Library items</span></div>
+      <div class="watch-stat"><strong>${stats.filmsWatched}</strong><span>Films watched</span></div>
+      <div class="watch-stat"><strong>${stats.showsInProgress}</strong><span>Shows in progress</span></div>
+      <div class="watch-stat"><strong>${stats.showsCompleted}</strong><span>Shows completed</span></div>
+    </div>
+    <p class="dashboard-note">When runtime is unknown, estimates use 45 minutes per episode and 110 minutes per film.</p>
+    <button type="button" class="stats-heading-button" data-open-stats aria-haspopup="dialog">Stats &amp; Year in Review <span aria-hidden="true">›</span></button>`);
   statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;statsTarget._watchStatsSig=watchSig;settingsWatchStatsDirty=false;
 }
 
@@ -691,6 +723,10 @@ function buildYearStats(items,yearFilter='all'){
   };
 }
 
+document.getElementById('settings-watch-statistics')?.addEventListener('click',event=>{
+  if(event.target.closest('[data-open-stats]'))openStatsDialog();
+  else if(event.target.closest('[data-open-agenda]'))switchTab('calendar');
+});
 let statsDialog=null;
 function renderStatsDialogBody(year='all'){
   if(!statsDialog)return;

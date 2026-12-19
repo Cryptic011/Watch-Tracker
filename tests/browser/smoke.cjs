@@ -160,13 +160,24 @@ const server=http.createServer((req,res)=>{
   const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('#home-view [data-home-item="home-known"] img,#home-view [data-home-item="home-legacy"] img')];return images.length>=2&&images.every(img=>!img.hidden&&img.naturalWidth>0);});
   await page.waitForFunction(()=>document.querySelector('#home-view [data-home-recommend] img')?.naturalWidth>0);
-  assert.deepEqual(await page.locator('.home-stats strong').allTextContents(),['2','1','0']);
+  assert.equal(await page.locator('#home-view .watch-stat, #home-view [data-open-stats]').count(),0);
   assert.equal(await page.locator('.watch-lead img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg');
   assert.match(await page.locator('.home-continue .watch-copy').first().textContent(),/50%/);
   assert.equal(await page.locator('.watch-lead [data-home-mark]').textContent(),'Mark S1 E2 watched');
   assert.equal(await page.locator('.home-continue .watch-meter').first().evaluate(node=>node.position),0.5);
   assert.ok(recommendationRequests.at(-1).seeds.find(seed=>seed.tvmazeId==='12').weight>1,'library activity and favourites influence recommendations');
   assert.ok(recommendationRequests.at(-1).exclude.some(row=>row.title==='Legacy poster film'),'all saved titles are excluded from recommendations');
+  await page.locator('#user-pill').click();
+  const profileStats=page.locator('[data-settings-panel="account"] > .settings-account-card + #settings-watch-statistics:last-child');
+  await profileStats.waitFor();
+  assert.deepEqual(await profileStats.locator('.home-stats strong').allTextContents(),['1','0']);
+  assert.equal(await profileStats.locator('.stat-episodes b').textContent(),'1');
+  await profileStats.locator('[data-open-stats]').click();
+  await page.locator('#stats-dialog #stats-year-select').waitFor();
+  await page.locator('[data-stats-close]').click();
+  await profileStats.locator('[data-open-agenda]').click();
+  await page.waitForFunction(()=>calendarOnlyPage);
+  await page.locator('.bottom-tabs [data-tab="library"]').click();
   await page.evaluate(()=>{
    const show=mediaItems.find(item=>item.id==='home-known');
    mediaItems=[3,1,2].map(day=>({...show,id:'airing-'+day,title:'Scheduled show '+day,

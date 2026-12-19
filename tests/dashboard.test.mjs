@@ -308,7 +308,8 @@ test('Dashboard keeps unchanged DOM and preserves expanded sections after change
 test('Watch statistics render in Account and Sync, not above the release calendar',()=>{
  const dashboard=fs.readFileSync(new URL('../assets/js/dashboard.js',import.meta.url),'utf8');
  assert.match(dashboard,/settings-watch-statistics/);
- assert.match(dashboard,/querySelector\('\.profile-card'\)/);
+ const index=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(index,/data-settings-panel="account"[^]*?settings-account-card[^]*?id="settings-watch-statistics"[^]*?<\/section>\s*<\/section>/);
  assert.doesNotMatch(dashboard,/updateDashboardMarkup\(root,statsMarkup/);
 });
 test('Header provides a profile shortcut and compact sync/reminder status chips',()=>{

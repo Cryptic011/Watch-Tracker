@@ -639,6 +639,9 @@
       const title=selected.querySelector(".section-label");
       if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
     }
+    if(category==="account"){
+      try{renderWatchStatistics();}catch(error){console.warn('Watch statistics unavailable',error);}
+    }
     if(category==="security")void window.refreshAccountPasskeys?.();
     if(typeof recordAppNavigation==="function")recordAppNavigation();
     window.scrollTo?.({top:0,behavior:"auto"});

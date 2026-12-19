@@ -310,7 +310,12 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
 }
 
 /* Dedicated Stats & Year in Review dialog */
-.stats-heading-button{width:100%;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left;padding:0}
+#settings-watch-statistics{margin:24px 0 0}
+.watch-statistics .home-stats{margin:14px 0 0}
+.watch-statistics .watch-statistics-grid{margin:9px 0 12px;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.watch-statistics-grid .watch-stat:first-child{grid-column:1/-1}
+.stats-heading-button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;margin-top:14px;border:1px solid var(--border);border-radius:16px;background:var(--card);color:var(--blue2);font:inherit;font-weight:700;cursor:pointer;text-align:left;padding:10px 14px}
+.stats-heading-button span{font-size:1.35rem}
 .stats-heading-button:focus-visible{outline:2px solid var(--blue2);outline-offset:4px;border-radius:8px}
 .stats-dialog{max-height:88dvh}
 .stats-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 16px}

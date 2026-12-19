@@ -519,7 +519,6 @@
     }
     if(settings){
       showSettingsMenu();
-      try{renderWatchStatistics();}catch(error){console.warn('Watch statistics unavailable',error);}
       void refreshPrivateReminderHistory();
     }
     else{
