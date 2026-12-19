@@ -2,7 +2,7 @@
 window.WatchLogGallery=(()=>{
   let category='',api=null,host=null,observer=null,dialog=null,returnFocus=null,active=0;
   let reminderTimer=null;
-  const cache=new Map(),pending=new Set(),queue=[],artTargets=new Map();
+  const cache=new Map(),pending=new Set(),queue=[],artTargets=new Map(),runStatusCache=new Map();
   const ARTWORK_CACHE_MS=6*60*60*1000;
   const ARTWORK_STORAGE_KEY='watchlog_verified_posters_v2';
   const freshArt=id=>{const entry=cache.get(id);return entry&&Date.now()-entry.checkedAt<(entry.url?ARTWORK_CACHE_MS:5*60*1000)?entry:null;};
@@ -197,6 +197,19 @@ window.WatchLogGallery=(()=>{
   function viewingStatus(item){
     return item.status==='Saved'?'Planned':item.status||'Planned';
   }
+  function seriesRunStatusInfo(item){
+    if(!item||isFilm(item))return null;
+    const raw=String(item.seriesStatus||item.showStatus||runStatusCache.get(String(item.id))||'').trim().toLowerCase();
+    if(!raw)return null;
+    if(raw==='ended')return{key:'ended',label:'Ended'};
+    if(raw.includes('cancel'))return{key:'cancelled',label:'Cancelled'};
+    if(raw.includes('hiatus')||raw.includes('to be determined')||raw==='tbd')return{key:'hiatus',label:'Hiatus'};
+    return null;
+  }
+  function runStatusBadge(item){
+    const info=seriesRunStatusInfo(item);
+    return info?`<span class="gallery-run-status" data-run-status="${info.key}" title="Series status: ${esc(info.label)}">${esc(info.label)}</span>`:'';
+  }
   function stateBadge(item){
     const last=api.last(item),status=viewingStatus(item);
     const rating=Number(item.personalRating)>0?` · ★${Math.min(10,Math.max(1,Math.round(Number(item.personalRating))))}`:'';
@@ -230,7 +243,7 @@ window.WatchLogGallery=(()=>{
     const event=upcoming?api.upcoming(item):null;
     let subtitle=releaseTime(item)?api.date(new Date(releaseTime(item))):item.releaseYear||'Date unknown';
     if(upcoming){const season=event.season||item.nextSeasonNum||item.airingSeason||item.curSeason||'?';const label=event.kind==='episode'?`S${season} E${event.number||'?'}`:event.kind==='season'?`Season ${event.number||'?'}`:'Film release';subtitle=`${label} · ${event.rank===2?(event.dateOnly?api.date(new Date(event.time)):api.dateTime(new Date(event.time))):'Date TBA'}`;}
-    return `<button type="button" class="gallery-tile" data-gallery-item="${esc(item.id)}" aria-label="Open ${esc(item.title)}">${art(item)}${stateBadge(item)}<strong>${esc(item.title)}</strong><small>${esc(subtitle)}</small>${showProgress(item)}</button>`;
+    return `<button type="button" class="gallery-tile" data-gallery-item="${esc(item.id)}" aria-label="Open ${esc(item.title)}">${art(item)}${stateBadge(item)}${runStatusBadge(item)}<strong>${esc(item.title)}</strong><small>${esc(subtitle)}</small>${showProgress(item)}</button>`;
   }
   function manageButton(items,label){
     return `<button type="button" class="gallery-manage-button" data-gallery-manage="${esc(label)}" data-gallery-manage-ids="${esc(JSON.stringify(items.map(item=>String(item.id))))}" aria-label="Manage ${esc(label.toLowerCase())} titles" title="Manage ${esc(label.toLowerCase())} titles"${items.length?'':' disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1L21 6a2.8 2.8 0 0 0-4-4L4 15l-1 6Z"/></svg></button>`;
@@ -414,6 +427,12 @@ window.WatchLogGallery=(()=>{
       // Reauthentication temporarily closes the same dialog without replacing it.
       // Keep its response, but never paint a dismissed or replaced title.
       if(!artwork||!(dialog.open||dialog._authPaused)||section!==dialog.querySelector('.gallery-season-list')||dialog.dataset.item!==String(item.id))return;
+      if(artwork.details?.status&&item.id!=null){
+        const prevStatus=runStatusCache.get(String(item.id));
+        const nextStatus=String(artwork.details.status);
+        runStatusCache.set(String(item.id),nextStatus);
+        if(prevStatus!==nextStatus&&!item.seriesStatus)patchItem(item);
+      }
       dialog._trackerArtwork=mergeTrackerDetails(item,dialog._trackerArtwork,artwork);
       addConfirmedUpcomingEpisodes(item,dialog._trackerArtwork);
       paintTrackerArtwork(section,dialog._trackerArtwork);
@@ -651,7 +670,7 @@ window.WatchLogGallery=(()=>{
       ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
       ['Runtime',runtimeMinutes>0&&runtimeMinutes<=600?(isFilm(item)?`${runtimeMinutes} min`:`${runtimeMinutes} min / ep`):''],
       ['Released seasons',isFilm(item)?'':releasedSeasons],
-      ['Status',details.status||dialog._trackerArtwork?.details?.status||'Unconfirmed'],
+      ['Status',details.status||item.seriesStatus||dialog._trackerArtwork?.details?.status||'Unconfirmed'],
       ['Rating',Number.isFinite(providerRating)&&providerRating>0?`${providerRating.toFixed(1)} / 10`:''],
       ['Language',details.language||''],
       ['My rating',Number(item.personalRating)>0?`${Math.min(10,Math.max(1,Math.round(Number(item.personalRating))))} / 10`:''],
@@ -1228,11 +1247,15 @@ window.WatchLogGallery=(()=>{
     for(const node of nodes){
       const badge=node.querySelector('.gallery-tile-status');
       if(badge)badge.outerHTML=badgeMarkup;
+      const nextRunBadge=runStatusBadge(item);
+      const oldRunBadge=node.querySelector('.gallery-run-status');
+      if(oldRunBadge)oldRunBadge.remove();
+      if(nextRunBadge)node.querySelector('.gallery-tile-status')?.insertAdjacentHTML('afterend',nextRunBadge);
       node.querySelectorAll('.watch-meter,.meter-caption').forEach(el=>el.remove());
       if(progressMarkup)node.insertAdjacentHTML('beforeend',progressMarkup);
     }
     return true;
   }
-  function clearArtwork(){observer?.disconnect();artTargets.clear();queue.length=0;pending.clear();cache.clear();}
+  function clearArtwork(){observer?.disconnect();artTargets.clear();queue.length=0;pending.clear();cache.clear();runStatusCache.clear();}
   return {mount,open,patchItem,bindSheetDismiss,poster:art,sections,showSections,showCountdown,descriptionMarkup,wireDescriptions,observeScheduleArtwork,releaseGroups,back,refreshCurrent,clearArtwork,getCategory:()=>category,setCategory:value=>{category=['Film','Series','All'].includes(value)?value:'';},hasCategory:()=>Boolean(category)};
 })();

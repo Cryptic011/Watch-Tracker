@@ -643,6 +643,7 @@
       try{renderWatchStatistics();}catch(error){console.warn('Watch statistics unavailable',error);}
     }
     if(category==="security")void window.refreshAccountPasskeys?.();
+    if(category==="sync")void window.refreshStorageDiagnostics?.();
     if(typeof recordAppNavigation==="function")recordAppNavigation();
     window.scrollTo?.({top:0,behavior:"auto"});
   }

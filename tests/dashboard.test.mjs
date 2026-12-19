@@ -684,3 +684,32 @@ test('Calendar export uses midnight for films and escapes titles, CSV protects f
  assert.ok(ics.includes('SUMMARY:A\\, B'));
  assert.ok(c.buildLibraryCSV([{...film,title:'=123'}]).includes('"\'=123"'));
 });
+
+test('Prior releases offer quick logging only for released episodes and reflect watch state',()=>{
+ const c=app();
+ Object.assign(c,{esc:String,scheduleProgressMarker:()=>'',DASHBOARD_PRIOR_DATE_FORMATTER:{format:()=>''},episodeLogBusy:new Set()});
+ vm.runInContext(extractFunction(html,'releaseAgendaPrior'),c);
+ const item={id:'show',type:'Series',title:'Example',releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},episodeScheduleVerified:true};
+ const event={season:1,episode:1,item,dateOnly:true,label:'S1 E1'};
+ assert.match(c.releaseAgendaPrior([event]),/data-prior-toggle="show"[^>]*aria-pressed="true"/);
+ assert.match(c.releaseAgendaPrior([{...event,episode:2}]),/aria-pressed="false"/);
+ assert.doesNotMatch(c.releaseAgendaPrior([{...event,episode:3}]),/data-prior-toggle/);
+ assert.doesNotMatch(c.releaseAgendaPrior([{...event,item:{...item,type:'Film'}}]),/data-prior-toggle/);
+});
+
+test('Finished and hiatus filters respect the series run status separately from viewing status',()=>{
+ const c=app();
+ vm.runInContext(['isFinishedSeries','isHiatusSeries','smartGroups','libraryScopeIncludes'].map(name=>extractFunction(html,name)).join('\n'),c);
+ const show={type:'Series',seriesStatus:'Ended',status:'Planned'};
+ c.libraryScope='finished';
+ assert.ok(c.libraryScopeIncludes(show));
+ assert.ok(c.libraryScopeIncludes({...show,seriesStatus:'Cancelled'}));
+ assert.ok(!c.libraryScopeIncludes({...show,type:'Film'}));
+ assert.ok(!c.libraryScopeIncludes({...show,archived:true}));
+ assert.ok(!c.libraryScopeIncludes({...show,seriesStatus:'Running',status:'Watched'}));
+ c.libraryScope='hiatus';
+ assert.ok(c.libraryScopeIncludes({...show,seriesStatus:'On hiatus'}));
+ assert.ok(!c.libraryScopeIncludes(show));
+ assert.ok(c.smartGroups(show).includes('Run · Ended'));
+ assert.ok(c.smartGroups(show).includes('Status · Planned'));
+});

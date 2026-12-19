@@ -443,7 +443,7 @@
       recurringWeeklySchedule:ended?null:weeklyReleasePattern(schedule.episodes.map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),show?.schedule?.days),
       episodeCounts:schedule.episodeCounts,airedEpisodeCounts:schedule.airedEpisodeCounts,releasedEpisodes:schedule.releasedEpisodes,known:new Set(schedule.known),
       sources:tvAvailable?["TVMaze"]:[],broadcastPlatform:show?.webChannel?.name||show?.network?.name||"",tvAvailable,episodeScheduleAvailable,resolvedShowId,
-      imdbId:String(imdbId||show?.externals?.imdb||""),imdbConfirmed:false,show,ended,provisional:true
+      imdbId:String(imdbId||show?.externals?.imdb||""),imdbConfirmed:false,show,ended,seriesStatus:String(show?.status||""),provisional:true
     };
   }
 
@@ -508,7 +508,7 @@
       scheduledEpisodeReleases:schedule.episodes.filter(ep=>episodeAirTime(ep)>Date.now()-86400000).map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),
       recurringWeeklySchedule:tvEnded?null:weeklyReleasePattern(schedule.episodes.map(ep=>({season:ep.season,number:ep.number,raw:episodeReleaseTimestamp(ep),...(ep.name?{title:ep.name}:{}),...(ep.airstamp?{releaseTimeConfirmed:true}:{})})),show?.schedule?.days),
       episodeCounts:schedule.episodeCounts,airedEpisodeCounts:schedule.airedEpisodeCounts,releasedEpisodes:schedule.releasedEpisodes,known,sources,broadcastPlatform:show?.webChannel?.name||show?.network?.name||"",tvAvailable,episodeScheduleAvailable,
-      resolvedShowId,imdbId:resolvedImdbId,imdbConfirmed:imdb?.confirmed===true,show,ended:tvEnded,provisional:false
+      resolvedShowId,imdbId:resolvedImdbId,imdbConfirmed:imdb?.confirmed===true,show,ended:tvEnded,seriesStatus:String(show?.status||""),provisional:false
     };
   }
 

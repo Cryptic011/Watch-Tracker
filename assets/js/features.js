@@ -9,9 +9,21 @@ if(libraryFilterPills&&libraryCollectionControl){
   libraryCollectionControl.querySelector('label').textContent='Favourites & collections';
 }
 function collectionNames(items=mediaItems){return [...new Set(items.flatMap(item=>Array.isArray(item.lists)?item.lists:[]))].filter(name=>typeof name==='string'&&name.trim()).sort((a,b)=>titleCollator.compare(a,b));}
+function isFinishedSeries(item){
+  if(!isEpisodeTrackable(item))return false;
+  const raw=String(item?.seriesStatus||item?.showStatus||'').trim().toLowerCase();
+  return raw==='ended'||raw.includes('cancel');
+}
+function isHiatusSeries(item){
+  if(!isEpisodeTrackable(item))return false;
+  const raw=String(item?.seriesStatus||item?.showStatus||'').trim().toLowerCase();
+  return raw.includes('hiatus')||raw.includes('to be determined')||raw==='tbd';
+}
 function libraryScopeIncludes(item){
   if(libraryScope==='archived')return item.archived===true;
   if(item.archived===true)return false;
+  if(libraryScope==='finished')return isFinishedSeries(item);
+  if(libraryScope==='hiatus')return isHiatusSeries(item);
   if(libraryScope==='viewed'){const time=lastViewed(item);return time>0&&time>=Date.now()-30*86400000&&time<=Date.now();}
   if(libraryScope.startsWith('smart:'))return smartGroups(item).includes(libraryScope.slice(6));
   if(libraryScope==='favourites')return item.favorite===true;
@@ -59,7 +71,8 @@ function renderLibraryFeatures(){
   root.classList.add('hidden');
   if(!visible){if(currentTab==='library'&&!category)libraryScope='';return;}
   const categoryItems=mediaItems.filter(item=>!category||category==='All'|| (category==='Film'?item.type==='Film':item.type!=='Film'));
-  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],['viewed','Recently watched · 30 days'],['archived','Archived'],...[...new Set(categoryItems.filter(item=>!item.archived).flatMap(smartGroups))].sort().map(name=>['smart:'+name,name]),...collectionNames(categoryItems).map(name=>['list:'+name,name])];
+  const hasHiatus=category!=='Film'&&categoryItems.some(item=>!item.archived&&isHiatusSeries(item));
+  const options=[['',category==='Film'?'All movies':category==='Series'?'All series':'All titles'],['favourites','Favourites'],...(category!=='Film'?[['finished','Finished series (binge-ready)']]:[]),...(hasHiatus?[['hiatus','On hiatus / TBD']]:[]),['viewed','Recently watched · 30 days'],['archived','Archived'],...[...new Set(categoryItems.filter(item=>!item.archived).flatMap(smartGroups))].sort().map(name=>['smart:'+name,name]),...collectionNames(categoryItems).map(name=>['list:'+name,name])];
   if(!options.some(([value])=>value===libraryScope))libraryScope='';
   const select=$('library-collection-select'),markup=options.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('');
   if(select._options!==markup){select.innerHTML=markup;select._options=markup;}select.value=libraryScope;
@@ -68,6 +81,7 @@ function renderLibraryFeatures(){
   const shown=rows;
   root.classList.toggle('hidden',!continueVisible||!continueTotal);
   updateDashboardMarkup(root,rows.length?`<details class="dashboard-section continue-watching-section" data-dashboard-section="continue" aria-labelledby="continue-watching-title"><summary><h2 id="continue-watching-title">Continue Watching</h2><span class="continue-chevron" aria-hidden="true">⌄</span></summary><div class="continue-list">${shown.map(({item,next})=>`<article class="continue-row"><button type="button" class="continue-open" data-continue-open="${esc(item.id)}"><strong>${esc(item.title)}</strong><span>Next · S${next.season} E${next.episode}</span>${progressStrip(item)}</button><button type="button" class="episode-quick-button" data-continue-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>${episodeLogBusy.has(String(item.id))?'Saving…':'Mark watched'}</button></article>`).join('')}</div>${continueTotal>8?`<button type="button" class="btn btn-secondary" data-continue-more>${continueExpanded?'Show fewer':'Show all '+continueTotal+' shows'}</button>`:''}</details>`:'');
+  renderSmartViewsBar();
 }
 $('library-collection-select').addEventListener('change',event=>{saveNavigationPosition();libraryScope=event.target.value;render();recordAppNavigation();});
 $('continue-watching').addEventListener('click',event=>{
@@ -191,7 +205,9 @@ function applyViewer(){
 function smartGroups(item){
   const genres=item.genres?.length?item.genres:item.verifiedDetails?.genres||item.genre||'';
   const names=(Array.isArray(genres)?genres:String(genres).split(/[,|]/)).map(g=>String(g?.name||g||'').trim()).filter(Boolean);
-  return ['Status · '+(item.status==='Saved'?'Planned':item.status||'Planned'),'Platform · '+(item.platform||'Unspecified'),...(names.length?names:['Unspecified']).map(g=>'Genre · '+g)];
+  const runRaw=isEpisodeTrackable(item)?String(item?.seriesStatus||item?.showStatus||'').trim().toLowerCase():'';
+  const runLabel=runRaw==='ended'?'Ended':runRaw.includes('cancel')?'Cancelled':(runRaw.includes('hiatus')||runRaw.includes('to be determined')||runRaw==='tbd')?'Hiatus':runRaw==='running'?'Running':'';
+  return ['Status · '+(item.status==='Saved'?'Planned':item.status||'Planned'),'Platform · '+(item.platform||'Unspecified'),...(runLabel?['Run · '+runLabel]:[]),...(names.length?names:['Unspecified']).map(g=>'Genre · '+g)];
 }
 function viewingMinutes(item){
   const minutes=Number(item.runtimeMinutes||item.runtime||item.verifiedDetails?.runtime||item.averageRuntime);
@@ -240,4 +256,144 @@ function viewerRank(item,sort){
     if(t<=now&&t>latest)latest=t;
   }
   return latest;
+}
+
+// Saved filter presets (Smart Views) pinned above the Library grid.
+function smartViewsStorageKey(){
+  return currentUser?'watchlog_smart_views_v1_'+currentUser.id:'';
+}
+function loadSmartViews(){
+  const key=smartViewsStorageKey();
+  if(!key)return[];
+  const rows=safeReadJSON(key,[]);
+  return Array.isArray(rows)?rows.filter(row=>row&&typeof row.id==='string'&&typeof row.name==='string'&&row.name.trim()).slice(0,12):[];
+}
+function saveSmartViews(list){
+  const key=smartViewsStorageKey();
+  return Boolean(key&&safeWriteJSON(key,(Array.isArray(list)?list:[]).slice(0,12)));
+}
+function currentSmartViewSnapshot(){
+  return {
+    category:window.WatchLogGallery?.getCategory?.()||'',
+    filter:typeof activeFilter==='string'?activeFilter:'All',
+    scope:typeof libraryScope==='string'?libraryScope:'',
+    sort:typeof activeSort==='string'?activeSort:'current',
+    query:typeof searchQuery==='string'?searchQuery.trim():''
+  };
+}
+function smartViewMatchesCurrent(view){
+  const cur=currentSmartViewSnapshot();
+  return String(view.category||'')===cur.category&&String(view.filter||'All')===cur.filter&&String(view.scope||'')===cur.scope&&String(view.sort||'current')===cur.sort&&String(view.query||'')===cur.query;
+}
+function describeSmartView(view){
+  const parts=[];
+  if(view.category==='Film')parts.push('Films');
+  else if(view.category==='Series')parts.push('Shows');
+  else if(view.category==='All')parts.push('All titles');
+  if(view.filter&&view.filter!=='All')parts.push(view.filter);
+  if(view.scope){
+    if(view.scope==='favourites')parts.push('Favourites');
+    else if(view.scope==='finished')parts.push('Finished');
+    else if(view.scope==='hiatus')parts.push('Hiatus');
+    else if(view.scope==='archived')parts.push('Archived');
+    else if(view.scope==='viewed')parts.push('Recent 30d');
+    else if(view.scope.startsWith('smart:'))parts.push(view.scope.slice(6).replace(/^(?:Status|Platform|Genre|Run) · /,''));
+    else if(view.scope.startsWith('list:'))parts.push(view.scope.slice(5));
+  }
+  const sortLabel=Array.from(sortMode?.options||[]).find(option=>option.value===view.sort)?.textContent||view.sort;
+  if(view.sort&&view.sort!=='current')parts.push(sortLabel);
+  if(view.query)parts.push('“'+view.query+'”');
+  return parts.join(' · ')||'All titles';
+}
+function renderSmartViewsBar(){
+  const panel=document.querySelector('#list-toolbar .library-filter-panel');
+  if(!panel)return;
+  let bar=document.getElementById('smart-views-bar');
+  if(!bar){
+    bar=document.createElement('div');
+    bar.id='smart-views-bar';
+    bar.className='smart-views-bar';
+    bar.setAttribute('role','group');
+    bar.setAttribute('aria-label','Saved filter presets');
+    panel.appendChild(bar);
+    bar.addEventListener('click',event=>{
+      const applyBtn=event.target.closest('[data-smart-view-apply]');
+      if(applyBtn){
+        const view=loadSmartViews().find(v=>v.id===applyBtn.dataset.smartViewApply);
+        if(view)applySmartView(view);
+        return;
+      }
+      const removeBtn=event.target.closest('[data-smart-view-remove]');
+      if(removeBtn){
+        const next=loadSmartViews().filter(v=>v.id!==removeBtn.dataset.smartViewRemove);
+        if(!saveSmartViews(next)){showAppToast('Could not remove the saved view on this device.','warn');return;}
+        renderSmartViewsBar();
+        showAppToast('Removed saved view.','success');
+        return;
+      }
+      if(event.target.closest('[data-smart-view-save]'))openSmartViewDialog();
+    });
+  }
+  const views=loadSmartViews();
+  const chips=views.map(view=>{
+    const active=smartViewMatchesCurrent(view);
+    return `<span class="smart-view-chip${active?' is-active':''}"><button type="button" class="smart-view-pill" data-smart-view-apply="${esc(view.id)}" aria-pressed="${active}" title="${esc(describeSmartView(view))}">${esc(view.name)}</button><button type="button" class="smart-view-remove" data-smart-view-remove="${esc(view.id)}" aria-label="Remove ${esc(view.name)} preset">×</button></span>`;
+  }).join('');
+  const saveBtn=views.length<12?'<button type="button" id="save-smart-view-btn" class="smart-view-save" data-smart-view-save>+ Save view</button>':'';
+  const markup=chips+saveBtn;
+  if(bar._markup!==markup){bar.innerHTML=markup;bar._markup=markup;}
+}
+function applySmartView(view){
+  if(!view)return;
+  if(typeof saveNavigationPosition==='function')saveNavigationPosition();
+  if(view.category&&window.WatchLogGallery?.setCategory){
+    savedShows=view.category==='Series';
+    window.WatchLogGallery.setCategory(view.category);
+  }
+  activeFilter=['All','Recent','Planned','Watching','Watched','Paused','Dropped'].includes(view.filter)?view.filter:'All';
+  pillBtns.forEach(b=>{b.classList.toggle('active',b.dataset.filter===activeFilter);b.setAttribute('aria-pressed',String(b.dataset.filter===activeFilter));});
+  libraryScope=typeof view.scope==='string'?view.scope:'';
+  activeSort=['current','recent','release','title','platform','watched','shows','latest','lastViewed','completion'].includes(view.sort)?view.sort:'current';
+  if(typeof sortMode!=='undefined'&&sortMode)sortMode.value=activeSort;
+  searchQuery=typeof view.query==='string'?view.query:'';
+  render();
+  renderSmartViewsBar();
+  if(typeof recordAppNavigation==='function')recordAppNavigation();
+}
+let smartViewDialog=null;
+function openSmartViewDialog(){
+  if(!currentUser)return;
+  if(!smartViewDialog){
+    smartViewDialog=document.createElement('dialog');
+    smartViewDialog.id='smart-view-dialog';
+    smartViewDialog.className='changelog-dialog feature-dialog';
+    smartViewDialog.setAttribute('aria-labelledby','smart-view-dialog-title');
+    smartViewDialog.innerHTML='<header class="changelog-heading"><h2 id="smart-view-dialog-title">Save Smart View</h2><button type="button" class="close-btn" data-smart-view-close aria-label="Close save view dialog">×</button></header><div class="changelog-body"><p class="small-note" id="smart-view-snapshot"></p><label for="smart-view-name">Preset name</label><input id="smart-view-name" maxlength="40" placeholder="e.g. Watching Sci-Fi" /><p id="smart-view-status" role="status" aria-live="polite"></p><button type="button" id="confirm-save-smart-view" class="btn btn-primary btn-full">Save preset</button></div>';
+    document.body.appendChild(smartViewDialog);
+    smartViewDialog.addEventListener('click',event=>{
+      if(event.target===smartViewDialog||event.target.closest('[data-smart-view-close]'))smartViewDialog.close();
+    });
+    document.getElementById('smart-view-name').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();document.getElementById('confirm-save-smart-view').click();}});
+    document.getElementById('confirm-save-smart-view').addEventListener('click',()=>{
+      const nameInput=document.getElementById('smart-view-name'),status=document.getElementById('smart-view-status');
+      const name=nameInput.value.trim();
+      if(!name){status.textContent='Enter a name for this preset.';return;}
+      const snapshot=currentSmartViewSnapshot();
+      const views=loadSmartViews();
+      if(views.length>=12){status.textContent='You can save up to 12 presets. Remove one first.';return;}
+      const id='sv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
+      views.push({id,name:name.slice(0,40),...snapshot});
+      if(!saveSmartViews(views)){status.textContent='Could not save this view. Check device storage and try again.';return;}
+      renderSmartViewsBar();
+      smartViewDialog.close();
+      showAppToast('Saved Smart View “'+name.slice(0,40)+'”.','success');
+    });
+  }
+  const snap=currentSmartViewSnapshot();
+  const desc=describeSmartView(snap);
+  document.getElementById('smart-view-snapshot').textContent='Saves: '+desc;
+  document.getElementById('smart-view-name').value=desc.slice(0,40);
+  document.getElementById('smart-view-status').textContent='';
+  smartViewDialog.showModal();
+  document.getElementById('smart-view-name').select();
 }

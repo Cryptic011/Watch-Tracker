@@ -458,6 +458,7 @@
         ...previous,
         ...(verified?.genres?.length?{genres:verified.genres}:{}),
         ...(verified?.runtime>0?{runtime:verified.runtime}:{}),
+        ...(verified?.seriesStatus?{seriesStatus:String(verified.seriesStatus)}:previous?.seriesStatus?{seriesStatus:String(previous.seriesStatus)}:{}),
         id,title,type,status,hideFromWeeklyReleases:type==="Film"?false:$("hide-from-weekly-releases").checked,tvmazeShowId:type==="Film"?"":(sid||""),imdbId:$("imdb-id").value||requestedImdbId,releaseYear,
         totalSeasons:total,watchedSeasons:type==="Film"?null:numOrNull("watched-seasons"),curSeason,curEp:type==="Film"?null:numOrNull("cur-ep"),
         currentSeasonEpisodeCount:type==="Film"?null:Number(airedEpisodeCounts?.[curSeason]||0)||null,currentSeasonTotalEpisodes:type==="Film"?null:Number(episodeCounts?.[curSeason]||0)||null,episodeCounts:type==="Film"?{}:episodeCounts,airedEpisodeCounts:type==="Film"?{}:airedEpisodeCounts,releasedEpisodes:type==="Film"?{}:(verified?.episodeScheduleAvailable===true?(verified.releasedEpisodes||{}):(previous?.releasedEpisodes||releasedEpisodeMap({type,airedEpisodeCounts,episodeScheduleVerified:true}))),episodeImages:type==="Film"?{}:(verified?.episodeScheduleAvailable===true?(verified.episodeImages||{}):(previous?.episodeImages||{})),episodeImagesSource:type==="Film"?"":(verified?.episodeScheduleAvailable===true?"TVMaze":previous?.episodeImagesSource||""),

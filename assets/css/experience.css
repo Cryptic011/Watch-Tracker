@@ -189,3 +189,10 @@ html:not([data-theme="light"]) .hero-copy::before{
 
 /* Detail headings wrap freely. Only fallback titles inside shelf tiles are clipped. */
 .hero-copy .gallery-art-title{overflow:visible;-webkit-line-clamp:unset}
+
+/* Recently released one-tap quick-log card button */
+.home-released-card{display:flex;flex-direction:column}
+.home-released-card .home-poster{width:100%}
+.home-released-card .home-released-check{margin-top:auto}
+.home-released-check{min-height:40px;border-radius:12px;border-color:color-mix(in srgb,var(--green) 32%,var(--border));background:color-mix(in srgb,var(--green) 10%,var(--inner));color:var(--green)}
+.home-released-check:enabled:active{background:color-mix(in srgb,var(--green) 22%,var(--inner))}

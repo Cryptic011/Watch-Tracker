@@ -486,7 +486,17 @@ function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-da
   return days||'<p class="release-empty">No releases in this date range</p>';
 }
 function releaseAgendaPrior(priorEvents,openAttribute='data-dashboard-open',progressMarkers=new Map()){
-  return `<details class="release-tba prior-releases" data-dashboard-section="prior"><summary><span>Prior Releases</span><span class="release-tba-count">${priorEvents.length}</span></summary><div class="release-tba-list">${priorEvents.map(event=>`<button type="button" class="release-tba-item" ${openAttribute}="${esc(event.item.id)}"><strong class="release-show-title"><span>${esc(event.item.title)}</span>${scheduleProgressMarker(event.item,progressMarkers)}</strong><span>${esc(event.label)} · ${esc(DASHBOARD_PRIOR_DATE_FORMATTER.format(event.date))}${event.dateOnly?' · Date only':' · '+esc(DASHBOARD_TIME_FORMATTER.format(event.date))}</span></button>`).join('')}${!priorEvents.length?'<p class="release-empty">No releases earlier this week</p>':''}</div></details>`;
+  return `<details class="release-tba prior-releases" data-dashboard-section="prior"><summary><span>Prior Releases</span><span class="release-tba-count">${priorEvents.length}</span></summary><div class="release-tba-list">${priorEvents.map(event=>{
+    const season=Number(event.season),episode=Number(event.episode);
+    const trackable=Boolean(season>0&&episode>0&&typeof isEpisodeTrackable==='function'&&isEpisodeTrackable(event.item));
+    const releases=trackable&&typeof releasedEpisodeMap==='function'?releasedEpisodeMap(event.item):{};
+    const canCheck=Boolean(trackable&&(releases[season]||[]).includes(episode));
+    const watched=canCheck&&typeof watchedEpisodeMap==='function'?(watchedEpisodeMap(event.item,releases)[season]||[]).includes(episode):false;
+    const busy=canCheck&&typeof episodeLogBusy!=='undefined'&&episodeLogBusy.has(String(event.item.id));
+    const openBtn=`<button type="button" class="release-tba-item" ${openAttribute}="${esc(event.item.id)}"><strong class="release-show-title"><span>${esc(event.item.title)}</span>${scheduleProgressMarker(event.item,progressMarkers)}</strong><span>${esc(event.label)} · ${esc(DASHBOARD_PRIOR_DATE_FORMATTER.format(event.date))}${event.dateOnly?' · Date only':' · '+esc(DASHBOARD_TIME_FORMATTER.format(event.date))}</span></button>`;
+    if(!canCheck)return openBtn;
+    return `<div class="prior-release-row">${openBtn}<button type="button" class="prior-quick-check${watched?' is-watched':''}" data-prior-toggle="${esc(event.item.id)}" data-season="${season}" data-episode="${episode}" aria-pressed="${watched}" aria-label="Mark ${esc(event.item.title)} ${esc(event.label)} ${watched?'unwatched':'watched'}"${busy?' disabled':''}>✓</button></div>`;
+  }).join('')}${!priorEvents.length?'<p class="release-empty">No releases earlier this week</p>':''}</div></details>`;
 }
 function releaseAgendaDateOnly(events){
   if(!events.length)return '';
@@ -562,6 +572,8 @@ document.getElementById('library-dashboard').addEventListener('click',event=>{
     if(next&&next.season===Number(watch.dataset.season)&&next.episode===Number(watch.dataset.episode))void toggleEpisodeWatched(item.id,next.season,next.episode);
     return;
   }
+  const priorToggle=event.target.closest('[data-prior-toggle]');
+  if(priorToggle&&!priorToggle.disabled){void toggleEpisodeWatched(priorToggle.dataset.priorToggle,Number(priorToggle.dataset.season),Number(priorToggle.dataset.episode));return;}
   const open=event.target.closest('[data-dashboard-open]');if(open)openMediaRow(open.dataset.dashboardOpen,open);
 });
 

@@ -267,3 +267,11 @@ dialog.sheet-dragging[open]::backdrop{background:transparent}
 body.spoiler-free .gallery-episode-row.is-spoiler-masked .gallery-episode-art img,
 body.spoiler-free .series-next .gallery-episode-art img{filter:blur(14px);transform:scale(1.08)}
 body.spoiler-free .gallery-episode-row.is-spoiler-masked .gallery-episode-title{font-style:italic;color:var(--muted)}
+
+/* Subtle series run-status badges (Ended / Cancelled / Hiatus) */
+.gallery-run-status{display:inline-flex;align-items:center;margin:8px 0 0 6px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--inner);color:var(--muted);font-size:.66rem;font-weight:750;letter-spacing:.02em;vertical-align:middle}
+.gallery-run-status[data-run-status="ended"]{color:var(--green);border-color:color-mix(in srgb,var(--green) 30%,transparent);background:color-mix(in srgb,var(--green) 9%,var(--card))}
+.gallery-run-status[data-run-status="cancelled"]{color:var(--red);border-color:color-mix(in srgb,var(--red) 30%,transparent);background:color-mix(in srgb,var(--red) 9%,var(--card))}
+.gallery-run-status[data-run-status="hiatus"]{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,transparent);background:color-mix(in srgb,var(--amber) 9%,var(--card))}
+.compact-library .gallery-run-status{display:none}
+.item-right .gallery-run-status{margin:0}

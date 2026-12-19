@@ -264,7 +264,7 @@ html[data-theme="light"] .settings-detail-panel>.profile-card{background:#fff}
 
 .library-filter-panel{padding:6px;border:1px solid var(--border);border-radius:18px;background:var(--card);margin-top:10px}
 .list-toolbar .library-filter-panel .filter-pills{
-  display:grid;grid-template-columns:repeat(5,minmax(4.65em,1fr));gap:0;
+  display:grid;grid-template-columns:repeat(7,minmax(4.65em,1fr));gap:0;
   background:var(--inner);padding:3px;margin:0;border-radius:14px;overflow:auto;
   font-size:clamp(.7rem,3.1vw,.84rem);isolation:isolate;position:relative;
 }
@@ -506,3 +506,34 @@ body:has(#settings-view:not(.hidden)) .quick-status{display:none}
   color:var(--red);font-weight:650;box-shadow:var(--card-shadow)
 }
 #settings-footer #logout-btn:active{background:var(--inner)}
+
+/* Filter pill steps for Paused / Dropped */
+.filter-pills:has([data-filter="Paused"].active){--step:5}
+.filter-pills:has([data-filter="Dropped"].active){--step:6}
+
+/* Smart Views (saved filter presets) */
+.smart-views-bar{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 4px 2px;border-top:1px solid var(--border);margin-top:4px}
+.smart-views-bar::-webkit-scrollbar{display:none}
+.smart-view-chip{display:inline-flex;align-items:center;flex-shrink:0;border:1px solid var(--border);border-radius:999px;background:var(--inner);overflow:hidden}
+.smart-view-chip.is-active{border-color:color-mix(in srgb,var(--blue2) 45%,transparent);background:var(--selected-bg)}
+.smart-view-pill{border:0;background:transparent;color:var(--text);font-size:.76rem;font-weight:700;min-height:30px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.smart-view-chip.is-active .smart-view-pill{color:var(--selected-text)}
+.smart-view-remove{border:0;border-left:1px solid var(--border);background:transparent;color:var(--muted);font-size:.88rem;line-height:1;min-width:26px;min-height:30px;padding:0 6px;cursor:pointer}
+.smart-view-remove:hover{color:var(--red)}
+.smart-view-save{flex-shrink:0;border:1px dashed color-mix(in srgb,var(--blue2) 45%,var(--border));border-radius:999px;background:transparent;color:var(--blue2);font-size:.76rem;font-weight:750;min-height:30px;padding:4px 11px;cursor:pointer;white-space:nowrap}
+.smart-view-save:active{background:var(--inner)}
+
+/* Storage & cache diagnostics in Sync & Offline */
+.storage-quota-wrap{display:grid;gap:6px}
+.storage-quota-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.storage-persist-badge{font-size:.7rem;font-weight:750;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--inner);color:var(--muted)}
+.storage-persist-badge:empty{display:none}
+.storage-persist-badge[data-state="ok"]{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
+.storage-diag-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0}
+.storage-diag-stat{padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--inner);display:grid;gap:2px;min-width:0}
+.storage-diag-stat strong{font-size:.9rem;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.storage-diag-stat strong[data-state="ok"]{color:var(--green)}
+.storage-diag-stat strong[data-state="attention"]{color:var(--amber)}
+.storage-diag-stat span{font-size:.72rem;color:var(--muted)}
+.storage-diag-actions{margin-top:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:390px){.storage-diag-actions{grid-template-columns:1fr}}

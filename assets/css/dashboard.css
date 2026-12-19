@@ -342,3 +342,12 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
 .stats-highlight-list{list-style:none;display:grid;gap:6px;margin:0;padding:0}
 .stats-highlight-list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-size:.85rem;text-align:left;cursor:pointer}
 .stats-highlight-list b{color:var(--blue2);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Prior Releases one-tap quick-log row */
+.prior-release-row{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+.prior-release-row:last-child{border-bottom:0}
+.prior-release-row>.release-tba-item{flex:1;min-width:0;border-top:0;border-bottom:0}
+.prior-quick-check{flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--border);border-radius:50%;background:var(--card);color:var(--muted);font-size:1rem;font-weight:800;cursor:pointer;touch-action:manipulation}
+.prior-quick-check:hover:enabled,.prior-quick-check:focus-visible{border-color:var(--green);color:var(--green)}
+.prior-quick-check.is-watched{border-color:color-mix(in srgb,var(--green) 45%,transparent);background:color-mix(in srgb,var(--green) 16%,var(--card));color:var(--green)}
+.prior-quick-check:disabled{opacity:.5;cursor:default}
