@@ -36,12 +36,133 @@
     for(const char of key)hash=BigInt.asUintN(64,(hash^BigInt(char.codePointAt(0)))*1099511628211n);
     return 'trakt:long:'+hash.toString(16).padStart(16,'0');
   }
+  function mapExternalStatus(raw){
+    const s=String(raw||'').toLowerCase().replace(/[^a-z]/g,'');
+    if(s==='watching'||s==='current')return 'Watching';
+    if(s==='completed'||s==='watched')return 'Watched';
+    if(s==='hold'||s==='onhold'||s==='paused')return 'Paused';
+    if(s==='dropped'||s==='notinteresting')return 'Dropped';
+    return 'Planned';
+  }
+  function isLetterboxdCSV(rows,filename){
+    if(!Array.isArray(rows)||!rows.length)return false;
+    const sample=rows[0]||{};
+    return 'letterboxd_uri' in sample||('watched_date' in sample&&'name' in sample)||/letterboxd/i.test(filename)||(/^(?:watched|diary|ratings|reviews|watchlist)\.csv$/i.test(String(filename).split('/').pop()||'')&&'name' in sample);
+  }
+  function parseLetterboxd(rows,filename){
+    const base=String(filename||'').split('/').pop()||'';
+    const isWatchlist=/watchlist/i.test(base)||/(?:^|\/)lists\//i.test(filename);
+    const listMatch=String(filename||'').match(/(?:^|\/)lists\/([^/]+)\.csv$/i);
+    const listName=listMatch?decodeURIComponent(listMatch[1]).replace(/[-_]+/g,' ').trim().slice(0,40):'';
+    const groups=new Map();let skipped=0;
+    for(const row of rows){
+      const title=String(row.name||row.title||'').trim();
+      if(!title||title.length>300){skipped++;continue;}
+      const year=String(row.year||'').slice(0,4);
+      const rawImdb=String(row.imdbid||row.imdb_id||row.imdb||'').trim().toLowerCase();
+      const imdb=/^tt\d{5,12}$/.test(rawImdb)?rawImdb:'';
+      const tmdb=String(row.tmdbid||row.tmdb_id||'').trim();
+      const key='Film:'+(imdb?'imdb:'+imdb:tmdb?'tmdb:'+tmdb:'title:'+title.toLowerCase()+':'+year);
+      let item=groups.get(key);
+      if(!item){
+        item={id:importId('lb:'+key),title,type:'Film',status:isWatchlist?'Planned':'Watched',imdbId:imdb,tmdbId:tmdb||null,releaseYear:year,createdAt:row.date?String(row.date).slice(0,10)+'T12:00:00Z':new Date().toISOString(),watchedEpisodes:{},episodeHistory:[],lists:[],rewatchCount:0};
+        groups.set(key,item);
+      }
+      const dateStr=String(row.watched_date||row.date||'').slice(0,10);
+      if(!isWatchlist&&/^\d{4}-\d{2}-\d{2}$/.test(dateStr)){item.date=dateStr;item.status='Watched';}
+      const r10=Number(row.rating10||row.rating_10),r5=Number(row.rating);
+      if(Number.isFinite(r10)&&r10>0)item.personalRating=Math.min(10,Math.max(1,Math.round(r10)));
+      else if(Number.isFinite(r5)&&r5>0)item.personalRating=Math.min(10,Math.max(1,Math.round(r5*2)));
+      if(/^(?:yes|true|1)$/i.test(String(row.rewatch||'').trim()))item.rewatchCount=(item.rewatchCount||0)+1;
+      if(row.review&&String(row.review).trim())item.notes=String(row.review).trim().slice(0,4000);
+      if(row.tags){
+        for(const tag of String(row.tags).split(',').map(t=>t.trim().slice(0,40)).filter(Boolean))if(!item.lists.includes(tag)&&item.lists.length<20)item.lists.push(tag);
+      }
+      if(listName&&!item.lists.includes(listName)&&item.lists.length<20)item.lists.push(listName);
+    }
+    if(!groups.size)throw Error('No supported films were found in this Letterboxd export.');
+    return {items:[...groups.values()],skipped,source:'Letterboxd'};
+  }
+  function isSimklJSON(input,filename){
+    if(!input||typeof input!=='object'||Array.isArray(input))return false;
+    const hasBucket=['movies','shows','anime'].some(k=>Array.isArray(input[k]));
+    if(!hasBucket)return false;
+    return /simkl/i.test(filename)||['movies','shows','anime'].some(k=>Array.isArray(input[k])&&input[k].some(r=>r&&(r.show?.ids?.simkl||r.movie?.ids?.simkl||r.anime?.ids?.simkl||r.ids?.simkl||r.user_rating!==undefined||r.memo!==undefined||r.memos!==undefined)));
+  }
+  function parseSimkl(input){
+    const groups=new Map();let skipped=0;
+    const buckets=[['movies','Film'],['shows','Series'],['anime','Anime']];
+    for(const [bucket,defaultType] of buckets){
+      const rows=Array.isArray(input[bucket])?input[bucket]:[];
+      for(const row of rows){
+        if(!row||typeof row!=='object'){skipped++;continue;}
+        const meta=row.show||row.movie||row.anime||row;
+        const title=String(meta.title||row.title||'').trim();
+        if(!title||title.length>300){skipped++;continue;}
+        const ids=meta.ids||row.ids||{};
+        const rawImdb=String(ids.imdb||'').trim().toLowerCase(),imdb=/^tt\d{5,12}$/.test(rawImdb)?rawImdb:'';
+        const simkl=String(ids.simkl||'').trim(),tvdb=Number(ids.tvdb||0);
+        const year=String(meta.year||row.year||'').slice(0,4);
+        const key=defaultType+':'+(imdb?'imdb:'+imdb:simkl?'simkl:'+simkl:tvdb?'tvdb:'+tvdb:'title:'+title.toLowerCase()+':'+year);
+        const item={id:importId('simkl:'+key),title,type:defaultType,status:mapExternalStatus(row.status),imdbId:imdb,tvdbId:tvdb||null,simklId:simkl||null,releaseYear:year,createdAt:row.added_to_watchlist_at||row.last_watched_at||new Date().toISOString(),watchedEpisodes:{},episodeHistory:[],lists:[]};
+        if(row.last_watched_at)item.date=String(row.last_watched_at).slice(0,10);
+        const rating=Number(row.user_rating);
+        if(Number.isFinite(rating)&&rating>0)item.personalRating=Math.min(10,Math.max(1,Math.round(rating)));
+        const memo=typeof row.memo==='string'?row.memo:(Array.isArray(row.memos)?row.memos.map(m=>typeof m==='string'?m:m?.text||'').filter(Boolean).join('\n'):'');
+        if(memo.trim())item.notes=memo.trim().slice(0,4000);
+        if(defaultType!=='Film'&&Array.isArray(row.seasons)){
+          for(const season of row.seasons){
+            const sNum=Number(season?.number);if(!Number.isInteger(sNum)||sNum<1)continue;
+            for(const ep of Array.isArray(season?.episodes)?season.episodes:[]){
+              const eNum=Number(ep?.number);if(!Number.isInteger(eNum)||eNum<1)continue;
+              (item.watchedEpisodes[sNum]||(item.watchedEpisodes[sNum]=[])).push(eNum);
+              const ts=ep?.watched_at||row.last_watched_at||'';
+              item.episodeHistory.push({id:`simkl:${sNum}:${eNum}:${ts}`,season:sNum,episode:eNum,kind:'mark',watchedAt:ts});
+              if(ts&&Date.parse(ts)>Date.parse(item.lastEpisodeWatchedAt||'1970-01-01'))item.lastEpisodeWatchedAt=ts;
+            }
+          }
+        }
+        groups.set(key,item);
+      }
+    }
+    if(!groups.size)throw Error('No supported titles were found in this Simkl export.');
+    return {items:[...groups.values()],skipped,source:'Simkl'};
+  }
+  function isSimklCSV(rows,filename){
+    if(!Array.isArray(rows)||!rows.length)return false;
+    const sample=rows[0]||{};
+    return 'simkl_id' in sample||(/simkl/i.test(filename)&&'title' in sample);
+  }
+  function parseSimklCSV(rows){
+    const groups=new Map();let skipped=0;
+    for(const row of rows){
+      const title=String(row.title||row.name||'').trim();
+      if(!title||title.length>300){skipped++;continue;}
+      const rawType=String(row.type||row.media_type||'').toLowerCase();
+      const type=rawType.includes('anime')?'Anime':/show|tv|series/.test(rawType)?'Series':'Film';
+      const rawImdb=String(row.imdb_id||row.imdb||'').trim().toLowerCase(),imdb=/^tt\d{5,12}$/.test(rawImdb)?rawImdb:'';
+      const simkl=String(row.simkl_id||'').trim(),year=String(row.year||'').slice(0,4);
+      const key=type+':'+(imdb?'imdb:'+imdb:simkl?'simkl:'+simkl:'title:'+title.toLowerCase()+':'+year);
+      const item={id:importId('simkl:'+key),title,type,status:mapExternalStatus(row.status),imdbId:imdb,simklId:simkl||null,releaseYear:year,createdAt:new Date().toISOString(),watchedEpisodes:{},episodeHistory:[],lists:[]};
+      if(row.last_watched_at||row.watched_date)item.date=String(row.last_watched_at||row.watched_date).slice(0,10);
+      const rating=Number(row.user_rating||row.rating);
+      if(Number.isFinite(rating)&&rating>0)item.personalRating=Math.min(10,Math.max(1,Math.round(rating)));
+      if(row.memo||row.notes)item.notes=String(row.memo||row.notes).trim().slice(0,4000);
+      groups.set(key,item);
+    }
+    if(!groups.size)throw Error('No supported titles were found in this Simkl CSV export.');
+    return {items:[...groups.values()],skipped,source:'Simkl'};
+  }
   function parse(text,filename='export.json'){
-    const input=/\.csv$/i.test(filename)?csvRows(text):JSON.parse(text);
+    const isCSV=/\.csv$/i.test(filename);
+    const input=isCSV?csvRows(text):JSON.parse(text);
     if(input?.format==='watchlog-library-backup'){
       if(input.version!==1||!Array.isArray(input.items)||input.items.some(item=>!item||typeof item.title!=='string'||!item.title.trim()))throw Error('This is not a supported Watch Tracker backup.');
-      return {items:input.items,skipped:0};
+      return {items:input.items,skipped:0,source:'Watch Tracker'};
     }
+    if(isCSV&&isLetterboxdCSV(input,filename))return parseLetterboxd(input,filename);
+    if(isCSV&&isSimklCSV(input,filename))return parseSimklCSV(input);
+    if(!isCSV&&isSimklJSON(input,filename))return parseSimkl(input);
     const groups=new Map();let skipped=0;
     for(const {row,label}of rowsFrom(input,filename)){
       if(!row||typeof row!=='object'||Array.isArray(row)){skipped++;continue;}
@@ -72,7 +193,7 @@
       if(row.list?.name)item.lists.push(String(row.list.name).slice(0,40));
     }
     if(!groups.size)throw Error('No supported shows or films were found.');
-    return {items:[...groups.values()],skipped};
+    return {items:[...groups.values()],skipped,source:'Trakt'};
   }
   async function readFiles(files){
     const exports=[];
@@ -136,16 +257,36 @@
     try{
       if(!active())return;
       if(files.reduce((total,file)=>total+file.size,0)>20*1024*1024)throw Error('Choose export files totalling under 20 MB.');
-      const imported=[];
+      const imported=[],sources=new Set(),byKey=new Map();
+      const mergeKey=item=>item.type+':'+(item.imdbId?'imdb:'+item.imdbId:item.title.toLowerCase()+':'+(item.releaseYear||''));
       for(const file of await readFiles(files)){
         if(!active())return;
-        try{const text=await file.text();if(!active())return;for(const item of parse(text,file.name).items)imported.push(item);}
-        catch(error){if(!/No titles|No supported|not a Trakt export/.test(error.message))throw error;}
+        try{
+          const text=await file.text();if(!active())return;
+          const result=parse(text,file.name);
+          if(result.source)sources.add(result.source);
+          for(const item of result.items){
+            const k=mergeKey(item),prev=byKey.get(k);
+            if(!prev){byKey.set(k,item);continue;}
+            const status=prev.status==='Watched'||item.status==='Watched'?'Watched':(prev.status==='Paused'||prev.status==='Dropped')?prev.status:(item.status==='Paused'||item.status==='Dropped')?item.status:prev.status||item.status;
+            const lists=[...new Set([...(prev.lists||[]),...(item.lists||[])])].slice(0,20);
+            const personalRating=Number(item.personalRating)>0?item.personalRating:(prev.personalRating??null);
+            const rewatchCount=(Number(prev.rewatchCount)||0)+(Number(item.rewatchCount)||0);
+            const notes=item.notes&&(!prev.notes||item.notes.length>prev.notes.length)?item.notes:prev.notes;
+            // A watchlist file may follow a history file for the same show.
+            const watchedEpisodes=mergeEpisodeSetChanges({},prev.watchedEpisodes,item.watchedEpisodes);
+            const episodeHistory=mergeEpisodeHistory([],prev.episodeHistory,item.episodeHistory);
+            byKey.set(k,{...prev,...item,status,lists,personalRating,rewatchCount,watchedEpisodes,episodeHistory,...(notes?{notes}:{}),date:item.date||prev.date});
+          }
+        }catch(error){if(!/No titles|No supported|not a Trakt export/.test(error.message))throw error;}
       }
+      imported.push(...byKey.values());
       if(!active())return;
       if(!imported.length)throw Error('No supported shows or films were found in these exports.');
       pending=deduplicateLibrary(imported).items;owner=account;generation=sessionGeneration;
-      dialog.querySelector('[data-trakt-summary]').textContent=pending.length+' titles found. Existing watch progress is merged, and matching titles are kept together.';
+      const ratedCount=pending.filter(i=>Number(i.personalRating)>0).length;
+      const sourceLabel=sources.size?[...sources].join(', '):'export';
+      dialog.querySelector('[data-trakt-summary]').textContent=`${pending.length} titles found (${sourceLabel})${ratedCount?' · '+ratedCount+' rated':''}. Existing watch progress is merged, and matching titles are kept together.`;
       dialog.querySelector('[data-trakt-preview]').textContent=pending.slice(0,12).map(item=>item.title+' · '+item.type).join(' • ');
       dialog.querySelector('[data-trakt-status]').textContent='';
       dialog.showModal();

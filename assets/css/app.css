@@ -450,6 +450,12 @@ html:not([data-theme="light"]) :is(.btn-secondary,.release-card,.app-toast:not(.
 #settings-footer .whats-new-button{margin:0}
 #settings-footer #logout-btn{min-height:48px;margin:0}
 
+/* Paused / Dropped status colors & scrollable filter pills */
+.badge.paused{color:var(--amber)}
+.badge.dropped{color:var(--red)}
+.filter-pills{overflow-x:auto;scrollbar-width:none}
+.filter-pills::-webkit-scrollbar{display:none}
+
 /* Grouped iOS-style Settings layout */
 body:has(#settings-view:not(.hidden)) .quick-status{display:none}
 #settings-view{padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}

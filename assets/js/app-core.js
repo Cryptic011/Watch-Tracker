@@ -274,7 +274,7 @@
   settingsView.appendChild(maintenanceAdminSection);
   const reminderActivitySection=document.getElementById("private-reminder-history");
   if(reminderActivitySection)document.querySelector('#settings-view [data-settings-panel="reminders"]')?.appendChild(reminderActivitySection);
-  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h4>Library backup</h4><p class="small-note">Import Trakt ZIP, JSON or CSV exports, or a Watch Tracker export. Export your library and watched history for safekeeping.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
+  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h4>Library backup</h4><p class="small-note">Import Trakt, Letterboxd, Simkl or Watch Tracker exports (ZIP, JSON or CSV). Export JSON, CSV or an .ics release calendar.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export JSON backup</button><button id="export-library-csv" class="btn btn-secondary btn-full" type="button">Export CSV spreadsheet</button><button id="export-library-ics" class="btn btn-secondary btn-full" type="button">Export release calendar (.ics)</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
   $("settings-data-card").appendChild(backupSection);
   $("choose-library-backup").addEventListener('click',()=>$("import-library-backup").click());
   const whatsNewButton=document.createElement("button");
@@ -282,7 +282,7 @@
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");
   const buildBadge=document.getElementById("quick-build")?.textContent?.trim()||"";
   whatsNewButton.innerHTML='<span><strong>Changelog</strong><small>Pushes, fixes and deployment results</small></span><span class="settings-row-trailing"><span class="settings-row-meta" data-settings-meta="changelog"></span><span class="settings-chevron" aria-hidden="true">›</span></span>';
-  const changelogMeta=whatsNewButton.querySelector('[data-settings-meta="changelog"]');
+  const changelogMeta=whatsNewButton.querySelector?.('[data-settings-meta="changelog"]');
   if(changelogMeta&&buildBadge)changelogMeta.textContent=buildBadge;
   $("logout-btn").before(whatsNewButton);
   const changelogDialog=document.createElement("dialog");

@@ -570,3 +570,181 @@ function airingSoonTimeline(events){
   return rows.length?`<section class="home-section airing-soon"><header><h2>Airing soon</h2><button type="button" data-open-agenda>Calendar <span aria-hidden="true">›</span></button></header>
     <div class="airing-list">${rows.join('')}</div></section>`:'';
 }
+
+function collectWatchYears(items){
+  const years=new Set();
+  const add=value=>{
+    const time=typeof value==='number'?value:Date.parse(String(value||''));
+    if(!Number.isFinite(time))return;
+    const year=new Date(time).getUTCFullYear();
+    if(year>=1900&&year<=2100)years.add(year);
+  };
+  for(const item of Array.isArray(items)?items:[]){
+    if(!item)continue;
+    for(const event of Array.isArray(item.episodeHistory)?item.episodeHistory:[]){
+      if(event&&event.kind!=='unmark')add(event.watchedAt);
+    }
+    if(item.type==='Film'&&item.status==='Watched')add(item.date||item.updatedAt||item.createdAt);
+    add(item.createdAt);
+  }
+  return [...years].sort((a,b)=>b-a);
+}
+
+function buildYearStats(items,yearFilter='all'){
+  const rows=Array.isArray(items)?items:[];
+  const targetYear=yearFilter==='all'?null:Number(yearFilter);
+  const monthlyEpisodes=Array(12).fill(0),monthlyFilms=Array(12).fill(0);
+  const genreMap=new Map(),platformMap=new Map();
+  const statusCounts={Watched:0,Watching:0,Planned:0,Paused:0,Dropped:0};
+  let episodesLogged=0,filmsWatched=0,totalMinutes=0,totalRewatches=0,ratingSum=0,ratingCount=0;
+  let totalReleasedEpisodes=0,totalWatchedEpisodes=0;
+  const topRated=[],mostRewatched=[];
+  const yearOf=value=>{
+    const time=typeof value==='number'?value:Date.parse(String(value||''));
+    if(!Number.isFinite(time))return null;
+    const d=new Date(time);
+    return {year:d.getUTCFullYear(),month:d.getUTCMonth()};
+  };
+  for(const item of rows){
+    if(!item)continue;
+    const normStatus=item.status==='Saved'?'Planned':(item.status||'Planned');
+    if(Object.prototype.hasOwnProperty.call(statusCounts,normStatus))statusCounts[normStatus]++;
+    const mins=typeof viewingMinutes==='function'?viewingMinutes(item):(item.type==='Film'?110:45);
+    const rewatches=Math.max(0,Math.floor(Number(item.rewatchCount)||0));
+    totalRewatches+=rewatches;
+    if(rewatches>0)mostRewatched.push({id:item.id,title:item.title,count:rewatches,type:item.type});
+    const rating=Number(item.personalRating);
+    if(Number.isFinite(rating)&&rating>0){
+      const clamped=Math.min(10,Math.max(1,rating));
+      ratingSum+=clamped;ratingCount++;
+      topRated.push({id:item.id,title:item.title,rating:clamped,type:item.type});
+    }
+    const platformName=String(item.platform||'').trim()||'Unspecified';
+    if(!platformMap.has(platformName))platformMap.set(platformName,{name:platformName,titles:0,watched:0,active:0,minutes:0});
+    const plat=platformMap.get(platformName);
+    plat.titles++;
+    if(normStatus==='Watching')plat.active++;
+    if(normStatus==='Watched')plat.watched++;
+    const rawGenres=item.genres?.length?item.genres:item.verifiedDetails?.genres||item.genre||'';
+    const genreList=(Array.isArray(rawGenres)?rawGenres:String(rawGenres).split(/[,|]/)).map(g=>String(g?.name||g||'').trim()).filter(Boolean);
+    let itemCounted=0;
+    if(item.type==='Film'){
+      if(normStatus==='Watched'){
+        const d=yearOf(item.date||item.updatedAt||item.createdAt);
+        if(targetYear===null||(d&&d.year===targetYear)){
+          filmsWatched++;totalMinutes+=mins;plat.minutes+=mins;itemCounted=1;
+          if(d)monthlyFilms[d.month]++;
+        }
+      }
+      totalReleasedEpisodes+=1;
+      if(normStatus==='Watched')totalWatchedEpisodes+=1;
+    }else if(isEpisodeTrackable(item)){
+      const releases=releasedEpisodeMap(item),watched=watchedEpisodeMap(item,releases);
+      for(const eps of Object.values(releases))if(Array.isArray(eps))totalReleasedEpisodes+=eps.length;
+      let watchedTotal=0;
+      for(const eps of Object.values(watched))if(Array.isArray(eps))watchedTotal+=eps.length;
+      totalWatchedEpisodes+=watchedTotal;
+      if(targetYear===null){
+        episodesLogged+=watchedTotal;
+        const m=watchedTotal*mins;totalMinutes+=m;plat.minutes+=m;itemCounted=watchedTotal;
+        for(const event of Array.isArray(item.episodeHistory)?item.episodeHistory:[]){
+          if(!event||event.kind==='unmark')continue;
+          const d=yearOf(event.watchedAt);
+          if(d)monthlyEpisodes[d.month]++;
+        }
+      }else{
+        const seenEvents=new Set();
+        let yearEps=0;
+        for(const event of Array.isArray(item.episodeHistory)?item.episodeHistory:[]){
+          if(!event||event.kind==='unmark')continue;
+          const d=yearOf(event.watchedAt);
+          if(!d||d.year!==targetYear)continue;
+          const ek=event.season+':'+event.episode;
+          if(seenEvents.has(ek))continue;
+          seenEvents.add(ek);
+          yearEps++;monthlyEpisodes[d.month]++;
+        }
+        episodesLogged+=yearEps;
+        const m=yearEps*mins;totalMinutes+=m;plat.minutes+=m;itemCounted=yearEps;
+      }
+    }
+    if(targetYear===null||itemCounted>0){
+      for(const genre of genreList){
+        if(!genreMap.has(genre))genreMap.set(genre,{name:genre,count:0,minutes:0});
+        const g=genreMap.get(genre);g.count++;g.minutes+=itemCounted*mins;
+      }
+    }
+  }
+  const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const monthly=monthlyEpisodes.map((episodes,i)=>({month:monthNames[i],episodes,films:monthlyFilms[i],total:episodes+monthlyFilms[i]}));
+  const busiest=monthly.reduce((best,cur)=>cur.total>(best?.total||0)?cur:best,null);
+  const genres=[...genreMap.values()].sort((a,b)=>b.count-a.count||b.minutes-a.minutes).slice(0,8);
+  const platforms=[...platformMap.values()].sort((a,b)=>b.minutes-a.minutes||b.titles-a.titles).slice(0,10);
+  topRated.sort((a,b)=>b.rating-a.rating||String(a.title).localeCompare(String(b.title)));
+  mostRewatched.sort((a,b)=>b.count-a.count||String(a.title).localeCompare(String(b.title)));
+  const completionRate=totalReleasedEpisodes?Math.round((totalWatchedEpisodes/totalReleasedEpisodes)*100):0;
+  return {
+    year:yearFilter,libraryCount:rows.length,episodesLogged,filmsWatched,totalMinutes,
+    completionRate,totalRewatches,avgRating:ratingCount?ratingSum/ratingCount:0,ratingCount,
+    statusCounts,monthly,busiestMonth:busiest?.total?busiest:null,genres,platforms,
+    topRated:topRated.slice(0,5),mostRewatched:mostRewatched.slice(0,5)
+  };
+}
+
+let statsDialog=null;
+function renderStatsDialogBody(year='all'){
+  if(!statsDialog)return;
+  const years=collectWatchYears(mediaItems);
+  const data=buildYearStats(mediaItems,year);
+  const maxMonth=Math.max(1,...data.monthly.map(m=>m.total));
+  const maxGenre=Math.max(1,...data.genres.map(g=>g.count));
+  const maxPlat=Math.max(1,...data.platforms.map(p=>p.minutes||p.titles));
+  const yearOptions=`<option value="all"${year==='all'?' selected':''}>All time</option>`+years.map(y=>`<option value="${y}"${String(year)===String(y)?' selected':''}>${y}</option>`).join('');
+  const monthsHTML=data.monthly.map(m=>`<div class="stats-month-col" title="${m.month}: ${m.episodes} ep, ${m.films} film(s)"><div class="stats-month-track"><span class="stats-month-bar" style="--pct:${Math.round(m.total*100/maxMonth)}%"></span></div><small>${m.month}</small></div>`).join('');
+  const genreHTML=data.genres.length?data.genres.map(g=>`<div class="stats-bar-row"><div class="stats-bar-label"><span>${esc(g.name)}</span><b>${g.count}</b></div><div class="stats-bar-track"><span class="stats-bar-fill" style="--pct:${Math.round(g.count*100/maxGenre)}%"></span></div></div>`).join(''):'<p class="dashboard-note">Genre data appears as title details are refreshed.</p>';
+  const platHTML=data.platforms.length?data.platforms.map(p=>{
+    const pct=Math.round(((p.minutes||p.titles)/maxPlat)*100);
+    const hours=p.minutes?durationLabel(p.minutes):'0m';
+    return `<div class="stats-bar-row"><div class="stats-bar-label"><span>${esc(p.name)}</span><b>${p.titles} title${p.titles===1?'':'s'} · ${hours}</b></div><div class="stats-bar-track"><span class="stats-bar-fill stats-bar-platform" style="--pct:${pct}%"></span></div></div>`;
+  }).join(''):'<p class="dashboard-note">Add platforms to titles to see streaming service usage.</p>';
+  const ratedHTML=data.topRated.length?`<ul class="stats-highlight-list">${data.topRated.map(row=>`<li><button type="button" data-stats-open="${esc(row.id)}"><span>${esc(row.title)}</span><b>★ ${row.rating}/10</b></button></li>`).join('')}</ul>`:'<p class="dashboard-note">Rate shows and films (1–10) to see your top picks.</p>';
+  const rewatchHTML=data.mostRewatched.length?`<ul class="stats-highlight-list">${data.mostRewatched.map(row=>`<li><button type="button" data-stats-open="${esc(row.id)}"><span>${esc(row.title)}</span><b>${row.count}×</b></button></li>`).join('')}</ul>`:'<p class="dashboard-note">Increment rewatch counts on favourite films or series to track them here.</p>';
+  const statusHTML=Object.entries(data.statusCounts).map(([label,count])=>`<span class="badge ${label.toLowerCase()}">${label}: ${count}</span>`).join('');
+  statsDialog.querySelector('[data-stats-body]').innerHTML=`
+    <div class="stats-toolbar"><label for="stats-year-select">Period</label><select id="stats-year-select">${yearOptions}</select></div>
+    <div class="stats-kpis">
+      <div class="watch-stat"><strong>${durationLabel(data.totalMinutes)}</strong><span>Estimated watch time</span></div>
+      <div class="watch-stat"><strong>${data.completionRate}%</strong><span>Completion rate</span></div>
+      <div class="watch-stat"><strong>${data.episodesLogged}</strong><span>Episodes logged</span></div>
+      <div class="watch-stat"><strong>${data.filmsWatched}</strong><span>Films watched</span></div>
+      <div class="watch-stat"><strong>${data.ratingCount?data.avgRating.toFixed(1)+'/10':'—'}</strong><span>Avg personal rating</span></div>
+      <div class="watch-stat"><strong>${data.totalRewatches}×</strong><span>Total rewatches</span></div>
+    </div>
+    <section class="stats-panel"><h3>Status breakdown</h3><div class="stats-status-row">${statusHTML}</div></section>
+    <section class="stats-panel"><h3>Monthly activity${data.busiestMonth?` · Peak ${data.busiestMonth.month} (${data.busiestMonth.total})`:''}</h3><div class="stats-month-chart" role="img" aria-label="Monthly watch activity bar chart">${monthsHTML}</div></section>
+    <section class="stats-panel"><h3>Streaming service usage</h3><div class="stats-bar-list">${platHTML}</div></section>
+    <section class="stats-panel"><h3>Top genres</h3><div class="stats-bar-list">${genreHTML}</div></section>
+    <section class="stats-panel"><h3>Top rated</h3>${ratedHTML}</section>
+    <section class="stats-panel"><h3>Most rewatched</h3>${rewatchHTML}</section>`;
+}
+
+function openStatsDialog(year='all'){
+  if(!statsDialog){
+    statsDialog=document.createElement('dialog');
+    statsDialog.id='stats-dialog';
+    statsDialog.className='changelog-dialog stats-dialog';
+    statsDialog.setAttribute('aria-labelledby','stats-dialog-title');
+    statsDialog.innerHTML='<header class="changelog-heading"><h2 id="stats-dialog-title">Stats &amp; Year in Review</h2><button class="close-btn" type="button" data-stats-close aria-label="Close statistics">×</button></header><div class="changelog-body" data-stats-body></div>';
+    document.body.append(statsDialog);
+    statsDialog.addEventListener('click',event=>{
+      if(event.target===statsDialog||event.target.closest('[data-stats-close]')){statsDialog.close();return;}
+      const openBtn=event.target.closest('[data-stats-open]');
+      if(openBtn){statsDialog.close();openMediaRow(openBtn.dataset.statsOpen,openBtn);}
+    });
+    statsDialog.addEventListener('change',event=>{
+      if(event.target.id==='stats-year-select')renderStatsDialogBody(event.target.value);
+    });
+  }
+  renderStatsDialogBody(year);
+  if(!statsDialog.open)statsDialog.showModal();
+}

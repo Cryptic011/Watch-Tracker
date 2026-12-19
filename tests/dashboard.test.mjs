@@ -662,3 +662,24 @@ test('Cached episode normalization respects edits and checks availability again 
  item.releasedEpisodes[1][0]=4;
  assert.deepEqual(Array.from(c.releasedEpisodeMap(item)[1]),[1,4]);
 });
+test('Year in Review filters monthly viewing by watch date',()=>{
+ const c=app();
+ vm.runInContext(extractFunction(html,'buildYearStats'),c);
+ const stats=c.buildYearStats([{type:'Film',title:'A',date:'2026-02-01',status:'Watched',personalRating:8,rewatchCount:2},{type:'Film',title:'B',date:'2025-04-01',status:'Watched'}],'2026');
+ assert.equal(stats.filmsWatched,1);
+ assert.equal(stats.monthly[1].films,1);
+ assert.equal(stats.monthly[3].films,0);
+ assert.equal(stats.avgRating,8);
+ assert.equal(stats.totalRewatches,2);
+});
+test('Calendar export uses midnight for films and escapes titles, CSV protects formula cells',()=>{
+ const c=app();
+ c.TextEncoder=TextEncoder;
+ vm.runInContext(['icsFold','icsEscape','icsStamp','buildReleaseICS','csvCell','buildLibraryCSV'].map(name=>extractFunction(html,name)).join('\n'),c);
+ const film={id:'1',type:'Film',title:'A, B',filmReleaseDate:'2026-12-19'};
+ const {ics,count}=c.buildReleaseICS([film],new Date('2026-12-18'));
+ assert.equal(count,1);
+ assert.ok(ics.includes('DTSTART:20261219T000000Z'));
+ assert.ok(ics.includes('SUMMARY:A\\, B'));
+ assert.ok(c.buildLibraryCSV([{...film,title:'=123'}]).includes('"\'=123"'));
+});

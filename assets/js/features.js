@@ -30,7 +30,9 @@ function libraryContinueRows(items,scopeIncludes,filter,expanded,visible=true,li
   let total=0;
   if(!visible)return{rows,total};
   for(const item of items){
-    if(!scopeIncludes(item)||item.archived===true||!isEpisodeTrackable(item)||(filter!=='All'&&item.status!==filter))continue;
+    if(!scopeIncludes(item)||item.archived===true||!isEpisodeTrackable(item))continue;
+    if(filter==='All'&&(item.status==='Paused'||item.status==='Dropped'))continue;
+    if(filter!=='All'&&item.status!==filter)continue;
     const releases=releasedEpisodeMap(item),watched=watchedEpisodeMap(item,releases),next=nextWatchEpisode(item,releases,watched);
     if(!next||!(item.status==='Watching'||Object.values(watched).some(episodes=>episodes.length)))continue;
     total++;
@@ -170,7 +172,7 @@ function setupViewer(){
     });
   }
   box.innerHTML='<h3>Viewing preferences</h3><label>Open on <select data-pref="start">'+Object.entries(viewerTabs).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>'+
-    [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<h3>Tab order</h3><div id="viewer-order"></div>';
+    [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed'],['spoilerFree','Spoiler-free mode (blur unwatched episodes)']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<h3>Tab order</h3><div id="viewer-order"></div>';
   for(const input of box.querySelectorAll('[data-pref]')){
     const value=viewerPrefs[input.dataset.pref];
     if(input.type==='checkbox')input.checked=!!value;else input.value=Object.hasOwn(viewerTabs,value)?value:'library';
@@ -179,6 +181,7 @@ function setupViewer(){
 }
 function applyViewer(){
   document.body.classList.toggle('compact-library',!!viewerPrefs.compact);
+  document.body.classList.toggle('spoiler-free',!!viewerPrefs.spoilerFree);
   const order=[...new Set([...(Array.isArray(viewerPrefs.order)?viewerPrefs.order:[]),...PRIMARY_TAB_ORDER])].filter(k=>PRIMARY_TAB_ORDER.includes(k));
   tabBtns.sort((a,b)=>order.indexOf(a.dataset.tab)-order.indexOf(b.dataset.tab));
   bottomTabs.append(...tabBtns);
@@ -209,7 +212,8 @@ function viewerProgress(item){
 }
 function progressStrip(item){
   const {total,done}=viewerProgress(item);
-  return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress><small class="watch-copy">${total?Math.round(done/total*100)+"% · "+(total-done)+" left":"No released episodes"}</small>`;
+  const left=Math.max(0,total-done),est=left&&typeof viewingMinutes==='function'?' · ~'+durationLabel(left*viewingMinutes(item)):'';
+  return `<progress class="watch-meter" aria-label="Episodes watched" value="${done}" max="${total||1}"></progress><small class="watch-copy">${total?Math.round(done/total*100)+"% · "+left+" left"+est:"No released episodes"}</small>`;
 }
 function lastViewed(item){
   if(item.type==='Film')return item.status==='Watched'?toMillis(item.date):0;

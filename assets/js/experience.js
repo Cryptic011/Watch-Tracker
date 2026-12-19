@@ -56,7 +56,7 @@ function homeShelfData(sourceItems){
     const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
     const weight=1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0);
     insertHomeTopRow(seeds,item,{weight,added},32,(left,right)=>right.weight-left.weight||right.added-left.added);
-    if(!trackable)continue;
+    if(!trackable||item.status==='Paused'||item.status==='Dropped')continue;
     const activity=homeActivityTime(item);
     if(!activity)continue;
     const next=nextWatchEpisode(item);
@@ -89,7 +89,7 @@ function renderHomeDashboard(){
   const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
   const ring=(n,total)=>`<i class="stat-ring" aria-hidden="true" style="--share:${Math.round(n*100/(total||1))}%"></i>`;
   const summary=items.length?`<section class="home-stats" aria-label="Library overview">
-    <div class="stats-heading"><span>Library overview</span><span><strong>${items.length}</strong> in library</span></div>
+    <button type="button" class="stats-heading stats-heading-button" data-open-stats aria-label="Open Stats and Year in Review"><span>Library overview · Stats &amp; Year in Review</span><span><strong>${items.length}</strong> in library <b aria-hidden="true">›</b></span></button>
     <div class="watch-stat stat-active"><strong>${watching}</strong>${ring(watching,shows)}<span>Active shows</span></div>
     <div class="watch-stat stat-watched"><strong>${watchedCount}</strong>${ring(watchedCount,items.length)}<span>Total watched</span></div>
     <div class="watch-stat stat-episodes"><b>${logged}</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="m9 10 2 2 4-4M8 21h8"/></svg><span>Episodes logged</span></div>
@@ -104,7 +104,10 @@ function renderHomeDashboard(){
     cached?.signature===signature?'No new recommendations match your library yet.':'Finding shows based on your library…';
   const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty" aria-busy="${finding}">${recommendationStatus}</p>`;
   const lead=continued[0],next=lead?.rank.next;
-  const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${window.WatchLogGallery.poster(lead.item)}<strong>${esc(lead.item.title)}</strong></button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
+  const leadProgress=lead&&typeof viewerProgress==='function'?viewerProgress(lead.item):null;
+  const leadLeft=leadProgress?Math.max(0,leadProgress.total-leadProgress.done):0;
+  const leadCatchUp=leadLeft&&typeof viewingMinutes==='function'&&typeof durationLabel==='function'?`<small class="watch-copy">${leadLeft} left · ~${durationLabel(leadLeft*viewingMinutes(lead.item))}</small>`:'';
+  const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${window.WatchLogGallery.poster(lead.item)}<strong>${esc(lead.item.title)}</strong>${leadCatchUp}</button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
   const fresh=new Map();
   for(let i=schedule.length-1;i>=0&&fresh.size<12;i--){
     const event=schedule[i];
@@ -135,6 +138,7 @@ function renderHomeDashboard(){
   }
 }
 $('home-view').addEventListener('click',event=>{
+  if(event.target.closest('[data-open-stats]')){if(typeof openStatsDialog==='function')openStatsDialog();return;}
   if(event.target.closest('[data-open-agenda]')){switchTab('calendar');return;}
   const open=event.target.closest('[data-home-item]');
   if(open){openMediaRow(open.dataset.homeItem,open);return;}

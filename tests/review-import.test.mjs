@@ -74,3 +74,19 @@ test('Large nested Trakt histories do not hit the browser argument limit',()=>{
  assert.deepEqual(items[0].watchedEpisodes,{'1':[1]});
  assert.equal(items[0].episodeHistory.length,1);
 });
+test('Letterboxd keeps diary activity and treats a list alone as planned',()=>{
+ const [film]=parse('Name,Year,Letterboxd URI,Rating,Rewatch,Watched Date\n"Example, Film",2025,https://boxd.it/a,4.5,Yes,2026-02-03','diary.csv').items;
+ assert.equal(film.personalRating,9);
+ assert.equal(film.rewatchCount,1);
+ assert.equal(film.date,'2026-02-03');
+ const [planned]=parse('Name,Year,Letterboxd URI\nExample,2024,x','lists/family-night.csv').items;
+ assert.equal(planned.status,'Planned');
+ assert.deepEqual(planned.lists,['family night']);
+});
+test('Simkl preserves paused progress, ratings and dropped titles',()=>{
+ const [show]=parse({shows:[{show:{title:'Example',ids:{simkl:12}},status:'on hold',user_rating:7,seasons:[{number:1,episodes:[{number:2,watched_at:'2025-01-01'}]}]}]},'simkl.json').items;
+ assert.equal(show.status,'Paused');
+ assert.equal(show.personalRating,7);
+ assert.deepEqual(show.watchedEpisodes[1],[2]);
+ assert.equal(parse('Title,Type,Simkl ID,Status\nLost,TV,7,dropped','simkl.csv').items[0].status,'Dropped');
+});

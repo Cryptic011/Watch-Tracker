@@ -1076,6 +1076,69 @@
     const link=document.createElement("a");link.href=url;link.download=`watch-tracker-backup-${new Date().toISOString().slice(0,10)}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     const status=document.getElementById("library-backup-status");if(status)status.textContent=`Exported library with ${backup.items.length} library item(s).`;
   });
+  function csvCell(value){
+    const raw=String(value??"");
+    const safe=/^[=+\-@\t\r]/.test(raw)?"'"+raw:raw;
+    return `"${safe.replace(/"/g,'""')}"`;
+  }
+  function buildLibraryCSV(items){
+    const headers=["Title","Type","Status","Release Year","Platform","Personal Rating","Rewatches","Watched Seasons","Episodes Watched","IMDb ID","TVMaze ID","Added","Updated","Notes"];
+    const rows=(Array.isArray(items)?items:[]).map(item=>{
+      const releases=releasedEpisodeMap(item),watched=watchedEpisodeMap(item,releases);
+      const epCount=Object.values(watched).reduce((n,eps)=>n+(Array.isArray(eps)?eps.length:0),0);
+      return [item.title,item.type,item.status,item.releaseYear||"",item.platform||"",item.personalRating??"",item.rewatchCount||0,item.watchedSeasons??"",epCount,item.imdbId||"",item.tvmazeShowId||"",item.createdAt||"",item.updatedAt||"",item.notes||""].map(csvCell).join(",");
+    });
+    return "\uFEFF"+[headers.join(","),...rows].join("\r\n");
+  }
+  document.getElementById("export-library-csv")?.addEventListener("click",()=>{
+    const url=URL.createObjectURL(new Blob([buildLibraryCSV(mediaItems)],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=url;link.download=`watch-tracker-library-${new Date().toISOString().slice(0,10)}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const status=document.getElementById("library-backup-status");if(status)status.textContent=`Exported CSV with ${mediaItems.length} title(s).`;
+  });
+  function icsEscape(value){
+    return String(value??"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
+  }
+  function icsStamp(date){
+    return date.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+  }
+  function icsFold(line){
+    const encoder=new TextEncoder(),out=[];let cur="",curBytes=0;
+    for(const ch of String(line)){
+      const b=encoder.encode(ch).length;
+      if(curBytes+b>75){out.push(cur);cur=" "+ch;curBytes=1+b;}
+      else{cur+=ch;curBytes+=b;}
+    }
+    if(cur)out.push(cur);
+    return out.join("\r\n");
+  }
+  function buildReleaseICS(items,now=new Date(),days=180){
+    const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()));
+    const {events}=calendarEvents(items,start,days,now,start);
+    const stamp=icsStamp(now),lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Watch Tracker//Release Calendar//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:Watch Tracker Releases"];
+    for(const ev of events){
+      const uid=`${String(ev.item.id).replace(/[^a-zA-Z0-9._-]/g,"-")}-${String(ev.label).replace(/[^a-zA-Z0-9]/g,"")}-${ev.date.toISOString().slice(0,10)}@watch-tracker`;
+      lines.push("BEGIN:VEVENT",icsFold("UID:"+uid),"DTSTAMP:"+stamp);
+      if(ev.dateOnly){
+        const day=ev.date.toISOString().slice(0,10).replace(/-/g,"");
+        const next=new Date(ev.date.getTime()+86400000).toISOString().slice(0,10).replace(/-/g,"");
+        lines.push("DTSTART;VALUE=DATE:"+day,"DTEND;VALUE=DATE:"+next);
+      }else{
+        lines.push("DTSTART:"+icsStamp(ev.date),"DTEND:"+icsStamp(new Date(ev.date.getTime()+3600000)));
+      }
+      lines.push(icsFold("SUMMARY:"+icsEscape(`${ev.item.title} · ${ev.label}${ev.title?" · "+ev.title:""}`)));
+      const desc=[ev.item.platform?`Platform: ${ev.item.platform}`:"",ev.item.type||""].filter(Boolean).join("\n");
+      if(desc)lines.push(icsFold("DESCRIPTION:"+icsEscape(desc)));
+      lines.push("END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    return {ics:lines.join("\r\n")+"\r\n",count:events.length};
+  }
+  document.getElementById("export-library-ics")?.addEventListener("click",()=>{
+    const now=new Date(),{ics,count}=buildReleaseICS(mediaItems,now,180);
+    const url=URL.createObjectURL(new Blob([ics],{type:"text/calendar;charset=utf-8"}));
+    const link=document.createElement("a");link.href=url;link.download=`watch-tracker-releases-${now.toISOString().slice(0,10)}.ics`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const status=document.getElementById("library-backup-status");if(status)status.textContent=`Exported calendar with ${count} upcoming release(s).`;
+  });
   async function refreshRemovedEditExport(){
     const button=$("export-removed-edits");
     if(!button)return;
@@ -1114,9 +1177,12 @@
       const explicit=Object.hasOwn(saved,"watchedEpisodes")||Object.hasOwn(item,"watchedEpisodes");
       const watchedEpisodes=explicit?mergeEpisodeSetChanges({},
         item.watchedEpisodes??legacyWatchedEpisodeMap(item),saved.watchedEpisodes??legacyWatchedEpisodeMap(saved)):null;
-      const status=saved.status==="Watched"||item.status==="Watched"?"Watched":Object.keys(watchedEpisodes||{}).length?"Watching":saved.status||item.status;
+      const status=saved.status==="Watched"||item.status==="Watched"?"Watched":(saved.status==="Paused"||saved.status==="Dropped")?saved.status:(item.status==="Paused"||item.status==="Dropped")&&!Object.keys(watchedEpisodes||{}).length?item.status:Object.keys(watchedEpisodes||{}).length?"Watching":saved.status||item.status;
       const notes=typeof saved.notes==="string"&&saved.notes.trim()?saved.notes:item.notes??saved.notes;
-      merged[index]={...item,...saved,notes,...(explicit?{watchedEpisodes}:{}),status,
+      const personalRating=Number(saved.personalRating)>0?saved.personalRating:(Number(item.personalRating)>0?item.personalRating:null);
+      const rewatchCount=Math.max(Number(saved.rewatchCount)||0,Number(item.rewatchCount)||0);
+      const lists=[...new Set([...(Array.isArray(saved.lists)?saved.lists:[]),...(Array.isArray(item.lists)?item.lists:[])])].slice(0,20);
+      merged[index]={...item,...saved,notes,personalRating,rewatchCount,...(lists.length?{lists}:{}),...(explicit?{watchedEpisodes}:{}),status,
         episodeHistory:mergeEpisodeHistory([],item.episodeHistory,saved.episodeHistory)};
     }
     return merged;

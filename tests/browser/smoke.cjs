@@ -1062,10 +1062,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances past already-watched episodes');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
-  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status','Platform']);
+  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Runtime','Released seasons','Status','Rating','Platform']);
   assert.equal(await page.locator('[data-gallery-details] dd').last().textContent(),'Netflix');
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'extra source rows are removed');
-  assert.doesNotMatch(await page.locator('[data-gallery-details]').textContent(),/Genres|rating|Runtime|Language/);
+  assert.deepEqual(await page.locator('[data-gallery-details] .detail-genre-pill').allTextContents(),['Drama','Action']);
+  assert.equal(await page.locator('[data-gallery-details] dd').nth(1).textContent(),'42 min / ep');
+  assert.equal(await page.locator('[data-gallery-details] dd').nth(4).textContent(),'8.4 / 10');
   if(process.env.BROWSER_SCREENSHOT_DIR){
    fs.mkdirSync(process.env.BROWSER_SCREENSHOT_DIR,{recursive:true});
    await page.screenshot({path:path.join(process.env.BROWSER_SCREENSHOT_DIR,engine.name()+'-details.png')});
@@ -1770,7 +1772,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>mediaItems.length),importFixture.count,'Trakt matches an existing title without adding a duplicate');
   assert.ok(await page.evaluate(id=>mediaItems.find(item=>item.id===id).watchedEpisodes[1].includes(1),importFixture.id));
   const exported=page.waitForEvent('download');
-  await page.getByRole('button',{name:'Export',exact:true}).click();
+  await page.getByRole('button',{name:'Export JSON backup',exact:true}).click();
   assert.match((await exported).suggestedFilename(),/backup.*\.json$/);
   phase='automatic deployment refresh';
   failSave=false;
