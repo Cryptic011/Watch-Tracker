@@ -154,11 +154,34 @@
     return {items:[...groups.values()],skipped,source:'Simkl'};
   }
   function parse(text,filename='export.json'){
-    const isCSV=/\.csv$/i.test(filename);
+    const isCSV=/\.csv$/i.test(filename)||(!/^[\s\uFEFF]*[\[{]/.test(text)&&text.split(/[\r\n]/,1)[0].includes(','));
     const input=isCSV?csvRows(text):JSON.parse(text);
     if(input?.format==='watchlog-library-backup'){
       if(input.version!==1||!Array.isArray(input.items)||input.items.some(item=>!item||typeof item.title!=='string'||!item.title.trim()))throw Error('This is not a supported Watch Tracker backup.');
       return {items:input.items,skipped:0,source:'Watch Tracker'};
+    }
+    if(isCSV&&input[0]?.title&&!['season','episode','episode_number','trakt_id'].some(key=>key in input[0])
+        &&('const' in input[0]||'personal_rating' in input[0]||'status' in input[0])&&!isSimklCSV(input,filename)){
+      const items=[],imdbExport='const' in input[0];
+      for(const row of input){
+        const title=row.title?.trim();
+        if(!title||title.length>300||/episode/i.test(row.title_type||row.type))continue;
+        const type=/series|show|^tv$/i.test(row.title_type||row.type)?'Series':row.type==='Anime'?'Anime':'Film';
+        const year=String(row.release_year||row.year||'').slice(0,4);
+        const imdbId=/^tt\d{5,12}$/.test(row.const||row.imdb_id)?row.const||row.imdb_id:'';
+        const rating=Number(row.your_rating||row.personal_rating);
+        const item={id:importId('csv:'+type+':'+(imdbId||title.toLowerCase()+':'+year)),title,type,releaseYear:year,imdbId,
+          status:mapExternalStatus(row.status),createdAt:row.added||row.created||row.date_rated||new Date().toISOString(),
+          watchedEpisodes:{},episodeHistory:[],lists:[]};
+        if(Number.isInteger(rating)&&rating>0&&rating<=10)item.personalRating=rating;
+        if(row.notes)item.notes=row.notes;
+        if(row.platform)item.platform=row.platform;
+        if(row.genres)item.genres=row.genres.split(',').map(g=>g.trim()).filter(Boolean);
+        if(/^\d+$/.test(row.tvmaze_id))item.tvmazeShowId=row.tvmaze_id;
+        if(Number(row.rewatches)>0)item.rewatchCount=Math.min(999,Math.floor(Number(row.rewatches)));
+        items.push(item);
+      }
+      return {items,skipped:input.length-items.length,source:imdbExport?'IMDb':'CSV'};
     }
     if(isCSV&&isLetterboxdCSV(input,filename))return parseLetterboxd(input,filename);
     if(isCSV&&isSimklCSV(input,filename))return parseSimklCSV(input);

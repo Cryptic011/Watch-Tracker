@@ -272,11 +272,42 @@
   maintenanceAdminSection.id="maintenance-admin-section";maintenanceAdminSection.className="settings-section settings-detail-panel maintenance-admin hidden";maintenanceAdminSection.dataset.settingsPanel="maintenance";maintenanceAdminSection.dataset.authorized="false";
   maintenanceAdminSection.innerHTML='<button type="button" class="settings-back" data-settings-back>‹ <span>Settings</span></button><h3 class="section-label">Maintenance</h3><div class="profile-card"><div class="maintenance-toggle-row"><div class="maintenance-toggle-copy"><strong>Maintenance mode</strong><span>Blocks new logins and account creation</span></div><input id="maintenance-enabled" class="maintenance-switch" type="checkbox" aria-label="Enable maintenance mode" /></div><div class="form-group"><label for="maintenance-message">Login screen message</label><textarea id="maintenance-message" class="maintenance-message" maxlength="240"></textarea></div><button id="save-maintenance" class="btn btn-secondary btn-full" type="button">Save Maintenance Setting</button><div id="maintenance-admin-status" class="maintenance-admin-status" aria-live="polite"></div></div>';
   settingsView.appendChild(maintenanceAdminSection);
-  const reminderActivitySection=document.getElementById("private-reminder-history");
-  if(reminderActivitySection)document.querySelector('#settings-view [data-settings-panel="reminders"]')?.appendChild(reminderActivitySection);
-  const backupSection=document.createElement("section");backupSection.className="sync-box library-backup";backupSection.innerHTML='<h4>Library backup</h4><p class="small-note">Import Trakt, Letterboxd, Simkl or Watch Tracker exports (ZIP, JSON or CSV). Export JSON, CSV or an .ics release calendar.</p><div class="notification-actions"><button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export JSON backup</button><button id="export-library-csv" class="btn btn-secondary btn-full" type="button">Export CSV spreadsheet</button><button id="export-library-ics" class="btn btn-secondary btn-full" type="button">Export release calendar (.ics)</button><button id="choose-library-backup" class="btn btn-secondary btn-full" type="button">Import</button><input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden /><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button></div><div id="library-backup-status" role="status" aria-live="polite"></div>';
+  const backupSection=document.createElement("section");
+  backupSection.className="sync-box library-backup";
+  backupSection.innerHTML=`
+    <div class="transfer-actions">
+      <button id="choose-library-backup" class="btn btn-primary" type="button" aria-expanded="false" aria-controls="import-options">Import</button>
+      <button id="choose-library-export" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="export-options">Export</button>
+    </div>
+    <div class="transfer-options hidden" id="import-options">
+      <h4>Import from</h4>
+      <button type="button" data-accept=".json,.csv,.zip">Auto-detect file <small>JSON, CSV or ZIP</small></button>
+      <button type="button" data-accept=".json,.csv,.zip">Watch Tracker <small>JSON backup or CSV</small></button>
+      <button type="button" data-accept=".json,.csv,.zip">Trakt <small>JSON, CSV or ZIP</small></button>
+      <button type="button" data-accept=".csv,.zip">Letterboxd <small>CSV or ZIP</small></button>
+      <button type="button" data-accept=".json,.csv,.zip">Simkl <small>JSON, CSV or ZIP</small></button>
+      <button type="button" data-accept=".csv,.zip">IMDb or spreadsheet <small>CSV or ZIP</small></button>
+      <p class="small-note">Choose one or more files up to 20 MB in total. A Watch Tracker JSON backup preserves full episode history.</p>
+    </div>
+    <input id="import-library-backup" type="file" accept="application/json,text/csv,application/zip,.json,.csv,.zip" multiple hidden />
+    <div class="transfer-options hidden" id="export-options">
+      <h4>Export as</h4>
+      <button id="export-library-backup" class="btn btn-secondary btn-full" type="button">Export JSON backup</button><button id="export-library-csv" class="btn btn-secondary btn-full" type="button">Export CSV spreadsheet</button><button id="export-library-ics" class="btn btn-secondary btn-full" type="button">Export release calendar (.ics)</button><button id="export-removed-edits" class="btn btn-secondary btn-full hidden" type="button">Export edits to removed titles</button>
+      <p class="small-note">JSON keeps all your data. CSV is a title summary. The calendar includes the next 180 days.</p>
+    </div>
+    <div id="library-backup-status" role="status" aria-live="polite"></div>`;
   $("settings-data-card").appendChild(backupSection);
-  $("choose-library-backup").addEventListener('click',()=>$("import-library-backup").click());
+  const transferButtons=backupSection.querySelectorAll('[aria-controls]');
+  for(const trigger of transferButtons)trigger.addEventListener('click',()=>{
+    const open=trigger.getAttribute('aria-expanded')!=='true';
+    for(const button of transferButtons){
+      button.setAttribute('aria-expanded',String(button===trigger&&open));
+      $(button.getAttribute('aria-controls')).classList.toggle('hidden',button!==trigger||!open);
+    }
+  });
+  for(const button of backupSection.querySelectorAll('[data-accept]'))button.addEventListener('click',()=>{
+    const input=$("import-library-backup");input.accept=button.dataset.accept;input.click();
+  });
   const whatsNewButton=document.createElement("button");
   whatsNewButton.id="whats-new-button";whatsNewButton.type="button";whatsNewButton.className="whats-new-button";
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");

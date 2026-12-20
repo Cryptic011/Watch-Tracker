@@ -9,7 +9,7 @@ function harness(){
   const element=()=>({value:'',textContent:'',innerHTML:'',dataset:{},attributes:{},open:false,
     classList:{hidden:false,add(){this.hidden=true;},toggle(_name,value){this.hidden=value;}},
     listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},setAttribute(name,value){this.attributes[name]=value;},
-    querySelectorAll:()=>[],replaceChildren(){this.innerHTML='';},focus(){this.focused=true;},blur(){this.focused=false;},showModal(){this.open=true;},close(){this.open=false;}});
+    querySelector:()=>null,querySelectorAll:()=>[],replaceChildren(){this.innerHTML='';},focus(){this.focused=true;},blur(){this.focused=false;},showModal(){this.open=true;},close(){this.open=false;}});
   const $=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
   const filters=['All','Film','Series'].map(type=>Object.assign(element(),{dataset:{discoveryFilter:type}}));
   const c=vm.createContext({URL,AbortController,setTimeout,clearTimeout,console,$,currentUser:{id:'a'},currentTab:'search',mediaItems:[],searchInput:element(),searchQuery:'',
@@ -336,7 +336,7 @@ test('Quick add saves a UK cinema date before metadata requests, without assumin
 test('Discovery shelves filter by genre and keep saved and recommended actions distinct',()=>{
  const {c,$,calls}=quickHarness();
  c.mediaItems=[{id:'local',title:'Saved series',type:'Series',genres:['Drama']}];
- c.safeReadJSON=key=>key==='watchlog_recommendations_v2_a'?{items:[{title:'New film',format:'Film',genres:['Comedy']}]}:null;
+ c.searchRecommendations=()=>[{title:'New film',format:'Film',genres:['Comedy']}];
  c.renderTitleSearch();
  const shelves=$('discovery-shelves');
  const click=dataset=>shelves.listeners.click({target:{closest:()=>({dataset})}});
@@ -359,4 +359,14 @@ test('Local search reflects in-place title, platform and collection edits',()=>{
  row.title='Updated';row.platform='Stream';row.lists[0]='Friends';
  assert.equal(c.discoveryLibraryMatches('Original').length,0);
  assert.equal(c.discoveryLibraryMatches('Updated Stream Friends').length,1);
+});
+
+test('Recently Added in Search includes the whole library in descending order',()=>{
+ const {c,$}=quickHarness();
+ c.mediaItems=Array.from({length:55},(_,i)=>({id:String(i),title:'Title '+i,type:i%2?'Film':'Series',createdAt:i}));
+ c.recentAdditionTime=item=>item.createdAt;
+ c.renderTitleSearch();
+ const html=$('discovery-shelves').innerHTML;
+ assert.equal((html.match(/data-shelf-open=/g)||[]).length,55);
+ assert.ok(html.indexOf('Title 54')<html.indexOf('Title 0'));
 });

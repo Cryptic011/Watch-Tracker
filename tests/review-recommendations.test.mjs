@@ -21,26 +21,23 @@ test('Film library genres influence show recommendations and feed failures keep 
  assert.equal(result[0].title,candidate.name);assert.match(result[0].reason,/Saved crime film/);
 });
 
-test('Only the recommendation shelf reports an empty or failed recommendation lookup',async()=>{
+test('Picked for you uses account-specific feedback and does not run on Home',async()=>{
  const fs=await import('node:fs'),vm=await import('node:vm');
  const source=fs.readFileSync(new URL('../assets/js/experience.js',import.meta.url),'utf8');
- for(const result of [[{title:'New recommendation'}],[],new Error('Unavailable')]){
-  let wrongShelfMessage='';
-  const root={innerHTML:'',firstElementChild:true,addEventListener(){},
-   querySelector:()=>({set textContent(text){wrongShelfMessage=text;}})};
-  const cache=new Map();
-  const c=vm.createContext({$:()=>root,currentUser:{id:'a'},currentTab:'library',libraryOnlyPage:false,calendarOnlyPage:false,
-   navigator:{onLine:true},window:{},mediaItems:[{id:'saved',title:'Saved'}],recentAdditionTime:()=>1,isEpisodeTrackable:()=>false,
-   esc:String,calendarEvents:()=>({events:[]}),discoveryDuplicate:()=>false,
-   safeReadJSON:key=>cache.get(key),safeWriteJSON:(key,value)=>cache.set(key,value),
-   pinApi:async()=>{if(result instanceof Error)throw result;return {results:result};}});
-  vm.runInContext(source,c);
-  c.renderHomeDashboard();
-  await new Promise(setImmediate);
-  assert.equal(wrongShelfMessage,'','a recommendation response cannot rewrite the Continue Watching or Coming Up shelves');
-  assert.match(root.innerHTML,/Mark an episode watched to continue that show here/);
-  assert.match(root.innerHTML,/No saved releases in the next seven days/);
-  assert.match(root.innerHTML,result instanceof Error?/Recommended for you<\/h2><p[^>]*>Recommendations are temporarily unavailable/:
-   result.length?/Recommended for you.*New recommendation/:/Recommended for you<\/h2><p[^>]*>No new recommendations/);
- }
+ const root={innerHTML:'',addEventListener(){}},cache=new Map(),requests=[];
+ const c=vm.createContext({$:()=>root,currentUser:{id:'a'},currentTab:'library',libraryOnlyPage:false,calendarOnlyPage:false,
+  navigator:{onLine:true},window:{},mediaItems:[{id:'a',title:'Favourite',type:'Film',personalRating:10,genres:['Crime']},{id:'b',title:'Disliked',type:'Film',personalRating:1}],
+  recentAdditionTime:()=>1,isEpisodeTrackable:()=>false,esc:String,calendarEvents:()=>({events:[]}),
+  safeReadJSON:key=>cache.get(key),safeWriteJSON:(key,value)=>cache.set(key,value),
+  renderDiscoveryShelves(){},pinApi:async(_,args)=>{requests.push(args);return{results:[{title:'Recommendation'}]};}});
+ vm.runInContext(source,c);c.renderHomeDashboard();
+ assert.equal(requests.length,0);
+ assert.doesNotMatch(root.innerHTML,/data-home-mark|Recommended for you|Up Next/);
+ c.currentTab='search';c.searchRecommendations();await new Promise(setImmediate);
+ assert.equal(requests[0].seeds.length,1);
+ assert.equal(requests[0].seeds[0].genres[0],'Crime');
+ assert.ok(requests[0].seeds[0].weight>1);
+ assert.equal(c.searchRecommendations()[0].title,'Recommendation');
+ c.currentUser={id:'b'};
+ assert.equal(c.searchRecommendations().length,0);
 });

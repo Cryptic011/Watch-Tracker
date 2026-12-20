@@ -157,14 +157,22 @@ const server=http.createServer((req,res)=>{
   await page.locator('.home-welcome [data-find-title]').click();
   await page.locator('#discovery-query').waitFor({state:'visible'});
   await page.locator('.bottom-tabs [data-tab="library"]').click();
-  const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
+  const beforeHomeProof=await page.evaluate(()=>{const original=mediaItems;mediaItems=[{id:'home-known',title:'Test Series',genres:Array.from({length:18},(_,i)=>'Genre '+i),type:'Series',tvmazeShowId:'12',imdbId:'tt1234568',status:'Watching',favorite:true,episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},lastEpisodeWatchedAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'home-legacy',title:'Legacy poster film',type:'Film',status:'Planned',poster:'https://static.tvmaze.com/legacy-home.jpg'}];render();return original;});
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('#home-view [data-home-item="home-known"] img,#home-view [data-home-item="home-legacy"] img')];return images.length>=2&&images.every(img=>!img.hidden&&img.naturalWidth>0);});
-  await page.waitForFunction(()=>document.querySelector('#home-view [data-home-recommend] img')?.naturalWidth>0);
+
   assert.equal(await page.locator('#home-view .watch-stat, #home-view [data-open-stats]').count(),0);
-  assert.equal(await page.locator('.watch-lead img').getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg');
-  assert.match(await page.locator('.home-continue .watch-copy').first().textContent(),/50%/);
-  assert.equal(await page.locator('.watch-lead [data-home-mark]').textContent(),'Mark S1 E2 watched');
-  assert.equal(await page.locator('.home-continue .watch-meter').first().evaluate(node=>node.position),0.5);
+  assert.equal(await page.locator('#home-view [data-home-mark],#home-view [data-home-recommend],.watch-lead,#home-view .watch-meter').count(),0);
+  assert.equal(await page.locator('#home-view [data-home-item="home-known"] img').first().getAttribute('src'),'https://static.tvmaze.com/series-poster.jpg');
+  assert.equal(await page.locator('#home-view [data-home-item="home-legacy"] small').count(),0);
+  await page.locator('.bottom-tabs [data-tab="search"]').click();
+  await page.locator('[data-shelf-add]').first().waitFor();
+  await page.locator('[data-shelf-genre="Genre 17"]').click();
+  assert.ok(await page.locator('.genre-rail').evaluate(el=>el.scrollLeft>0),'genre selection keeps the rail in place');
+  await page.locator('[data-shelf-genre=""]').click();
+  await page.locator('.bottom-tabs [data-tab="library"]').click();
+
+
+
   assert.ok(recommendationRequests.at(-1).seeds.find(seed=>seed.tvmazeId==='12').weight>1,'library activity and favourites influence recommendations');
   assert.ok(recommendationRequests.at(-1).exclude.some(row=>row.title==='Legacy poster film'),'all saved titles are excluded from recommendations');
   await page.locator('#user-pill').click();
@@ -184,9 +192,9 @@ const server=http.createServer((req,res)=>{
     scheduledEpisodeReleases:[{season:1,number:3,raw:new Date(Date.now()+day*86400000).toISOString()}]}));
    render();scrollTo(0,0);
   });
-  await page.locator('.airing-row').nth(2).waitFor();
-  assert.deepEqual(await page.locator('.airing-row .airing-title b').allTextContents(),['Scheduled show 1','Scheduled show 2','Scheduled show 3']);
-  assert.ok(await page.evaluate(()=>document.querySelectorAll('.airing-row')[2].getBoundingClientRect().bottom<=document.querySelector('.bottom-tabs').getBoundingClientRect().top),'three upcoming titles fit above the dock');
+  await page.locator('#home-view .home-section').first().locator('[data-home-item]').nth(2).waitFor();
+  assert.deepEqual(await page.locator('#home-view .home-section').first().locator('.home-poster strong').allTextContents(),['Scheduled show 1','Scheduled show 2','Scheduled show 3']);
+
   await page.evaluate(original=>{mediaItems=original;render();},beforeHomeProof);
 
   assert.equal(await page.locator('#library-dashboard').isVisible(),false);
@@ -207,7 +215,7 @@ const server=http.createServer((req,res)=>{
   for(const type of ['Series','Film']){
    await category(type).click();
    assert.equal(await category(type).getAttribute('aria-current'),'page','a tap selects '+type+' immediately');
-   const motion=await page.locator('.library-type-indicator').evaluate(node=>{
+   const motion=await page.locator('#library-entry .library-type-indicator').evaluate(node=>{
     const running=node.getAnimations().some(animation=>animation.playState==='running');
     const x=node.getBoundingClientRect().left,active=document.querySelector('#library-entry button.active').getBoundingClientRect().left;
     return {running,aligned:Math.abs(x-active)<1};
@@ -219,7 +227,7 @@ const server=http.createServer((req,res)=>{
    const from=await page.locator('#library-entry button.active').boundingBox(),to=await category(type).boundingBox();
    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();
    await page.mouse.move((from.x+to.x)/2+from.width/2,from.y+from.height/2,{steps:4});
-   const follow=await page.locator('.library-type-indicator').boundingBox();
+   const follow=await page.locator('#library-entry .library-type-indicator').boundingBox();
    assert.ok(follow.x>Math.min(from.x,to.x)+1&&follow.x<Math.max(from.x,to.x)-1,'the selector follows the pointer before release');
    await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:4});await page.mouse.up();
    assert.equal(await category(type).getAttribute('aria-current'),'page','dragging commits the selected page');
@@ -254,7 +262,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#library-shows').isVisible(),false);
   await page.getByRole('button',{name:'Back to Shows',exact:true}).click();
   assert.equal(await page.getByRole('combobox',{name:'Show status'}).inputValue(),'All');
-  assert.equal(await page.locator('.shows-controls').getByRole('button').count(),1,'Shows has only its filter button in the toolbar');
+  assert.equal(await page.locator('#library-shows .shows-controls').getByRole('button').count(),1,'Shows has only its filter button in the toolbar');
   for(const section of ['Recents','Episode Queue','Upcoming Episodes','Upcoming Seasons'])assert.equal(await page.locator('[data-shows-section="'+section+'"]').count(),1);
   assert.equal(await page.locator('[data-shows-section="Watchlist"]').count(),0,'Empty Watchlist is omitted instead of leaving an empty heading');
   const beforeRecents=await page.evaluate(()=>{
@@ -265,7 +273,7 @@ const server=http.createServer((req,res)=>{
   try{
    const recent=page.locator('[data-shows-section="Recents"]');
    assert.deepEqual(await recent.locator('[data-shows-item]').evaluateAll(nodes=>nodes.map(node=>node.dataset.showsItem)),Array.from({length:15},(_,index)=>'recent-'+(17-index)),'Recents shows the newest fifteen additions, ignoring edit dates and films');
-   assert.equal(await recent.evaluate(node=>node.nextElementSibling.dataset.showsSection),'Episode Queue','Empty Watchlist is omitted between Recents and Episode Queue');
+   assert.deepEqual((await page.locator('[data-shows-section]').evaluateAll(nodes=>nodes.map(node=>node.dataset.showsSection))).slice(0,4),['Upcoming Episodes','Upcoming Seasons','Recents','Recently Watched']);
    await recent.locator('.shows-poster-card').first().scrollIntoViewIfNeeded();
    await recent.locator('img').first().evaluate(img=>new Promise((resolve,reject)=>{
     const start=Date.now();const check=()=>{if(!img.hidden&&img.naturalWidth>0)return resolve();if(Date.now()-start>5000)return reject(Error('Recents poster did not load'));setTimeout(check,25);};check();
@@ -311,16 +319,16 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-tab="calendar"]').click();
   const agendaProof=await page.evaluate(async()=>{
    const saved=mediaItems,range=selectedCalendarRange,now=new Date(),today=new Date(now);today.setUTCHours(0,0,0,0);
-   const day=offset=>new Date(today.getTime()+offset*86400000).toISOString().slice(0,10);
+   const day=offset=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1+offset)).toISOString().slice(0,10);
    const monday=new Date(today);monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
    try{
     switchTab('collection');
     selectedCalendarRange='upcoming';
     mediaItems=[{id:'agenda-near',title:'Poster release',type:'Film',filmReleaseDate:day(2),posterUrl:'https://static.tvmaze.com/uploads/images/medium_portrait/1/1.jpg'},
       {id:'agenda-last',title:'Last included date',type:'Film',filmReleaseDate:day(13)},
-      {id:'agenda-outside',title:'Outside fourteen days',type:'Film',filmReleaseDate:day(14)},
-      {id:'agenda-old',title:'Last week',type:'Film',filmReleaseDate:new Date(monday.getTime()-86400000).toISOString()},
-      {id:'agenda-prior',title:'Released earlier today',type:'Film',filmReleaseDate:today.toISOString()}];
+      {id:'agenda-outside',title:'Outside fourteen days',type:'Film',filmReleaseDate:day(32)},
+      {id:'agenda-old',title:'Last week',type:'Film',filmReleaseDate:day(-1)},
+      {id:'agenda-prior',title:'Released earlier today',type:'Film',filmReleaseDate:day(0)}];
     mediaItems=mediaItems.map(item=>({...item,filmReleaseDate:item.id==='agenda-last'?item.filmReleaseDate+'T18:00:00Z':item.filmReleaseDate,filmReleaseSource:'Official test listing',platform:'Test streaming'}));
     mediaItems.push({id:'agenda-series',type:'Series',title:'Untimed series',scheduledEpisodeReleases:[{season:1,number:1,raw:day(2)}]});
     render();
@@ -328,17 +336,17 @@ const server=http.createServer((req,res)=>{
     // Wait for the deferred destination render to reach the browser paint.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const root=document.querySelector('#library-dashboard'),card=root.querySelector('.release-card').getBoundingClientRect(),poster=root.querySelector('.calendar-poster').getBoundingClientRect();
-    return {posterAligned:Math.abs(card.left-poster.left)<1&&Math.abs(card.top-poster.top)<1&&Math.abs(poster.height/poster.width-1.5)<.02,posterWidth:poster.width,period:root.querySelector('.calendar-period>span').textContent,controls:root.querySelectorAll('[data-calendar-range],.calendar-range').length,
+    return {posterAligned:Math.abs(card.left-poster.left)<1&&Math.abs(card.top-poster.top)<1&&Math.abs(poster.height/poster.width-1.5)<.02,posterWidth:poster.width,period:root.querySelector('.calendar-period>span').textContent===now.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}),controls:root.querySelectorAll('[data-calendar-range],.calendar-range').length,
       midnight:root.querySelector('[data-dashboard-open="agenda-near"] .release-time')?.textContent,
       untimed:[...root.querySelectorAll('[data-dashboard-section="date-only"] [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
       days:root.querySelectorAll('.release-day').length,posters:root.querySelectorAll('.calendar-poster img').length,
       future:[...root.querySelectorAll('.release-week-list [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
       prior:[...root.querySelectorAll('.prior-releases [data-dashboard-open]')].map(node=>node.dataset.dashboardOpen),
-      priorLast:root.querySelector('.prior-releases').nextElementSibling===null,
+      monthDays:root.querySelectorAll('[data-month-day]').length>=28,
       fits:root.scrollWidth<=root.clientWidth,readyImmediately:Boolean(root.querySelector('.calendar-period')&&root.querySelector('.release-week-list [data-dashboard-open="agenda-prior"]'))};
    }finally{mediaItems=saved;selectedCalendarRange=range;renderDashboard();}
   });
-  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:'Next 14 days · GMT',controls:0,midnight:'00:00 on Test streaming',untimed:['agenda-series'],days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],priorLast:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, retaining today’s elapsed releases');
+  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:true,controls:0,midnight:'00:00 on Test streaming',untimed:['agenda-series'],days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],monthDays:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, including all days in the selected month');
   phase='corrected episode calendar';
   const correctedCalendar=await page.evaluate(()=>{
    const saved=mediaItems;
@@ -346,7 +354,9 @@ const server=http.createServer((req,res)=>{
     const day=new Date(Date.now()+2*86400000).toISOString().slice(0,10),raw=day+'T02:00:00Z',old=day+'T02:01:00Z';
     mediaItems=[{id:'corrected-cia',title:'CIA',type:'Series',platform:'CBS',broadcastPlatform:'CBS',airingSeason:2,nextEpisodeNum:6,nextEpisodeDate:old,nextEpisodeTitle:'Legacy',scheduledEpisodeReleases:[{season:2,number:6,raw,title:'Legacy'}],recurringWeeklySchedule:{episodes:[{season:2,number:6,raw:old}]}}];
     renderDashboard();
-    return ['#library-dashboard','#recurring-weekly-dashboard'].map(id=>{switchTab(id.includes('recurring')?'recurring':'calendar');renderDashboard();return {count:document.querySelector(id).querySelectorAll('.release-card').length,copy:document.querySelector(id).querySelector('.release-card-copy').textContent};});
+    return ['#library-dashboard','#recurring-weekly-dashboard'].map(id=>{switchTab(id.includes('recurring')?'recurring':'calendar');
+      monthStart=new Date(day.slice(0,7)+'-01T00:00:00Z');
+      renderDashboard();return {count:document.querySelector(id).querySelectorAll('.release-card').length,copy:document.querySelector(id).querySelector('.release-card-copy').textContent};});
    }finally{mediaItems=saved;switchTab('calendar');renderDashboard();}
   });
   for(const calendar of correctedCalendar){assert.equal(calendar.count,1,'a revised episode time replaces its stale recurring snapshot');assert.match(calendar.copy,/S2 E6 · Legacy/);assert.match(calendar.copy,/02:00/);assert.doesNotMatch(calendar.copy,/02:01/);}
@@ -355,12 +365,15 @@ const server=http.createServer((req,res)=>{
    const original=mediaItems;
    mediaItems=Array.from({length:8},(_,index)=>({id:'poster-proof-'+index,type:'Series',title:index===0?'Test Series':index===7?'Later poster':'Saved poster '+index,
     ...(index===0?{tvmazeShowId:'12',imdbId:'tt1234568'}:index===7?{tvmazeShowId:'13'}:{posterUrl:'https://static.tvmaze.com/saved-poster-'+index+'.jpg'}),
-    platform:'Poster test network',broadcastPlatform:'Poster test network',scheduledEpisodeReleases:[{season:1,number:1,raw:new Date(Date.now()+(index+1)*86400000).toISOString()}]}));
+    platform:'Poster test network',broadcastPlatform:'Poster test network',scheduledEpisodeReleases:[{season:1,number:1,raw:new Date(Date.now()+86400000).toISOString()}]}));
    WatchLogGallery.clearArtwork();render();return original;
   });
   try{
    for(const root of ['#library-dashboard','#recurring-weekly-dashboard']){
     if(root.includes('recurring'))await openRecurring();else await page.locator('[data-tab="calendar"]').click();
+    if(root==='#library-dashboard'&&await page.evaluate(()=>new Date(Date.now()+86400000).getUTCMonth()!==new Date().getUTCMonth())){
+     await page.locator('[data-month-step="1"]').click();
+    }
     for(const id of ['poster-proof-0','poster-proof-3','poster-proof-7']){
      const poster=page.locator(`${root} .release-card[data-${root.includes('recurring')?'recurring':'dashboard'}-open="${id}"] .calendar-poster img`);
      await poster.locator('..').scrollIntoViewIfNeeded();
@@ -692,7 +705,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#discovery-results .discovery-title').count(),1,'the saved film is not duplicated in global results');
   const groups=await page.locator('#discovery-library,#discovery-global').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));assert.ok(groups[0]<groups[1],'Library matches stay above global results');
   await page.locator('#discovery-library-results .discovery-actions [data-library-open]').click();
-  assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true','saved search results open the new film page');
+  assert.equal(await page.locator('.gallery-detail-tabs').count(),0);assert.equal(await page.locator('#gallery-info-panel').isVisible(),true);
   assert.equal(await page.getByRole('button',{name:'Edit film',exact:true}).isVisible(),true);
   assert.ok(await page.locator('.gallery-detail .hero-copy .hero-status').isVisible());
   assert.ok(await page.locator('.gallery-detail .hero-copy [data-series-edit]').isVisible());
@@ -737,7 +750,7 @@ const server=http.createServer((req,res)=>{
    [hero,[[220,215]],{}],
    [hero,[[150,290]],{notCancelable:true}],
    ['.gallery-detail [data-series-edit]',[[150,290]],{}],
-   ['.gallery-detail .gallery-detail-tabs',[[150,290]],{}],
+   ['.gallery-detail .gallery-info-panel',[[150,290]],{}],
   ]){
    const move=await artworkGesture(selector,points,options);
    assert.equal(move.prevented.some(Boolean),false,'artwork swipe does not intercept scrolling, controls or a native gesture already in progress');
@@ -802,7 +815,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-category]').count(),2,'Library offers separate Shows and Films pages');
   assert.equal(await page.locator('.gallery-grid').count(),0);
   await page.evaluate(()=>{mediaItems[0].status='Watched';mediaItems[0].filmReleaseDate='2020-02-14';mediaItems[0].date='2026-09-21';render();});
-  await openCategory('Film');await page.locator('[data-filter="Watched"]').click();
+  await openCategory('Film');await page.locator('#film-status').selectOption('Watched');
+  await page.locator('#film-filter').click();
   await page.locator('.library-filter-panel #library-collection-select').waitFor({state:'visible'});
   assert.equal(await page.locator('.library-filter-panel #library-collection-select').isVisible(),true,'status and collection controls share one filter panel');
   const beforeCollectionTest=await page.evaluate(()=>{const prior=structuredClone(mediaItems[0]);mediaItems[0]={...prior,favorite:true,lists:['Weekend & films']};render();return prior;});
@@ -814,7 +828,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#smart-view-name').fill('Weekend films');
   await page.locator('#confirm-save-smart-view').click();
   await page.locator('#library-collection-select').selectOption('');
-  await page.locator('[data-filter="Paused"]').click();
+  await page.locator('#film-status').selectOption('Paused');
   await page.locator('[data-smart-view-apply]').click();
   assert.equal(await page.locator('#library-collection-select').inputValue(),'list:Weekend & films');
   assert.equal(await page.locator('.filter-pills [aria-pressed=true]').getAttribute('data-filter'),'Watched');
@@ -840,7 +854,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   const requestsBeforeOverview=detailRequests.length;
   await page.locator('.gallery-tile').first().click();
-  assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('.gallery-detail-tabs').count(),0);assert.equal(await page.locator('#gallery-info-panel').isVisible(),true);
   const sameHeader=await page.evaluate(async()=>{
    const header=document.querySelector('.gallery-detail-header');
    WatchLogGallery.refreshCurrent();
@@ -848,9 +862,9 @@ const server=http.createServer((req,res)=>{
    return document.querySelector('.gallery-detail-header')===header;
   });
   assert.equal(sameHeader,true,'refreshing an unchanged title keeps its existing dialog DOM');
-  assert.equal(detailRequests.length,requestsBeforeOverview,'the film overview does not request an unopened Details panel');
+  assert.ok(detailRequests.length<=requestsBeforeOverview+1,'combined film page needs at most one lookup');
   const beforeFilmAvailability=availabilityRequests.length;
-  await page.getByRole('tab',{name:'Details',exact:true}).click();
+
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('coastal town'));
   assert.equal(await page.getByRole('heading',{name:'UK availability',exact:true}).count(),0);
   assert.equal(availabilityRequests.length,beforeFilmAvailability,'viewing Details no longer makes a separate UK availability request');
@@ -860,7 +874,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!window.location.hash.startsWith('#/title/'));
   assert.equal(await page.locator('.bottom-tabs').getAttribute('data-active-tab'),'collection');
   assert.equal(await page.locator('.filter-pills [aria-pressed=true]').getAttribute('data-filter'),'Watched','swipe restores the same Library filter');
-  await page.locator('[data-filter="All"]').click();await page.locator('[data-library-back]').click();
+  await page.locator('#film-status').selectOption('All');await page.locator('[data-library-back]').click();
   // Cinema dates are available independently of the streaming provider response.
   await page.evaluate(async()=>{
    openAdd();
@@ -888,7 +902,7 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>openEdit(mediaItems[0].id));assert.equal(await page.locator('#film-release-date').inputValue(),'2020-02-14');assert.equal(await page.locator('#film-release-time').inputValue(),'08:30');await page.locator('#close-modal').click();
   await page.evaluate(()=>openMediaRow(mediaItems[0].id));
   assert.equal(await page.locator('[data-gallery-watch-summary] p').last().textContent(),'Watched in theatre');
-  await page.locator('#gallery-info-tab').click();
+  assert.equal(await page.locator('.gallery-detail [role=tab]').count(),0);
   await page.locator('[data-gallery-details] dt').last().waitFor();
   assert.equal(await page.locator('[data-gallery-details] dd').last().textContent(),'Cinema','Details shows the saved platform without changing theatre wording in Overview');
   await page.locator('[data-gallery-close]').click();
@@ -1083,12 +1097,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances past already-watched episodes');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
-  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Runtime','Released seasons','Status','Rating','Platform']);
+  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status','Platform']);
   assert.equal(await page.locator('[data-gallery-details] dd').last().textContent(),'Netflix');
   assert.equal(await page.locator('[data-gallery-details] a').count(),0,'extra source rows are removed');
   assert.deepEqual(await page.locator('[data-gallery-details] .detail-genre-pill').allTextContents(),['Drama','Action']);
-  assert.equal(await page.locator('[data-gallery-details] dd').nth(1).textContent(),'42 min / ep');
-  assert.equal(await page.locator('[data-gallery-details] dd').nth(4).textContent(),'8.4 / 10');
+
+
   if(process.env.BROWSER_SCREENSHOT_DIR){
    fs.mkdirSync(process.env.BROWSER_SCREENSHOT_DIR,{recursive:true});
    await page.screenshot({path:path.join(process.env.BROWSER_SCREENSHOT_DIR,engine.name()+'-details.png')});
@@ -1273,9 +1287,12 @@ const server=http.createServer((req,res)=>{
   const notesPosition=await page.locator('[data-gallery-notes-field]').boundingBox();
   assert.ok(notesPosition.y>=0&&notesPosition.y+notesPosition.height<=844,'Notes opens in the visible viewport');
   await page.locator('[data-gallery-notes-field]').fill(savedTitleNotes);
+  await page.locator('[data-notes-rating]').selectOption('10');
+  await page.locator('[data-notes-rewatch]').fill('2');
   await page.locator('[data-gallery-save-notes]').click();
   await page.waitForFunction(()=>!cloudSaveInFlight&&!localSaveInFlight&&document.querySelector('[data-gallery-notes-editor]').classList.contains('hidden'));
   assert.equal(items.find(row=>row.id==='show').notes,savedTitleNotes);
+  assert.equal(await page.locator('.notes-meta').textContent(),'Rating: 10/10 · Rewatch: 2');
   assert.notEqual(items.find(row=>row.id==='show').updatedAt,notesUpdatedBefore);
   assert.equal(await page.locator('[data-gallery-notes-preview] p').textContent(),savedTitleNotes);
   if(process.env.BROWSER_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.BROWSER_SCREENSHOT_DIR,engine.name()+'-notes.png')});
@@ -1285,11 +1302,15 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-notes-preview] p').textContent(),savedTitleNotes);
   assert.equal(await page.getByRole('tab',{name:'Episodes',exact:true}).getAttribute('aria-selected'),'true');
   await page.locator('[data-gallery-menu]').click();await page.locator('[data-gallery-notes]').click();
+  assert.equal(await page.locator('[data-notes-rating]').inputValue(),'10');
+  assert.equal(await page.locator('[data-notes-rewatch]').inputValue(),'2');
   await page.locator('[data-gallery-notes-field]').fill('Unsaved change');
   await page.locator('[data-gallery-cancel-notes]').click();
   assert.equal(await page.locator('[data-gallery-notes-preview] p').textContent(),savedTitleNotes);
   await page.locator('[data-gallery-menu]').click();await page.locator('[data-gallery-notes]').click();
   await page.locator('[data-gallery-notes-field]').fill('');
+  await page.locator('[data-notes-rating]').selectOption('0');
+  await page.locator('[data-notes-rewatch]').fill('0');
   await page.locator('[data-gallery-save-notes]').click();
   await page.waitForFunction(()=>!cloudSaveInFlight&&!localSaveInFlight&&document.querySelector('[data-gallery-notes-editor]').classList.contains('hidden'));
   assert.equal(await page.locator('[data-gallery-notes-preview]').isVisible(),false);
@@ -1378,7 +1399,7 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('.bottom-tabs').getAttribute('data-active-tab'),tab);
     assert.equal(await navTab(tab).getAttribute('aria-current'),'page');
     if(tab==='collection'){
-     const typeDock=await page.locator('.library-type-dock').boundingBox();
+     const typeDock=await page.locator('#library-entry').boundingBox();
      assert.ok(Math.abs(typeDock.x+typeDock.width/2-geometry.centre)<1,'Shows and Films are centred above the shared dock');
     }else if(tab==='settings')await assertSettingsOnly();
    }
@@ -1435,7 +1456,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-settings-panel="general"] [data-settings-back]').click();
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.settingsOpen),'general','Back returns focus to the category');
   await page.locator('[data-settings-open="reminders"]').click();
-  assert.equal(await page.locator('#background-reminder-status').isVisible(),true,'Release Reminders opens reminder controls');
+  assert.equal(await page.locator('#notification-state').isVisible(),true);assert.equal(await page.locator('#private-reminder-history').count(),0);
   await assertSettingsOnly();
   phase='reminder recovery';
   await page.evaluate(async()=>{
@@ -1447,12 +1468,12 @@ const server=http.createServer((req,res)=>{
    Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{getRegistration:async()=>worker,ready:Promise.resolve(worker)}});
    await refreshBackgroundReminderStatus();
   });
-  assert.equal(await page.locator('#enable-background-reminders').textContent(),'Enable Background Reminders');
+  assert.equal(await page.locator('#enable-background-reminders').textContent(),'Enable notifications');
   assert.equal(await page.locator('#disable-background-reminders').isVisible(),false);
   assert.equal(await page.locator('#test-background-reminder').isDisabled(),true);
   await page.locator('#enable-background-reminders').click();
   await page.waitForFunction(()=>document.querySelector('#quick-reminder-status span').textContent==='Reminders on');
-  assert.equal(await page.locator('[data-settings-meta="reminders"]').textContent(),'On');
+  assert.equal(await page.locator('[data-settings-meta="reminders"]').textContent(),'Active');
   assert.equal(await page.locator('#disable-background-reminders').isVisible(),true);
   await page.evaluate(async()=>{window._reminderSubscription=null;await refreshBackgroundReminderStatus();});
   assert.equal(await page.locator('#quick-reminder-status span').textContent(),'Reminders on','a saved device reconnects without another activation');
@@ -1466,7 +1487,7 @@ const server=http.createServer((req,res)=>{
   assert.notEqual(reminderTests[1].endpoint,reminderTests[2].endpoint);
   await page.locator('#disable-background-reminders').click();
   await page.waitForFunction(()=>document.querySelector('#quick-reminder-status span').textContent==='Reminders off');
-  assert.equal(await page.locator('[data-settings-meta="reminders"]').textContent(),'Off');
+  assert.equal(await page.locator('[data-settings-meta="reminders"]').textContent(),'Inactive');
   assert.equal(reminderEnabled,false);
   assert.equal(await page.locator('#test-background-reminder').isDisabled(),true);
   await page.evaluate(async()=>{
@@ -1519,7 +1540,7 @@ const server=http.createServer((req,res)=>{
   await assertSettingsOnly();
   await page.locator('[data-tab="collection"]').click();
   await page.waitForFunction(()=>document.querySelector('#settings-view').classList.contains('hidden')&&!document.querySelector('#library-view').classList.contains('hidden')&&document.querySelector('#library-category-title')?.textContent.trim()==='Shows'&&!document.querySelector('#library-shows').classList.contains('hidden'));
-  assert.equal(await page.locator('.shows-controls').isVisible(),true,'Library opens directly to Shows');
+  assert.equal(await page.locator('#library-shows .shows-controls').isVisible(),true,'Library opens directly to Shows');
   assert.equal(await page.locator('.stats-row').isVisible(),false,'Home omits Library totals');
   assert.equal(await category('Series').isVisible(),true,'Library links to the dedicated Shows page');
   for(const selector of ['.profile-card','#sync-now','#logout-btn','#appearance-mode','#background-reminder-status','#enable-background-reminders']){
@@ -1792,7 +1813,7 @@ const server=http.createServer((req,res)=>{
   });
   const importChooser=page.waitForEvent('filechooser');
   await page.getByRole('button',{name:'Import',exact:true}).focus();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');await page.locator('[data-accept]').first().click();
   await (await importChooser).setFiles({name:'history.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([importFixture.row]))});
   await page.getByRole('dialog',{name:'Import library'}).waitFor();
   await page.locator('[data-trakt-confirm]').click();
@@ -1800,7 +1821,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>mediaItems.length),importFixture.count,'Trakt matches an existing title without adding a duplicate');
   assert.ok(await page.evaluate(id=>mediaItems.find(item=>item.id===id).watchedEpisodes[1].includes(1),importFixture.id));
   const exported=page.waitForEvent('download');
-  await page.getByRole('button',{name:'Export JSON backup',exact:true}).click();
+  await page.getByRole('button',{name:'Export',exact:true}).click();await page.getByRole('button',{name:'Export JSON backup',exact:true}).click();
   assert.match((await exported).suggestedFilename(),/backup.*\.json$/);
   phase='automatic deployment refresh';
   failSave=false;
@@ -1842,14 +1863,17 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(recovery,{same:true,open:true,title:'Recovered verified episode'},'a late response is applied to the original title across sign-in');
   phase='viewer preferences and calendar';
   await page.locator('[data-tab="calendar"]').click();
-  await page.locator('#library-dashboard [data-calendar-mode]').click();
+
+  await page.locator('[data-month-day]').first().waitFor();
   assert.ok(await page.locator('[data-month-day]').count()>=28);
   await page.locator('[data-month-day="1"]').click();
   assert.equal(await page.locator('[data-month-day="1"]').getAttribute('aria-pressed'),'true');
   await page.locator('[data-month-step="1"]').click();
-  await page.locator('#library-dashboard [data-calendar-mode]').click();
+  await page.locator('[data-month-step="-1"]').click();
   await page.locator('[data-tab="settings"]').click();
   await page.locator('[data-settings-open="general"]').first().click();
+  await page.locator('[data-pref="seriesTab"]').selectOption('details');
+  assert.equal(await page.evaluate(()=>viewerPrefs.seriesTab),'details');
   await page.locator('[data-pref="compact"]').check();
   await page.locator('[data-pref="start"]').selectOption('calendar');
   await page.locator('[data-name="calendar"][data-move="-1"]').click();

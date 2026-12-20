@@ -14,13 +14,17 @@
     backgroundReminderConnection=connection;
     scheduleReminderStatusRetry();
     if(!backgroundReminderStatus)return;
-    backgroundReminderStatus.textContent=message;
+    const label=state==="error"||connection==="repair"?"Error":connection==="on"?"Active":"Inactive";
+    const badge=document.getElementById("notification-state");
+    if(badge){badge.textContent=label;badge.dataset.state=label;}
+    const feedback=label==="Error"||["checking","pending","blocked"].includes(connection)||/test|sending|turning/i.test(message);
+    backgroundReminderStatus.textContent=feedback?message:"";
     backgroundReminderStatus.dataset.state=state||connection;
-    backgroundReminderStatus.style.color=state==="error"?"#fca5a5":state==="ok"?"var(--green)":"var(--muted)";
+    backgroundReminderStatus.style.color=state==="error"?"var(--red)":state==="ok"?"var(--green)":"var(--muted)";
     const enabled=connection==="on"||connection==="pending",blocked=connection==="blocked"||connection==="checking";
     enableBackgroundReminders?.classList.toggle("hidden",enabled);
     disableBackgroundReminders?.classList.toggle("hidden",!enabled);
-    if(enableBackgroundReminders){enableBackgroundReminders.textContent=connection==="repair"?"Reconnect Reminders":"Enable Background Reminders";enableBackgroundReminders.disabled=backgroundReminderBusy||blocked;}
+    if(enableBackgroundReminders){enableBackgroundReminders.textContent=connection==="repair"?"Reconnect":"Enable notifications";enableBackgroundReminders.disabled=backgroundReminderBusy||blocked;}
     if(disableBackgroundReminders)disableBackgroundReminders.disabled=backgroundReminderBusy;
     const test=document.getElementById("test-background-reminder");
     if(test)test.disabled=backgroundReminderBusy||connection!=="on";
@@ -31,7 +35,7 @@
     const rowMeta=document.querySelector?.('[data-settings-meta="reminders"]');
     if(rowMeta){
       rowMeta.dataset.state=attention?"attention":connection==="on"?"ok":"idle";
-      rowMeta.textContent=attention?"Issue":connection==="pending"?"Pending":enabled?"On":connection==="checking"?"Checking":connection==="signed-out"?"":"Off";
+      rowMeta.textContent=label;
     }
   }
   function pushSupportError(){

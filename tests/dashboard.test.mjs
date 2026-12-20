@@ -247,13 +247,13 @@ test('Calendar always covers fourteen dates, including legacy range requests',()
  assert.equal(JSON.stringify(c.calendarEvents(items,week.priorStart,week.priorDays).events.map(event=>event.item.title)),JSON.stringify(['2026-10-19','2026-10-21']));
  assert.equal(JSON.stringify(c.calendarEvents(items,upcoming.start,upcoming.days).events.map(event=>event.item.title)),JSON.stringify(['2026-10-22','2026-10-25','2026-10-26','2026-10-29','2026-10-30']));
 });
-test('Calendar is one clean list with Prior Releases and no range controls or extra panels',()=>{
+test('Calendar lists the selected month with quick logging for past releases',()=>{
  const dashboard=fs.readFileSync(new URL('../assets/js/dashboard.js',import.meta.url),'utf8');
  assert.doesNotMatch(dashboard,/upcomingBeyondWeek|upcomingMarkup|next 30 days/i);
  assert.doesNotMatch(dashboard,/data-dashboard-section="unknown"/);
  assert.doesNotMatch(dashboard,/data-dashboard-section="excluded"/);
- assert.match(dashboard,/data-dashboard-section="prior"/);
- assert.match(dashboard,/Prior Releases/);
+ assert.match(dashboard,/event.date<=now\?releaseQuickCheck/);
+ assert.match(dashboard,/quickCheck:eventTimeCheck/);
 });
 test('Next to watch selects released gaps before later seasons and ignores announced totals',()=>{
  const c=app(),item={type:'Series',episodeScheduleVerified:true,releasedEpisodes:{1:[1,2,4],2:[1]},watchedEpisodes:{1:[1,4]},episodeCounts:{1:20}};
@@ -462,7 +462,7 @@ test('Prior calendar entries include verified latest episodes and exclude hidden
 
 test('The whole calendar renders both weeks using the same dated poster-card component',()=>{
  const c=app();c.USER_LOCALE='en-GB';c.DASHBOARD_TIME_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'});c.DASHBOARD_DATE_FORMATTER=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});c.DASHBOARD_PRIOR_DATE_FORMATTER=c.DASHBOARD_DATE_FORMATTER;c.esc=value=>String(value);c.scheduleProgressMarker=()=>'';
- vm.runInContext(extractFunction(html,'releaseAgendaDays')+'\n'+extractFunction(html,'releaseAgendaPrior'),c);
+ vm.runInContext(extractFunction(html,'releaseAgendaDays'),c);
  const show={id:'ncis',title:'NCIS',type:'Series',platform:'CBS'},start=new Date('2026-11-02T00:00:00Z');
  const events=['2026-11-03T20:00:00Z','2026-11-10T20:00:00Z'].map((raw,index)=>({item:show,label:'S24 E'+(index+1),raw,date:new Date(raw),dateOnly:false}));
  const model={events,start,days:14},calendar=c.releaseAgendaDays(model,'data-dashboard-open'),recurring=c.releaseAgendaDays(model,'data-recurring-open');
@@ -688,13 +688,13 @@ test('Calendar export uses midnight for films and escapes titles, CSV protects f
 test('Prior releases offer quick logging only for released episodes and reflect watch state',()=>{
  const c=app();
  Object.assign(c,{esc:String,scheduleProgressMarker:()=>'',DASHBOARD_PRIOR_DATE_FORMATTER:{format:()=>''},episodeLogBusy:new Set()});
- vm.runInContext(extractFunction(html,'releaseAgendaPrior'),c);
+ vm.runInContext(extractFunction(html,'releaseQuickCheck'),c);
  const item={id:'show',type:'Series',title:'Example',releasedEpisodes:{1:[1,2]},watchedEpisodes:{1:[1]},episodeScheduleVerified:true};
  const event={season:1,episode:1,item,dateOnly:true,label:'S1 E1'};
- assert.match(c.releaseAgendaPrior([event]),/data-prior-toggle="show"[^>]*aria-pressed="true"/);
- assert.match(c.releaseAgendaPrior([{...event,episode:2}]),/aria-pressed="false"/);
- assert.doesNotMatch(c.releaseAgendaPrior([{...event,episode:3}]),/data-prior-toggle/);
- assert.doesNotMatch(c.releaseAgendaPrior([{...event,item:{...item,type:'Film'}}]),/data-prior-toggle/);
+ assert.match(c.releaseQuickCheck(event),/data-prior-toggle="show"[^>]*aria-pressed="true"/);
+ assert.match(c.releaseQuickCheck({...event,episode:2}),/aria-pressed="false"/);
+ assert.doesNotMatch(c.releaseQuickCheck({...event,episode:3}),/data-prior-toggle/);
+ assert.doesNotMatch(c.releaseQuickCheck({...event,item:{...item,type:'Film'}}),/data-prior-toggle/);
 });
 
 test('Finished and hiatus filters respect the series run status separately from viewing status',()=>{

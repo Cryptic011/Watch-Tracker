@@ -110,27 +110,30 @@
   function renderDiscoveryShelves(){
     shelves.hidden=Boolean(discoveryQuery||!currentUser);
     if(shelves.hidden)return;
-    const cached=typeof safeReadJSON==="function"?safeReadJSON("watchlog_recommendations_v2_"+currentUser.id,null):null;
-    const picks=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
-    const saved=mediaItems.filter(row=>!row.archived);
-    const genres=item=>Array.isArray(item.genres)?item.genres:[];
-    const categories=[...new Set([...picks,...saved].flatMap(genres).filter(g=>typeof g==="string"&&g))].slice(0,10);
+    const candidates=typeof searchRecommendations==='function'?searchRecommendations():[];
+    const picks=candidates.filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
+    const saved=mediaItems.slice();
+    const genres=item=>[item.genres,item.verifiedDetails?.genres].find(Array.isArray)?.map(g=>g?.name||g)||[];
+    const categories=[...new Set([...saved,...picks].flatMap(genres).filter(g=>typeof g==="string"&&g))];
     if(!categories.includes(shelfGenre))shelfGenre="";
     const chips=categories.length?`<div class="genre-rail" role="group" aria-label="Browse by genre">${["",...categories].map(genre=>
       `<button type="button" data-shelf-genre="${esc(genre)}" aria-pressed="${genre===shelfGenre}">${esc(genre||"All genres")}</button>`).join("")}</div>`:"";
     shelfTitles=[];
     function shelf(label,rows,local){
-      const cards=rows.filter(row=>!shelfGenre||genres(row).includes(shelfGenre)).slice(0,12).map(item=>{
+      const cards=rows.filter(row=>!shelfGenre||genres(row).includes(shelfGenre)).map(item=>{
         const i=shelfTitles.push({item,local})-1;
         const poster=discoveryPoster({...item,posterUrl:item.posterUrl||item.poster});
         return `<article class="browse-tile"><button type="button" data-shelf-open="${i}">${poster}<b>${esc(item.title)}</b>
           <small>${esc([item.year||item.releaseYear,item.type||item.format].filter(Boolean).join(" · "))}</small></button>
           ${local?"":`<button class="poster-add" type="button" data-shelf-add="${i}" aria-label="Add ${esc(item.title)} to library">+</button>`}</article>`;
       }).join("");
-      return cards?`<section class="discovery-section"><h3>${label}</h3><div class="poster-rail">${cards}</div></section>`:"";
+      return cards?`<section class="discovery-section"><h3>${label}</h3><div class="poster-rail" data-shelf-key="${local?'local':'picks'}">${cards}</div></section>`:"";
     }
-    const recent=saved.filter(row=>!shelfGenre||genres(row).includes(shelfGenre));
-    if(typeof recentAdditionTime==="function")recent.sort((a,b)=>recentAdditionTime(b)-recentAdditionTime(a));
+    const recent=saved;
+    if(typeof recentAdditionTime==="function"){
+      const added=new Map(recent.map(item=>[item,recentAdditionTime(item)]));
+      recent.sort((a,b)=>added.get(b)-added.get(a));
+    }
     const today=new Date().toISOString().slice(0,10);
     const cinema=shelfGenre?[]:(globalThis.WATCHLOG_BUILD?.ukCinema||[]).filter(row=>row.date>=today).slice(0,8);
     const openings=cinema.length?`<section class="discovery-section"><h3>Coming to UK cinemas</h3><div class="cinema-rail">${cinema.map(row=>
@@ -138,8 +141,15 @@
     const markup=chips+shelf("Picked for you",picks,false)+shelf("Recently added",recent,true)+openings;
     if(markup===shelves._markup)return;
     const focused=shelves.contains?.(document.activeElement)?document.activeElement.dataset.shelfGenre:undefined;
+    const scroll=$('search-sheet-results'),top=scroll.scrollTop;
+    const railLeft=shelves.querySelector('.genre-rail')?.scrollLeft||0;
+    const positions=new Map([...shelves.querySelectorAll('[data-shelf-key]')].map(row=>[row.dataset.shelfKey,row.scrollLeft]));
     shelves._markup=markup;shelves.innerHTML=markup;wireDiscoveryImages(shelves);
-    if(focused!==undefined)[...shelves.querySelectorAll("[data-shelf-genre]")].find(button=>button.dataset.shelfGenre===focused)?.focus();
+    const rail=shelves.querySelector('.genre-rail');
+    if(rail)rail.scrollLeft=railLeft;
+    for(const row of shelves.querySelectorAll('[data-shelf-key]'))row.scrollLeft=positions.get(row.dataset.shelfKey)||0;
+    scroll.scrollTop=top;
+    if(focused!==undefined)[...shelves.querySelectorAll("[data-shelf-genre]")].find(button=>button.dataset.shelfGenre===focused)?.focus({preventScroll:true});
   }
   shelves.addEventListener("click",event=>{
     const button=event.target.closest("button");if(!button||discoveryOwner!==String(currentUser?.id||""))return;

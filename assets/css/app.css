@@ -537,3 +537,12 @@ body:has(#settings-view:not(.hidden)) .quick-status{display:none}
 .storage-diag-stat span{font-size:.72rem;color:var(--muted)}
 .storage-diag-actions{margin-top:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:390px){.storage-diag-actions{grid-template-columns:1fr}}
+
+#film-options,.list-toolbar.films-toolbar .library-filter-panel .filter-pills,.films-toolbar:not(:has(#film-filter[aria-expanded="true"])) :is(.library-filter-panel,.list-toolbar-row){display:none}
+.films-toolbar:has(#film-filter[aria-expanded="true"]) #film-options{display:block}
+.films-toolbar .list-toolbar-row{margin-bottom:12px}
+.notes-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.notes-fields label{display:grid;gap:6px;min-width:0}
+.notes-fields :is(input,select){width:100%;min-width:0}
+.notes-meta{padding:12px 16px;font-size:.91rem;font-weight:650;font-variant-numeric:tabular-nums}
+.notes-meta:empty,.gallery-notes-preview p:empty{display:none}

@@ -1,10 +1,10 @@
 /* Home, saved-library navigation and device continuity. */
-let homeRecommendationRequest=null,homeRecommendationRetryAt=0,homeRecommendationFailure=null;
+let recommendationJob=null;
 function homeIsVisible(){return Boolean(currentUser&&currentTab==='library'&&!libraryOnlyPage&&!calendarOnlyPage);}
 function homeArtworkItem(item){return {...item,type:item.type||item.format||'Series',id:item.id||item.externalId||item.tvmazeId||item.imdbId,tvmazeShowId:item.tvmazeShowId||item.tvmazeId||(item.source==='tvmaze'?item.externalId:'')};}
-function homePoster(item,attributes,subtitle=''){
+function homePoster(item,attributes,subtitle='',still=''){
   const artwork=homeArtworkItem(item),key=`${artwork.type}:${artwork.imdbId||artwork.tvmazeShowId||artwork.id}`;
-  return `<button type="button" class="home-poster" ${attributes}><span class="home-poster-art"><span>${esc(item.title)}</span><img hidden alt="" data-art="${esc(key)}" decoding="async"></span><strong>${esc(item.title)}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:''}</button>`;
+  return `<button type="button" class="home-poster" ${attributes}><span class="home-poster-art"><span>${esc(item.title)}</span><img hidden alt="" data-art="${esc(key)}"${still?` data-episode-art="${esc(still)}"`:''} decoding="async"></span><strong>${esc(item.title)}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:''}</button>`;
 }
 function insertHomeTopRow(selected,item,rank,limit,compareRanks){
   let index=0;
@@ -35,17 +35,23 @@ function homeActivityTime(item){
   }
   return hasMarked?latest:toMillis(item.lastEpisodeWatchedAt);
 }
-function homeShelfData(sourceItems){
+function homeShelfData(sourceItems,forSearch=false){
   const items=[],continued=[],recent=[],seeds=[];
   for(const item of sourceItems){
     if(item.archived)continue;
     items.push(item);
     const trackable=isEpisodeTrackable(item);
     const added=recentAdditionTime(item);
-    insertHomeTopRow(recent,item,added,12,(left,right)=>right-left);
-    const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
-    const weight=1+(item.favorite?3:0)+(watched||item.status==='Watched'?2:0)+(item.status==='Watching'?1:0);
-    insertHomeTopRow(seeds,item,{weight,added},32,(left,right)=>right.weight-left.weight||right.added-left.added);
+    if(!forSearch)insertHomeTopRow(recent,item,added,20,(left,right)=>right-left);
+    if(forSearch){
+      const watched=Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)||Number(item.curEp)>0||Number(item.watchedSeasons)>0;
+      const rating=Number(item.personalRating)||0;
+      if(item.status==='Dropped'||(rating&&rating<=4))continue;
+      const weight=Math.min(6,1+(item.favorite?3:0)+(watched||item.status==='Watched'?1:0)
+        +(item.status==='Watching'?1:0)+(rating>=9?3:rating>=7?2:0)+(item.rewatchCount>0?1:0));
+      insertHomeTopRow(seeds,item,{weight,added},32,(left,right)=>right.weight-left.weight||right.added-left.added);
+      continue;
+    }
     if(!trackable||item.status==='Paused'||item.status==='Dropped')continue;
     const activity=homeActivityTime(item);
     if(!activity)continue;
@@ -68,67 +74,64 @@ function releasesInNextWeek(schedule,today){
     return day>=todayKey&&day<endKey;
   });
 }
+function searchRecommendations(){
+  const account=String(currentUser.id),key='watchlog_recommendations_v3_'+account;
+  const {items,seeds}=homeShelfData(mediaItems,true);
+  if(!seeds.length)return [];
+  const country=typeof releaseViewingCountry==='function'?releaseViewingCountry():'GB';
+  const signature=JSON.stringify([country,seeds]),cached=safeReadJSON(key,null);
+  const fresh=cached?.signature===signature&&Date.now()-cached.savedAt<6*3600000;
+  const sameJob=recommendationJob?.account===account&&recommendationJob.signature===signature;
+  if(!fresh&&navigator.onLine!==false&&(!sameJob||Date.now()>recommendationJob.retryAt)){
+    const job=recommendationJob={account,signature,retryAt:Date.now()+60000};
+    const exclude=items.slice(0,1000).map(item=>({title:item.title,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId}));
+    pinApi('recommendations',{seeds,country,exclude}).then(result=>{
+      if(job!==recommendationJob||String(currentUser?.id)!==account||!Array.isArray(result.results))return;
+      if(safeWriteJSON(key,{items:result.results,savedAt:Date.now(),signature})&&currentTab==='search')renderDiscoveryShelves();
+    }).catch(()=>{}); // Offline search still has saved titles.
+  }
+  return cached?.signature===signature&&Array.isArray(cached.items)?cached.items:[];
+}
+function homeCard(item,event){
+  let subtitle='',still='';
+  if(isEpisodeTrackable(item)){
+    const releases=releasedEpisodeMap(item);
+    const latest=highestWatchedEpisode(releases);
+    const fallback=item.latestEpisodeNum?{season:item.airingSeason||item.curSeason,episode:item.latestEpisodeNum}:null;
+    const last=event||latest||fallback;
+    if(last){
+      const {season,episode}=last;
+      const date=last.date||scheduleEpisodeAirTimes(item,releases).get(season+':'+episode)||
+        item.episodeReleaseDates?.[season]?.[episode]||(!event&&episode===item.latestEpisodeNum?item.latestEpisodeDate:'');
+      const number=episode?(season?'S'+season+' ':'')+'E'+episode:last.label;
+      subtitle=[number,date&&Number.isFinite(+new Date(date))?formatLocalDate(new Date(date)):''].filter(Boolean).join(' · ');
+      if(item.episodeImagesSource==='TVMaze'&&!viewerPrefs.spoilerFree)still=item.episodeImages?.[season]?.[episode]||'';
+    }
+  }
+  return homePoster(item,`data-home-item="${esc(item.id)}"`,subtitle,still);
+}
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
-  const {items,continued,recent,seeds}=homeShelfData(mediaItems),account=String(currentUser.id);
+  const {items,continued,recent}=homeShelfData(mediaItems);
   const today=new Date(),week=new Date(today.getTime()-7*86400000);
   const schedule=calendarEvents(items,week,15,today).events;
-  const weekAhead=releasesInNextWeek(schedule,today);
-  const upcoming=weekAhead.slice(0,12);
-  const timeline=weekAhead.length?airingSoonTimeline(weekAhead):'';
-  const signature=JSON.stringify(seeds),cacheKey='watchlog_recommendations_v2_'+account;
-  const cached=safeReadJSON(cacheKey,null);
-  const recommendations=(Array.isArray(cached?.items)?cached.items:[]).filter(row=>row?.title&&!discoveryDuplicate(row)).slice(0,12);
-  const carousel=cards=>`<div class="home-carousel">${cards}</div>`;
-  const summary=items.length?'':`<section class="home-welcome"><h2>Start your library</h2><p>Save a show or film to track your progress and see upcoming releases.</p>
-    <button type="button" class="btn btn-primary" data-find-title>Find a show or film</button></section>`;
-  const failed=homeRecommendationFailure?.account===account&&homeRecommendationFailure.signature===signature;
-  const finding=items.length>0&&navigator.onLine!==false&&!failed&&cached?.signature!==signature;
-  const recommendationStatus=!items.length?'Save a few shows to discover recommendations.':
-    navigator.onLine===false?'Connect to discover recommendations based on your library.':
-    failed?'Recommendations are temporarily unavailable.':
-    cached?.signature===signature?'No new recommendations match your library yet.':'Finding shows based on your library…';
-  const recommendationContent=recommendations.length?carousel(recommendations.map((item,index)=>homePoster(item,`data-home-recommend="${index}"`,item.reason||'Based on your library')).join('')):`<p class="home-empty" aria-busy="${finding}">${recommendationStatus}</p>`;
-  const lead=continued[0],next=lead?.rank.next;
-  const leadProgress=lead&&typeof viewerProgress==='function'?viewerProgress(lead.item):null;
-  const leadLeft=leadProgress?Math.max(0,leadProgress.total-leadProgress.done):0;
-  const leadCatchUp=leadLeft&&typeof viewingMinutes==='function'&&typeof durationLabel==='function'?`<small class="watch-copy">${leadLeft} left · ~${durationLabel(leadLeft*viewingMinutes(lead.item))}</small>`:'';
-  const upNext=lead?homeSection('Up Next',`<div class="watch-lead"><button type="button" data-home-item="${esc(lead.item.id)}">${window.WatchLogGallery.poster(lead.item)}<strong>${esc(lead.item.title)}</strong>${leadCatchUp}</button><button type="button" class="home-mark" data-home-mark="${esc(lead.item.id)}" data-season="${next.season}" data-episode="${next.episode}" ${episodeLogBusy.has(String(lead.item.id))?'disabled':''}>Mark S${next.season} E${next.episode} watched</button></div>`):'';
+  const upcoming=releasesInNextWeek(schedule,today).slice(0,12);
   const fresh=new Map();
   for(let i=schedule.length-1;i>=0&&fresh.size<12;i--){
     const event=schedule[i];
-    const {item,season,episode,date}=event;
-    if(!episode||date>today||date<week||fresh.has(item.id))continue;
-    const releases=releasedEpisodeMap(item);
-    if(releases[season]?.includes(episode)&&!watchedEpisodeMap(item,releases)[season]?.includes(episode))fresh.set(item.id,event);
+    if(event.date<=today&&event.date>=week&&!fresh.has(event.item.id))fresh.set(event.item.id,event);
   }
-  const released=fresh.size?homeSection('Recently released',carousel([...fresh.values()].map(({item,label,date,season,episode})=>`<article class="home-continue home-released-card">${homePoster(item,`data-home-item="${esc(item.id)}"`,label+' · '+formatLocalDate(date))}<button type="button" class="home-mark home-released-check" data-home-mark="${esc(item.id)}" data-season="${season}" data-episode="${episode}" aria-label="Mark ${esc(item.title)} S${season} E${episode} watched"${episodeLogBusy.has(String(item.id))?' disabled':''}>✓ Mark S${season} E${episode}</button></article>`).join(''))):'';
-  const markup=summary+timeline+upNext+released+homeSection('Recommended for you',recommendationContent)+homeSection('Continue Watching',continued.length?carousel(continued.map(({item,rank})=>{const next=rank.next;return `<article class="home-continue">${homePoster(item,`data-home-item="${esc(item.id)}"`,`Next · S${next.season} E${next.episode}`)}${progressStrip(item)}<button type="button" class="home-mark" data-home-mark="${esc(item.id)}" data-season="${next.season}" data-episode="${next.episode}"${episodeLogBusy.has(String(item.id))?' disabled':''}>Mark watched</button></article>`;}).join('')):'<p class="home-empty">Mark an episode watched to continue that show here.</p>')+homeSection('Coming Up',upcoming.length?carousel(upcoming.map(event=>homePoster(event.item,`data-home-item="${esc(event.item.id)}"`,`${event.label} · ${formatLocalDate(event.date)}`)).join('')):'<p class="home-empty">No saved releases in the next seven days.</p>')+homeSection('Recently Added',recent.length?carousel(recent.map(({item})=>homePoster(item,`data-home-item="${esc(item.id)}"`)).join('')):'<p class="home-empty">Your newest saved titles will appear here.</p>');
+  const shelf=(label,rows)=>rows.length?homeSection(label,`<div class="home-carousel">${rows.map(({item,event})=>homeCard(item,event)).join('')}</div>`):'';
+  const markup=items.length?
+    shelf('Coming Up',upcoming.map(event=>({item:event.item,event})))+
+    shelf('Recently released',[...fresh.values()].map(event=>({item:event.item,event})))+
+    shelf('Continue Watching',continued)+shelf('Recently Added',recent):
+    '<section class="home-welcome"><h2>Start your library</h2><p>Save a show or film to see it here.</p><button type="button" class="btn btn-primary" data-find-title>Find a show or film</button></section>';
   if(root._homeMarkup!==markup||!root.firstElementChild){root.innerHTML=markup;root._homeMarkup=markup;}
-  root._recommendations=recommendations;
-  root._artItems=[...items,...recommendations.map(homeArtworkItem)];
-  window.WatchLogGallery?.observeScheduleArtwork?.(root,root._artItems);
-  if(items.length&&navigator.onLine!==false&&!homeRecommendationRequest&&Date.now()>homeRecommendationRetryAt&&(!cached||cached.signature!==signature||Date.now()-cached.savedAt>((cached.items||[]).length?6*3600000:60000))){
-    homeRecommendationRetryAt=Date.now()+60000;
-    homeRecommendationRequest=pinApi('recommendations',{seeds,country:typeof releaseViewingCountry==='function'?releaseViewingCountry():'GB',exclude:items.slice(0,1000).map(item=>({title:item.title,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId}))}).then(result=>{
-      if(String(currentUser?.id)!==account)return;
-      if(!Array.isArray(result.results))throw Error('Invalid recommendation results');
-      homeRecommendationFailure=null;
-      safeWriteJSON(cacheKey,{items:result.results,savedAt:Date.now(),signature});
-    }).catch(()=>{
-      if(String(currentUser?.id)===account)homeRecommendationFailure={account,signature};
-    }).finally(()=>{
-      homeRecommendationRequest=null;
-      if(String(currentUser?.id)===account&&homeIsVisible())renderHomeDashboard();
-    });
-  }
+  root._artItems=items;
+  window.WatchLogGallery?.observeScheduleArtwork?.(root,items);
 }
 $('home-view').addEventListener('click',event=>{
-  if(event.target.closest('[data-open-agenda]')){switchTab('calendar');return;}
   const open=event.target.closest('[data-home-item]');
-  if(open){openMediaRow(open.dataset.homeItem,open);return;}
-  const mark=event.target.closest('[data-home-mark]');
-  if(mark){void toggleEpisodeWatched(mark.dataset.homeMark,Number(mark.dataset.season),Number(mark.dataset.episode));return;}
-  const recommendation=event.target.closest('[data-home-recommend]');
-  if(recommendation){const item=$('home-view')._recommendations?.[Number(recommendation.dataset.homeRecommend)];if(item)showDiscoveryDetail(item,recommendation);}
+  if(open)openMediaRow(open.dataset.homeItem,open);
 });

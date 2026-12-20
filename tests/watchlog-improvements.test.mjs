@@ -50,7 +50,7 @@ test('Pages deployment waits for the exact upload and names artifacts per attemp
   assert.equal(checks,10);
 });
 
-test('Reminder activity and test delivery are session-scoped and Weekly Releases exclusions are visible as suppressed',()=>{
+test('Reminder delivery retains account scoping and suppression without exposing past activity',()=>{
   const backend=read('../supabase/functions/watchlog-reminders/index.ts');
   const reminders=read('../assets/js/reminders.js');
   const dashboard=read('../assets/js/dashboard.js');
@@ -58,7 +58,7 @@ test('Reminder activity and test delivery are session-scoped and Weekly Releases
   assert.match(backend,/test-reminder:\$\{requestId\}/);
   assert.match(backend,/status:"suppressed",label:"Weekly Releases exclusion"/);
   assert.match(reminders,/Send Test Reminder|test-background-reminder/);
-  assert.match(dashboard,/Upcoming reminders · Scheduled/);
+  assert.doesNotMatch(dashboard,/private_history/);
 });
 test('Workflow notification recipient is configured as a private function secret',()=>{
  const worker=fs.readFileSync(new URL('../supabase/functions/watchlog-reminders/index.ts',import.meta.url),'utf8');
@@ -79,10 +79,10 @@ test('Library controls include backup restore, alternate titles, and all request
   assert.match(library,/item\?\.alternateTitles/);
 });
 
-test('Calendar controls show GMT and reduced-motion is global',()=>{
+test('Calendar opens on Month with a Recurring switch and respects reduced motion',()=>{
   const dashboard=read('../assets/js/dashboard.js'),css=read('../assets/css/app.css');
-  assert.doesNotMatch(dashboard,/data-calendar-range/);assert.match(dashboard,/Next 14 days/);
-  assert.match(dashboard,/GMT/);
+  assert.doesNotMatch(dashboard,/data-calendar-range/);assert.match(dashboard,/data-schedule-open="calendar">Month<[^]*data-schedule-open="recurring">Recurring</);
+  assert.match(dashboard,/timeZone:"UTC"/);assert.doesNotMatch(dashboard,/data-calendar-mode/);
   assert.doesNotMatch(dashboard,/resolvedOptions\(\)\.timeZone/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css,/:focus-visible/);

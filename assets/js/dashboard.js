@@ -92,6 +92,7 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
     root=document.createElement('div');root.id='library-schedule-navigation';
     root.className='home-schedules';
     document.getElementById('library-shows').after(root);
+    root.innerHTML='<div class="library-type-dock calendar-dock" role="group" aria-label="Calendar view"><span class="library-type-indicator" aria-hidden="true"></span><button type="button" data-schedule-open="calendar">Month</button><button type="button" data-schedule-open="recurring">Recurring</button></div>';
     root.addEventListener('click',event=>{const button=event.target.closest('[data-schedule-open]');if(button)openScheduleView(button.dataset.scheduleOpen);});
     for(const [key,label] of [['calendar','Calendar'],['recurring','Recurring shows']]){
       const panel=document.createElement('details');panel.className='home-schedule-panel';panel.dataset.homeSection=key;panel.open=key==='calendar';
@@ -104,6 +105,10 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   if(root._account!==account){root._account=account;for(const panel of root.querySelectorAll('[data-home-section]'))panel.open=true;}
   const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);
   const recurring=selectedScheduleView==='recurring';
+  for(const button of root.querySelectorAll('[data-schedule-open]')){
+    const active=(button.dataset.scheduleOpen==='recurring')===recurring;
+    button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
+  }
   const recurringDashboard=document.getElementById('recurring-weekly-dashboard');
   if(recurringDashboard)recurringDashboard.classList.toggle('hidden',!visible||!recurring);
   if(ensureActiveOpen){
@@ -359,7 +364,7 @@ function renderRecurringWeeklySchedule(){
   const rows=recurringWeeklyShows(items,now);
   const progressMarkers=new Map();
   const days=recurringWeekMarkup(rows,progressMarkers);
-  updateDashboardMarkup(root,`<section class="dashboard-section weekly-releases recurring-weekly-releases calendar-agenda" aria-label="Recurring weekly shows"><p class="calendar-period"><span>Monday–Sunday · GMT</span><button type="button" class="schedule-status-button" data-schedule-open="calendar">‹ Calendar</button></p><div class="release-week-list">${days}</div></section>`);
+  updateDashboardMarkup(root,`<section class="dashboard-section weekly-releases recurring-weekly-releases calendar-agenda" aria-label="Recurring weekly shows"><p class="calendar-period"><span>Monday–Sunday</span></p><div class="release-week-list">${days}</div></section>`);
   window.WatchLogGallery?.observeScheduleArtwork?.(root,items);
 
   if(document.visibilityState==="visible"){
@@ -449,7 +454,7 @@ function renderWatchStatistics(){
   statsTarget._watchStatsAccount=account;statsTarget._watchStatsAt=now;statsTarget._watchStatsSig=watchSig;settingsWatchStatsDirty=false;
 }
 
-function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-dashboard-open',progressMarkers=new Map()){
+function releaseAgendaDays({events,start,days:daysToShow,quickCheck},openAttribute='data-dashboard-open',progressMarkers=new Map()){
   const eventsByDay=new Map();
   for(const event of events){const key=localISODate(event.date);if(!eventsByDay.has(key))eventsByDay.set(key,[]);eventsByDay.get(key).push(event);}
   let days='';
@@ -476,27 +481,26 @@ function releaseAgendaDays({events,start,days:daysToShow},openAttribute='data-da
           :labels.join(' · ');
         const location=isCinemaViewing(group.item)?' in theatre':group.item.platform?' on '+esc(group.item.platform):'';
         const episodeCopy=group.events.some(event=>event.title)?group.events.map(event=>event.label+(event.title?' · '+event.title:'')).join(' / '):episodeLabel;
-        return `<button type="button" class="release-card" ${openAttribute}="${esc(group.item.id)}" data-release-at="${esc(group.events[0].raw)}">
+        const card=`<button type="button" class="release-card" ${openAttribute}="${esc(group.item.id)}" data-release-at="${esc(group.events[0].raw)}">
           <span class="calendar-poster"><span class="calendar-poster-fallback" aria-hidden="true">${esc(group.item.title.slice(0,1))}</span><img hidden alt="" data-art="${esc(`${group.item.type}:${group.item.imdbId||group.item.tvmazeShowId||group.item.id}`)}" decoding="async"></span>
           <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${location}${group.dateOnly?'':`<span data-countdown="${group.events[0].date.getTime()}"></span>`}</span></span>
         </button>`;
+        const actions=quickCheck?group.events.map(event=>quickCheck(event,group.events.length>1)).join(''):'';
+        return actions?`<div class="month-release-row">${card}<div class="month-release-actions">${actions}</div></div>`:card;
       }).join(''):'<p class="release-empty">Nothing listed for this day</p>'}
     </section>`;
   }
   return days||'<p class="release-empty">No releases in this date range</p>';
 }
-function releaseAgendaPrior(priorEvents,openAttribute='data-dashboard-open',progressMarkers=new Map()){
-  return `<details class="release-tba prior-releases" data-dashboard-section="prior"><summary><span>Prior Releases</span><span class="release-tba-count">${priorEvents.length}</span></summary><div class="release-tba-list">${priorEvents.map(event=>{
-    const season=Number(event.season),episode=Number(event.episode);
-    const trackable=Boolean(season>0&&episode>0&&typeof isEpisodeTrackable==='function'&&isEpisodeTrackable(event.item));
-    const releases=trackable&&typeof releasedEpisodeMap==='function'?releasedEpisodeMap(event.item):{};
-    const canCheck=Boolean(trackable&&(releases[season]||[]).includes(episode));
-    const watched=canCheck&&typeof watchedEpisodeMap==='function'?(watchedEpisodeMap(event.item,releases)[season]||[]).includes(episode):false;
-    const busy=canCheck&&typeof episodeLogBusy!=='undefined'&&episodeLogBusy.has(String(event.item.id));
-    const openBtn=`<button type="button" class="release-tba-item" ${openAttribute}="${esc(event.item.id)}"><strong class="release-show-title"><span>${esc(event.item.title)}</span>${scheduleProgressMarker(event.item,progressMarkers)}</strong><span>${esc(event.label)} · ${esc(DASHBOARD_PRIOR_DATE_FORMATTER.format(event.date))}${event.dateOnly?' · Date only':' · '+esc(DASHBOARD_TIME_FORMATTER.format(event.date))}</span></button>`;
-    if(!canCheck)return openBtn;
-    return `<div class="prior-release-row">${openBtn}<button type="button" class="prior-quick-check${watched?' is-watched':''}" data-prior-toggle="${esc(event.item.id)}" data-season="${season}" data-episode="${episode}" aria-pressed="${watched}" aria-label="Mark ${esc(event.item.title)} ${esc(event.label)} ${watched?'unwatched':'watched'}"${busy?' disabled':''}>✓</button></div>`;
-  }).join('')}${!priorEvents.length?'<p class="release-empty">No releases earlier this week</p>':''}</div></details>`;
+function releaseQuickCheck(event,grouped=false){
+  const season=Number(event.season),episode=Number(event.episode);
+  const trackable=Boolean(season>0&&episode>0&&typeof isEpisodeTrackable==='function'&&isEpisodeTrackable(event.item));
+  const releases=trackable&&typeof releasedEpisodeMap==='function'?releasedEpisodeMap(event.item):{};
+  const canCheck=Boolean(trackable&&(releases[season]||[]).includes(episode));
+  const watched=canCheck&&typeof watchedEpisodeMap==='function'?(watchedEpisodeMap(event.item,releases)[season]||[]).includes(episode):false;
+  const busy=canCheck&&typeof episodeLogBusy!=='undefined'&&episodeLogBusy.has(String(event.item.id));
+  if(!canCheck)return '';
+  return `<button type="button" class="prior-quick-check${grouped?' grouped-check':''}${watched?' is-watched':''}" data-prior-toggle="${esc(event.item.id)}" data-season="${season}" data-episode="${episode}" aria-pressed="${watched}" aria-label="Mark ${esc(event.item.title)} ${esc(event.label)} ${watched?'unwatched':'watched'}"${busy?' disabled':''}>${grouped?'E'+episode+' ':''}✓</button>`;
 }
 function releaseAgendaDateOnly(events){
   if(!events.length)return '';
@@ -505,9 +509,10 @@ function releaseAgendaDateOnly(events){
 }
 let monthStart=null,monthDay=0,countdownTimer=null;
 function renderReleaseMonth(now){
-  const start=monthStart,year=start.getUTCFullYear(),month=start.getUTCMonth();
+  const start=monthStart||new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)),year=start.getUTCFullYear(),month=start.getUTCMonth();
   const days=new Date(Date.UTC(year,month+1,0)).getUTCDate(),offset=(start.getUTCDay()+6)%7;
-  const {events}=calendarEvents(mediaItems,start,days,now);
+  const {events,nextRefreshAt}=calendarEvents(mediaItems,start,days,now);
+  if(document.visibilityState==='visible')recurringWeeklyTimer=setTimeout(renderDashboard,recurringScheduleDelay([],now,[],nextRefreshAt));
   const counts=new Map();
   for(const event of events){
     const day=event.date.getUTCDate();counts.set(day,(counts.get(day)||0)+1);
@@ -515,13 +520,15 @@ function renderReleaseMonth(now){
   const label=start.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
   const cells=Array.from({length:days},(_,i)=>{
     const day=i+1,count=counts.get(day)||0;
-    return `<button type="button" data-month-day="${day}" aria-pressed="${day===monthDay}" aria-label="${day} ${label}, ${count} releases" ${day===1?'style="grid-column:'+(offset+1)+'"':''}>${day}<small>${count||''}</small></button>`;
+    return `<button type="button" data-month-day="${day}" ${day===now.getUTCDate()&&month===now.getUTCMonth()&&year===now.getUTCFullYear()?'aria-current="date"':''} aria-pressed="${day===monthDay}" aria-label="${day} ${label}, ${count} releases" ${day===1?'style="grid-column:'+(offset+1)+'"':''}>${day}<small>${count||''}</small></button>`;
   }).join('');
+  const eventTimeCheck=(event,grouped)=>event.date<=now?releaseQuickCheck(event,grouped):'';
   const rows=monthDay?events.filter(event=>event.date.getUTCDate()===monthDay):events;
   return `<section class="dashboard-section calendar-agenda weekly-releases">
-    <div class="watch-switch"><button data-month-step="-1" aria-label="Previous month">‹</button><strong>${label}</strong><button data-month-step="1" aria-label="Next month">›</button><button data-calendar-mode>Agenda</button></div>
+    <div class="watch-switch calendar-period"><button data-month-step="-1" aria-label="Previous month">‹</button><span>${label}</span><button data-month-step="1" aria-label="Next month">›</button></div>
     <div class="watch-month">${['M','T','W','T','F','S','S'].map(d=>'<span>'+d+'</span>').join('')}${cells}</div>
-    <div class="release-week-list">${releaseAgendaDays({events:rows,start,days})}</div></section>`;
+    <div class="release-week-list">${releaseAgendaDays({events:rows.filter(event=>!event.dateOnly),start,days,quickCheck:eventTimeCheck})}</div>
+    ${releaseAgendaDateOnly(rows.filter(event=>event.dateOnly))}</section>`;
 }
 function tickReleaseCountdowns(){
   clearTimeout(countdownTimer);
@@ -545,23 +552,16 @@ function renderDashboard(){
   renderWatchStatistics();
   const visible=Boolean(currentUser&&currentTab==='library'&&calendarOnlyPage&&selectedScheduleView!=='recurring');
   root.classList.toggle('hidden',!visible);if(!visible){if(!currentUser){root.replaceChildren();root._dashboardMarkup=null;}return;}
-  const now=new Date(),progressMarkers=new Map();
-  if(monthStart)updateDashboardMarkup(root,renderReleaseMonth(now));
-  else{
-  const schedule=calendarWindowEvents(mediaItems,'upcoming',now);
-  updateDashboardMarkup(root,`<section class="dashboard-section weekly-releases calendar-agenda" aria-label="Release calendar"><p class="calendar-period"><span>Next 14 days · GMT</span><button type="button" class="schedule-status-button" data-calendar-mode>Month</button><button type="button" class="schedule-status-button" data-schedule-open="recurring">Recurring shows</button></p><div class="release-week-list">${releaseAgendaDays(schedule,'data-dashboard-open',progressMarkers)}</div>${releaseAgendaDateOnly(schedule.unconfirmedTimes)}${releaseAgendaPrior(schedule.priorEvents,'data-dashboard-open',progressMarkers)}</section>`);
-  if(!recurringWeeklyTimer&&document.visibilityState==='visible')recurringWeeklyTimer=setTimeout(renderDashboard,recurringScheduleDelay([],now,[],schedule.nextRefreshAt));
-  }
+  updateDashboardMarkup(root,renderReleaseMonth(new Date()));
   window.WatchLogGallery?.observeScheduleArtwork?.(root,mediaItems);
   tickReleaseCountdowns();
 }
 document.getElementById('library-dashboard').addEventListener('click',event=>{
-  const action=event.target.closest('[data-calendar-mode],[data-month-step],[data-month-day]');
+  const action=event.target.closest('[data-month-step],[data-month-day]');
   if(action){
     const now=new Date();
-    if(action.hasAttribute('data-calendar-mode')){
-      monthStart=monthStart?null:new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));monthDay=0;
-    }else if(action.dataset.monthStep){
+    if(action.dataset.monthStep){
+      if(!monthStart)monthStart=now;
       monthStart=new Date(Date.UTC(monthStart.getUTCFullYear(),monthStart.getUTCMonth()+Number(action.dataset.monthStep),1));monthDay=0;
     }else monthDay=monthDay===Number(action.dataset.monthDay)?0:Number(action.dataset.monthDay);
     renderDashboard();return;
@@ -576,44 +576,6 @@ document.getElementById('library-dashboard').addEventListener('click',event=>{
   if(priorToggle&&!priorToggle.disabled){void toggleEpisodeWatched(priorToggle.dataset.priorToggle,Number(priorToggle.dataset.season),Number(priorToggle.dataset.episode));return;}
   const open=event.target.closest('[data-dashboard-open]');if(open)openMediaRow(open.dataset.dashboardOpen,open);
 });
-
-async function refreshPrivateReminderHistory(){
-  const panel=document.getElementById('private-reminder-history'),body=document.getElementById('reminder-history-body');
-  const token=cloudSessionToken,accountId=currentUser?.id;
-  if(!token||!accountId){panel.classList.add('hidden');return;}
-  if(token!==cloudSessionToken||accountId!==currentUser?.id){panel.classList.add('hidden');return;}
-  panel.classList.remove('hidden');
-  try{
-    const result=await reminderApi('private_history',{},token);
-    if(token!==cloudSessionToken||accountId!==currentUser?.id)return;
-    const status=row=>row.status==='sent'?'Accepted by push service':['retry','expired'].includes(row.status)&&row.attempts>=5?'Failed — retries exhausted':({retry:'Retry pending',pending:'Pending',expired:'Expired',failed:'Failed'}[row.status]||row.status);
-    const history=(result.history||[]).map(row=>`<div class="dashboard-row"><div><strong>${esc(row.title||'Removed title')}</strong><small>${esc(row.label||'Reminder')} · ${esc(status(row))}</small><small>${esc(formatLocalDateTime(row.sent_at||row.scheduled_for))} · ${Number(row.attempts)||0} attempt(s)</small>${row.last_error?`<small>${esc(row.last_error)}</small>`:''}</div></div>`).join('');
-    const upcoming=(result.upcoming||[]).map(row=>`<div class="dashboard-row"><div><strong>${esc(row.title)}</strong><small>${esc(row.label)} · ${esc(formatLocalDateTime(row.scheduled_for))}</small></div></div>`).join('');
-    const suppressed=(result.suppressed||[]).map(row=>`<div class="dashboard-row"><div><strong>${esc(row.title)}</strong><small>${esc(row.label)} · Suppressed</small></div></div>`).join('');
-    body.innerHTML=`<p class="dashboard-note">${result.enabledDevices} enabled device(s). A successful send means the push service accepted it; phone delivery is not confirmed.</p><h3>Upcoming reminders · Scheduled</h3>${upcoming||'<p>No scheduled reminders for enabled devices in the next seven days.</p>'}<h3>Suppressed</h3>${suppressed||'<p>No reminders suppressed.</p>'}<h3>Recent activity</h3>${history||'<p>No reminder attempts recorded yet.</p>'}`;
-  }catch(error){if(token===cloudSessionToken&&accountId===currentUser?.id)body.textContent=error.message||'Could not load reminder history.';}
-}
-document.getElementById('refresh-reminder-history').addEventListener('click',async()=>{const dialog=document.getElementById('reminder-history-dialog'),body=document.getElementById('reminder-history-body');body.textContent='Loading reminders…';dialog.showModal();await refreshPrivateReminderHistory();});
-document.getElementById('close-reminder-history').addEventListener('click',()=>document.getElementById('reminder-history-dialog').close());
-
-// The timeline and the seven-day count share Calendar's verified events.
-// Include day-only releases, without turning a placeholder into a showtime.
-function airingSoonTimeline(events){
-  const day=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
-  const clock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
-  const rows=[],shown=new Set();
-  for(const {item,date,label,dateOnly} of events){
-    if(shown.has(item.id))continue;
-    shown.add(item.id);
-    rows.push(`<button type="button" class="airing-row" data-home-item="${esc(item.id)}">
-      <time datetime="${dateOnly?date.toISOString().slice(0,10):date.toISOString()}">${esc(day.format(date))}<span>${dateOnly?'Time TBA':clock.format(date)}</span></time>
-      <span class="airing-title"><b>${esc(item.title)}</b><small>${esc([label,item.platform].filter(Boolean).join(' · '))}</small></span>
-      <span aria-hidden="true">›</span></button>`);
-    if(rows.length===3)break;
-  }
-  return rows.length?`<section class="home-section airing-soon"><header><h2>Airing soon</h2><button type="button" data-open-agenda>Calendar <span aria-hidden="true">›</span></button></header>
-    <div class="airing-list">${rows.join('')}</div></section>`:'';
-}
 
 function collectWatchYears(items){
   const years=new Set();

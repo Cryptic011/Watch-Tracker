@@ -137,7 +137,7 @@ test('An IndexedDB activation restores a missing localStorage preference after r
 test('Safari can request one restoration tap without losing the saved activation',async()=>{
  const h=harness();await h.check();h.loseSubscription();const subscribe=h.worker.pushManager.subscribe;
  h.worker.pushManager.subscribe=async()=>{const error=Error('Gesture required');error.name='NotAllowedError';throw error;};
- assert.equal(await h.check(),false);assert.match(h.status.textContent,/activation is saved/);assert.equal(h.enable.textContent,'Reconnect Reminders');assert.equal(h.stats().permissionRequests,0);
+ assert.equal(await h.check(),false);assert.match(h.status.textContent,/activation is saved/);assert.equal(h.enable.textContent,'Reconnect');assert.equal(h.stats().permissionRequests,0);
  h.worker.pushManager.subscribe=subscribe;await h.reconnect();assert.equal(h.label.textContent,'Reminders on');
 });
 test('A temporary first-activation service failure preserves the device intent and recovers automatically',async()=>{
@@ -147,7 +147,7 @@ test('A temporary first-activation service failure preserves the device intent a
  h.context.fetch=fetch;await h.check();assert.equal(h.label.textContent,'Reminders on');assert.equal(h.stats().permissionRequests,0);
 });
 
-test('A fresh device with granted browser permission still needs its own initial activation',async()=>{const h=harness({missing:true});await h.check();assert.equal(h.stats().subscribes,0);assert.equal(h.enable.textContent,'Enable Background Reminders');await h.reconnect();h.loseSubscription();await h.check();assert.equal(h.stats().serial,2);assert.equal(h.stats().permissionRequests,0);});
+test('A fresh device with granted browser permission still needs its own initial activation',async()=>{const h=harness({missing:true});await h.check();assert.equal(h.stats().subscribes,0);assert.equal(h.enable.textContent,'Enable notifications');await h.reconnect();h.loseSubscription();await h.check();assert.equal(h.stats().serial,2);assert.equal(h.stats().permissionRequests,0);});
 
 test('Sign-out pauses server delivery and preserves the same activated phone connection for sign-in',async()=>{
  const h=harness();await h.check();const original=h.stats().subscription;

@@ -90,3 +90,19 @@ test('Simkl preserves paused progress, ratings and dropped titles',()=>{
  assert.deepEqual(show.watchedEpisodes[1],[2]);
  assert.equal(parse('Title,Type,Simkl ID,Status\nLost,TV,7,dropped','simkl.csv').items[0].status,'Dropped');
 });
+
+test('Watch Tracker CSV restores editable fields and status',()=>{
+ const item=parse('Title,Type,Status,Personal Rating,Rewatches,Notes,Release Year\nExample,Series,Paused,10,2,Hello,2025','watch-tracker.csv').items[0];
+ assert.equal(item.type,'Series');
+ assert.equal(item.status,'Paused');
+ assert.equal(item.personalRating,10);
+ assert.equal(item.rewatchCount,2);
+ assert.equal(item.notes,'Hello');
+ assert.equal(item.releaseYear,'2025');
+});
+test('IMDb ratings CSV matches a series by its IMDb ID',()=>{
+ const item=parse('Const,Your Rating,Title,Title Type,Year\ntt1234567,8,Example,TV Series,2025','ratings.csv').items[0];
+ assert.equal(item.type,'Series');
+ assert.equal(item.personalRating,8);
+ assert.equal(item.imdbId,'tt1234567');
+});

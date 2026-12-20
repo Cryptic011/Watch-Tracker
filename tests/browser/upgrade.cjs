@@ -88,6 +88,8 @@ function patch(items,changes){
    await page.locator('[data-gallery-item="film"]').waitFor({state:'visible'});
    assert.equal(await page.locator('[data-gallery-item="film"]').count(),1);
    assert.equal(await page.locator('[data-gallery-item="show"]').count(),0,'Films only shows films');
+   assert.equal(await page.locator('#library-collections').isVisible(),false);
+   await page.locator('#film-filter').click();
    assert.equal(await page.locator('#library-collections').isVisible(),true);
    assert.equal(await page.locator('#library-collection-select option').first().textContent(),'All movies');
    assert.equal(await page.locator('#library-collection-select option[value="list:Film nights"]').count(),1);

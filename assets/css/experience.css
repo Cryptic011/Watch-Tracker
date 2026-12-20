@@ -196,3 +196,28 @@ html:not([data-theme="light"]) .hero-copy::before{
 .home-released-card .home-released-check{margin-top:auto}
 .home-released-check{min-height:40px;border-radius:12px;border-color:color-mix(in srgb,var(--green) 32%,var(--border));background:color-mix(in srgb,var(--green) 10%,var(--inner));color:var(--green)}
 .home-released-check:enabled:active{background:color-mix(in srgb,var(--green) 22%,var(--inner))}
+
+.calendar-only-page .home-schedules{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+.calendar-only-page .home-schedule-panel>summary{display:none}
+.calendar-dock .library-type-indicator{transform:translateX(0)}
+.calendar-dock:has([data-schedule-open="recurring"].active) .library-type-indicator{transform:translateX(100%)}
+@media(prefers-reduced-motion:no-preference){.calendar-dock .library-type-indicator{transition:transform .22s ease-out}}
+.watch-switch.calendar-period span{font-size:1rem;color:var(--text);font-weight:750;letter-spacing:-.02em}
+.watch-month button{min-height:45px;font-variant-numeric:tabular-nums}
+.watch-month [aria-current="date"]{background:var(--selected-bg);color:var(--selected-text)}
+.watch-month [aria-current="date"] small{color:inherit}
+.transfer-actions,.transfer-options{display:grid;gap:10px}
+.transfer-actions{grid-template-columns:1fr 1fr}
+.transfer-actions button[aria-expanded=true]{outline:2px solid var(--blue2);outline-offset:2px}
+.transfer-options{margin:20px 0 8px}
+.transfer-options button:not(.btn){display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);background:var(--inner);color:var(--text);border-radius:14px;text-align:left;min-height:48px;font-size:.93rem;font-weight:680;padding:12px}
+.transfer-options small{color:var(--muted);font-weight:500;text-align:right}
+.notification-status-line{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
+#notification-state{font-size:.85rem;border-radius:24px;color:var(--muted);background:var(--inner);padding:7px 12px}
+#notification-state[data-state=Active]{color:var(--green)}
+#notification-state[data-state=Error]{color:var(--red)}
+.notification-timing{padding:16px;background:var(--inner);border-radius:17px;margin:15px 0;border:1px solid var(--border)}
+.notification-timing h4{font-size:.95rem;margin:0 0 10px}
+.notification-timing .notification-rule{font-size:.91rem;align-items:center;min-height:32px;color:var(--text)}
+.notification-timing .small-note{margin-top:10px}
+.notification-status:empty{display:none}

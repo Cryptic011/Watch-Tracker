@@ -218,9 +218,9 @@
     catch(error){console.error(error);const currentIndex=mediaItems.findIndex(row=>String(row.id)===key);if(currentIndex>=0)mediaItems[currentIndex]=original;alert("That season could not be saved. Please try again.");}
     finally{episodeLogBusy.delete(key);render();}
   }
-  async function saveTitleNotes(id,notes){
+  async function saveTitleNotes(id,notes,changes={}){
     const index=mediaItems.findIndex(row=>String(row.id)===String(id));if(index<0)return false;
-    const previous=mediaItems[index],updated={...previous,notes,updatedAt:nowISO()};
+    const previous=mediaItems[index],updated={...previous,...changes,notes,updatedAt:nowISO()};
     mediaItems[index]=updated;
     try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}
     catch(error){const currentIndex=mediaItems.findIndex(row=>String(row.id)===String(id));if(currentIndex>=0&&mediaItems[currentIndex]===updated)mediaItems[currentIndex]=previous;return false;}
@@ -340,6 +340,13 @@
     if(showDashboard&&!dashboard.childElementCount){dashboard.innerHTML='<p class="dashboard-note" role="status">Loading calendar…</p>';dashboard._dashboardMarkup=null;}
     $("library-category-header").classList.toggle("hidden",!controls);
     const overview=controls&&category==="Series"&&!savedShows;
+    const film=controls&&category==="Film";
+    $('list-toolbar').classList.toggle('films-toolbar',film);
+    $('film-controls').classList.toggle('hidden',!film);
+    if(film){
+      $('film-status').value=activeFilter;
+      $('film-favourites').checked=libraryScope==='favourites';
+    }else $('film-filter').setAttribute('aria-expanded','false');
     document.querySelector('[data-saved-shows]').classList.toggle("hidden",!overview);
     document.querySelector('[data-library-back]').setAttribute("aria-label",savedShows?"Back to Shows":"Back to Library");
     $("library-entry").classList.toggle("hidden",!libraryOnlyPage);
@@ -495,6 +502,7 @@
   function switchTab(tab){
     if(!PRIMARY_TAB_ORDER.includes(tab)&&tab!=="recurring")tab="library";
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
+    if(tab==='calendar'&&!navigationApplying&&typeof monthStart!=='undefined'){monthStart=null;monthDay=0;scheduleRenderDirty=true;}
     selectedScheduleView=tab==='recurring'?'recurring':'';
     libraryOnlyPage=tab==="collection";calendarOnlyPage=tab==="calendar"||tab==='recurring';
     if(libraryOnlyPage&&!navigationApplying){activeFilter="Recent";pillBtns.forEach(button=>button.classList.toggle("active",button.dataset.filter===activeFilter));}
@@ -519,7 +527,6 @@
     }
     if(settings){
       showSettingsMenu();
-      void refreshPrivateReminderHistory();
     }
     else{
       $("list-label").textContent="Titles";
@@ -568,6 +575,18 @@
     }
   });
   pillBtns.forEach(b=>b.addEventListener('click',()=>{pillBtns.forEach(x=>x.classList.remove("active"));b.classList.add("active");if(typeof saveNavigationPosition==="function")saveNavigationPosition();activeFilter=b.dataset.filter;render();if(typeof recordAppNavigation==="function")recordAppNavigation();}));
+  $('film-status').addEventListener('change',event=>{
+    [...pillBtns].find(button=>button.dataset.filter===event.target.value)?.click();
+  });
+  $('film-filter').addEventListener('click',event=>{
+    const button=event.currentTarget;
+    button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
+  });
+  $('film-favourites').addEventListener('change',event=>{
+    const select=$('library-collection-select');
+    select.value=event.target.checked?'favourites':'';
+    select.dispatchEvent(new Event('change'));
+  });
   sortMode.addEventListener('change',e=>{activeSort=e.target.value;safeWriteJSON(SORT_KEY,activeSort);render();if(typeof recordAppNavigation==="function")recordAppNavigation();});
 
   const mediaSearchTextCache=new WeakMap();

@@ -186,10 +186,11 @@ function setupViewer(){
     });
   }
   box.innerHTML='<h3>Viewing preferences</h3><label>Open on <select data-pref="start">'+Object.entries(viewerTabs).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>'+
+    '<label>Open series on <select data-pref="seriesTab"><option value="watch">Episodes</option><option value="details">Details</option></select></label>'+
     [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed'],['spoilerFree','Spoiler-free mode (blur unwatched episodes)']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<h3>Tab order</h3><div id="viewer-order"></div>';
   for(const input of box.querySelectorAll('[data-pref]')){
     const value=viewerPrefs[input.dataset.pref];
-    if(input.type==='checkbox')input.checked=!!value;else input.value=Object.hasOwn(viewerTabs,value)?value:'library';
+    if(input.type==='checkbox')input.checked=!!value;else if(input.dataset.pref==='seriesTab')input.value=value==='details'?'details':'watch';else input.value=Object.hasOwn(viewerTabs,value)?value:'library';
   }
   applyViewer();
 }

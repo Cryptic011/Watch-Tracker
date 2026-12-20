@@ -254,16 +254,6 @@ dialog.sheet-dragging[open]::backdrop{background:transparent}
 .hero-status[data-status="Dropped"]{color:#ffd0d6;background:#4a1a24;border-color:#ff9ba680}
 .detail-genres{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
 .detail-genre-pill{padding:4px 10px;border:1px solid var(--border);border-radius:999px;background:var(--inner);color:var(--muted);font-size:.74rem;font-weight:650}
-.gallery-personal-meta{display:grid;gap:12px;padding:14px;border:1px solid var(--border);border-radius:18px;background:var(--card);box-shadow:var(--card-shadow)}
-.personal-rating-row,.rewatch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.personal-rating-row strong,.rewatch-row strong{font-size:.86rem;color:var(--muted)}
-.rating-pills{display:flex;flex-wrap:wrap;gap:5px}
-.rating-pills button{min-width:30px;height:30px;padding:0 7px;border:1px solid var(--border);border-radius:999px;background:var(--inner);color:var(--text);font-size:.78rem;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
-.rating-pills button[aria-pressed="true"]{background:var(--selected-bg);color:var(--selected-text);border-color:color-mix(in srgb,var(--blue2) 45%,transparent)}
-.rewatch-stepper{display:inline-flex;align-items:center;gap:10px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--inner)}
-.rewatch-stepper button{width:32px;height:32px;border:0;border-radius:50%;background:var(--card);color:var(--text);font-size:1.1rem;font-weight:700;cursor:pointer}
-.rewatch-stepper button:disabled{opacity:.4;cursor:default}
-.rewatch-stepper span{min-width:28px;text-align:center;font-weight:750;font-variant-numeric:tabular-nums}
 body.spoiler-free .gallery-episode-row.is-spoiler-masked .gallery-episode-art img,
 body.spoiler-free .series-next .gallery-episode-art img{filter:blur(14px);transform:scale(1.08)}
 body.spoiler-free .gallery-episode-row.is-spoiler-masked .gallery-episode-title{font-style:italic;color:var(--muted)}
