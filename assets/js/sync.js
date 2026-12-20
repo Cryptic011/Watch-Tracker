@@ -910,6 +910,26 @@
   window.addEventListener('pagehide',()=>{clearTimeout(metadataMaintenanceTimer);metadataMaintenanceTimer=null;});
   window.addEventListener('pageshow',scheduleMetadataMaintenance);
 
+  // A device-local sign-in hint only. The login endpoint still checks both
+  // credentials and applies the same failed-attempt limits on every sign-in.
+  const OWNER_HINT_KEY="watchlog_owner_hint_v1";
+  let pinOnlyAccount=null;
+  function readOwnerHint(){
+    const hint=safeReadJSON(OWNER_HINT_KEY,null);
+    if(typeof hint?.email!=="string"||!isEmail(hint.email)||typeof hint.firstName!=="string")return null;
+    return {email:normalizeEmail(hint.email),firstName:hint.firstName};
+  }
+  function forgetOwnerHint(){
+    try{localStorage.removeItem(OWNER_HINT_KEY);}catch(_){}
+    pinOnlyAccount=null;
+  }
+  function rememberVerifiedOwner(){
+    const email=currentUser?.email;
+    if(!isEmail(email))return;
+    const firstName=String(currentProfile?.display_name||"").trim().split(/\s+/)[0];
+    safeWriteJSON(OWNER_HINT_KEY,{email,firstName:firstName.includes("@")||firstName==="User"?"":firstName});
+  }
+
   function storePinSession(account,token,expiresAt,revision=cloudRevision){safeWriteJSON(PIN_SESSION_KEY,{token,expiresAt,account,revision});}
   function applyAccount(account){
     if(String(currentUser?.id||"")!==String(account.id)){
@@ -922,6 +942,9 @@
     profileName.textContent=currentProfile.display_name;profileEmail.textContent=currentProfile.email;navName.textContent=currentProfile.display_name||currentProfile.email;avatar.textContent=String(currentProfile.display_name||currentProfile.email||"U").charAt(0).toUpperCase();
   }
   async function enterAccount(items,{syncText="Synced. This library is available on your other devices.",syncState="ok"}={}){
+    const hint=readOwnerHint();
+    if(hint&&hint.email!==currentUser.email)forgetOwnerHint();
+    authPin.value="";
     hideMessage();setAuthScreenVisible(false);void refreshRemovedEditExport();
     if(typeof preferenceKeys==='function'){
       const keys=preferenceKeys();
@@ -1048,24 +1071,48 @@
   function showAuth(){setAuthScreenVisible(true);}
   function updateAuthMode(){
     hideMessage();authNameGroup.classList.toggle("hidden",!isSignUp);
+    pinOnlyAccount=isSignUp?null:readOwnerHint();
+    if(currentUser&&currentUser.email!==pinOnlyAccount?.email)pinOnlyAccount=null;
+    authEmail.disabled=Boolean(pinOnlyAccount);
+    $("auth-email-group").classList.toggle("hidden",Boolean(pinOnlyAccount));
+    $("auth-email-info").classList.toggle("hidden",Boolean(pinOnlyAccount));
+    if(pinOnlyAccount){
+      authEmail.value=pinOnlyAccount.email;
+      authTitle.textContent=pinOnlyAccount.firstName?"Welcome back, "+pinOnlyAccount.firstName:"Welcome back";
+      authSub.textContent="Enter your 4-digit PIN to sign in.";
+      authSubmit.textContent="Sign in";
+      authToggle.textContent="Switch account";
+      renderAuthMaintenance();
+      return;
+    }
     authTitle.textContent=isSignUp?"Create an account":"Sign in";
     authSub.textContent=isSignUp?"Create an account with your email and a 4-digit PIN. You can keep titles already saved on this device.":"Use the same email and 4-digit PIN to load your library on any device.";
     authSubmit.textContent=isSignUp?"Create account":"Sign in";
     authToggle.textContent=isSignUp?"Already have an account? Sign in":"Create an account";
     renderAuthMaintenance();
   }
-  authToggle.addEventListener('click',()=>{isSignUp=!isSignUp;authPin.value="";updateAuthMode();if(isSignUp)prefillLegacyAccount().catch(console.warn);});
+  authToggle.addEventListener('click',()=>{
+    authPin.value="";
+    if(pinOnlyAccount){
+      forgetOwnerHint();
+      authEmail.value="";authName.value="";
+      updateAuthMode();authEmail.focus();
+      return;
+    }
+    isSignUp=!isSignUp;updateAuthMode();
+    if(isSignUp)prefillLegacyAccount().catch(console.warn);
+  });
 
   authForm.addEventListener('submit',async e=>{
     e.preventDefault();hideMessage();
     if(publicMaintenance.enabled&&!maintenanceOwnerAccess){renderAuthMaintenance();return;}
-    const email=normalizeEmail(authEmail.value),pin=authPin.value;
+    const email=pinOnlyAccount?.email||normalizeEmail(authEmail.value),pin=authPin.value;
     if(!isEmail(email)){showMessage("Enter a valid email address.");return;}
     if(!validPin(pin)){showMessage("PIN must be exactly 4 digits.");return;}
-    authSubmit.disabled=true;authSubmit.textContent=isSignUp?"Creating account…":"Signing in…";
+    authSubmit.disabled=true;authToggle.disabled=true;authSubmit.textContent=isSignUp?"Creating account…":"Signing in…";
     try{if(isSignUp)await registerPinAccount(authName.value.trim()||"User",email,pin);else await loginPinAccount(email,pin);}
-    catch(err){console.error(err);if(err.code==="maintenance"||err.maintenance){maintenanceOwnerAccess=false;publicMaintenance={enabled:true,message:err.message||publicMaintenance.message};updateAuthMode();}else showMessage(err.message||"PIN account operation failed.","error");}
-    finally{authSubmit.disabled=false;authSubmit.textContent=isSignUp?"Create account":"Sign in";}
+    catch(err){if(pinOnlyAccount)authPin.value="";console.error(err);if(err.code==="maintenance"||err.maintenance){maintenanceOwnerAccess=false;publicMaintenance={enabled:true,message:err.message||publicMaintenance.message};updateAuthMode();}else showMessage(err.message||"PIN account operation failed.","error");}
+    finally{authSubmit.disabled=false;authToggle.disabled=false;authSubmit.textContent=isSignUp?"Create account":"Sign in";}
   });
 
   logoutBtn.addEventListener('click',async()=>{

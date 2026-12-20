@@ -581,7 +581,7 @@
     if(!await restorePinSession()){
       await maintenance;
       showAuth();
-      if(!publicMaintenance.enabled)await prefillLegacyAccount();
+      if(!publicMaintenance.enabled&&!pinOnlyAccount)await prefillLegacyAccount();
     }
   }
   start().catch(err=>{console.error(err);showAuth();showMessage(`Watch Tracker could not start: ${err.message||err}`);});

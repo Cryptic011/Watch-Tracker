@@ -350,10 +350,10 @@
     maintenanceBannerMessage.textContent=enabled?publicMaintenance.message:"";
     maintenanceOwnerAccessButton.classList.toggle("hidden",!enabled||maintenanceOwnerAccess);
     authForm.classList.toggle("hidden",enabled&&!maintenanceOwnerAccess);
-    authToggle.classList.toggle("hidden",enabled);
+    authToggle.classList.toggle("hidden",enabled&&!(maintenanceOwnerAccess&&pinOnlyAccount));
     if(enabled){authTitle.textContent="Under Maintenance";authSub.textContent=maintenanceOwnerAccess?"Owner sign-in remains available.":"Watch Tracker will be back shortly.";}
   }
-  maintenanceOwnerAccessButton.addEventListener('click',()=>{maintenanceOwnerAccess=true;isSignUp=false;authPin.value="";updateAuthMode();authEmail.focus();});
+  maintenanceOwnerAccessButton.addEventListener('click',()=>{maintenanceOwnerAccess=true;isSignUp=false;authPin.value="";updateAuthMode();(pinOnlyAccount?authPin:authEmail).focus();});
   let publicMaintenanceInFlight=null,publicMaintenanceCheckedAt=0;
   function refreshPublicMaintenance(){
     if(publicMaintenanceInFlight)return publicMaintenanceInFlight;
@@ -380,7 +380,9 @@
     const session={accountId:String(currentUser.id),token:cloudSessionToken,generation:persistenceGeneration};
     try{
       const result=await pinApi("maintenance_admin_status",{},session.token);
-      if(!activePersistenceContext(session)||result.canManage!==true)return false;
+      if(!activePersistenceContext(session))return false;
+      if(result.canManage!==true){forgetOwnerHint();return false;}
+      rememberVerifiedOwner();
       maintenanceEnabled.checked=result.maintenance===true;
       maintenanceMessage.value=String(result.message||publicMaintenance.message);
       publicMaintenance={enabled:result.maintenance===true,message:maintenanceMessage.value};
@@ -390,7 +392,9 @@
       $("maintenance-settings-button")?.classList.remove("hidden");
       return true;
     }catch(error){
-      if(error.status!==403)console.warn("Maintenance controls unavailable",error);
+      if(error.status===403){
+        if(activePersistenceContext(session))forgetOwnerHint();
+      }else console.warn("Maintenance controls unavailable",error);
       return false;
     }
   }

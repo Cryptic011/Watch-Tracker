@@ -135,7 +135,9 @@ $('recover-account-form').addEventListener('submit',async event=>{
   button.disabled=true;status.textContent='Checking recovery code…';
   try{
     const result=await pinApi('recover',{email:$('recover-email').value.trim(),code:$('recover-code').value,pin:$('recover-pin').value},'');
-    authEmail.value=$('recover-email').value.trim();authPin.value='';$('recover-account-dialog').close();
+    const recoveredEmail=normalizeEmail($('recover-email').value);
+    if(pinOnlyAccount&&pinOnlyAccount.email!==recoveredEmail){forgetOwnerHint();updateAuthMode();}
+    authEmail.value=recoveredEmail;authPin.value='';$('recover-account-dialog').close();
     showMessage('PIN reset. Sign in with your new PIN. Your old sessions and recovery code have been replaced.','success');showRecoveryCode(result.recoveryCode);
   }catch(error){status.textContent=error.message||'Account could not be recovered.';}
   finally{button.disabled=false;$('recover-code').value='';$('recover-pin').value='';}

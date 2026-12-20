@@ -26,13 +26,13 @@
       <div id="auth-message" class="message info hidden"></div>
       <form id="auth-form">
         <div id="auth-name-group" class="form-group hidden"><label for="auth-name">Name</label><input id="auth-name" type="text" autocomplete="name" placeholder="Your name" /></div>
-        <div class="form-group"><label for="auth-email">Email</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com" /></div>
+        <div id="auth-email-group" class="form-group"><label for="auth-email">Email</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com" /></div>
         <div class="form-group"><label for="auth-pin">4-digit PIN</label><input id="auth-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required placeholder="••••" /></div>
         <button id="auth-submit" class="btn btn-primary btn-full" type="submit">Sign in</button>
       </form>
       <button id="forgot-pin" class="auth-toggle" type="button">Forgot PIN? Use a recovery code</button>
       <button id="auth-toggle" class="auth-toggle" type="button">Create an account</button>
-      <div class="message info">Your email is the account ID and your library syncs through Watch Tracker cloud storage. No verification or reset emails are sent. Create a recovery code in Sign-in &amp; Security to reset a forgotten PIN.</div>
+      <div id="auth-email-info" class="message info">Your email is the account ID and your library syncs through Watch Tracker cloud storage. No verification or reset emails are sent. Create a recovery code in Sign-in &amp; Security to reset a forgotten PIN.</div>
     </div>
   </div>
   <div class="top-nav" inert>
