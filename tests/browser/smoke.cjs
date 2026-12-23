@@ -751,6 +751,9 @@ const server=http.createServer((req,res)=>{
   }
   assert.equal(await page.locator('.gallery-detail-body').evaluate(node=>getComputedStyle(node).touchAction),'auto');
   const hero='.gallery-detail-body > .gallery-art';
+  const lowerPull=await artworkGesture('.gallery-detail [data-gallery-watch-summary]',[[150,275]],{cancel:true});
+  assert.equal(lowerPull.dragging,true,'a downward swipe can begin below the poster at the top of the sheet');
+  await page.waitForFunction(()=>!document.querySelector('.gallery-detail').classList.contains('sheet-dragging'));
   for(const [selector,points,options] of [
    [hero,[[151,150]],{}],
    [hero,[[220,215]],{}],

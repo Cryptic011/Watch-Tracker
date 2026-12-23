@@ -508,12 +508,29 @@ window.WatchLogGallery=(()=>{
     const expanded=!(node._seasonDesired??node.open),container=node.querySelector('.gallery-season-episodes');
     const summary=node.querySelector('summary');
     // Restore the whole projecting poster below the title bar after a pinned collapse.
-    const anchorTop=Math.max(summary.getBoundingClientRect().top,
+    let anchorTop=Math.max(summary.getBoundingClientRect().top,
       dialog.querySelector('.gallery-detail-header').getBoundingClientRect().bottom+parseFloat(getComputedStyle(node).paddingTop));
     node._seasonMotion?.cancel();node._seasonMotion=null;
     node._seasonDesired=expanded;
     node.open=true;dialog._populateSeason(node);
     updateSeriesHeaders();
+    if(expanded){
+      delete node._seasonReveal;
+      const first=container.querySelector('[data-gallery-episode]');
+      if(first&&first.getBoundingClientRect().bottom>dialog.getBoundingClientRect().bottom){
+        const headerBottom=dialog.querySelector('.gallery-detail-header').getBoundingClientRect().bottom;
+        const before=dialog.scrollTop;
+        dialog.scrollTop+=Math.max(0,summary.getBoundingClientRect().top-headerBottom);
+        node._seasonReveal={before,after:dialog.scrollTop};
+      }
+    }else{
+      const reveal=node._seasonReveal;
+      delete node._seasonReveal;
+      if(reveal&&Math.abs(dialog.scrollTop-reveal.after)<2){
+        dialog.scrollTop=reveal.before;
+        anchorTop=summary.getBoundingClientRect().top;
+      }
+    }
     if(!container.animate||window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
       node.open=expanded;delete node._seasonDesired;container.classList.remove('is-animating');
       if(!expanded)dialog.scrollTop+=summary.getBoundingClientRect().top-anchorTop;
@@ -828,7 +845,7 @@ window.WatchLogGallery=(()=>{
     sheet.addEventListener('close',reset);
     return artwork=>{
       if(!artwork)return;
-      // Keep the potentially cancelling listener on artwork only. Upward
+      // Limit swipe starts to dedicated non-interactive surfaces. Upward
       // swipes, horizontal gestures and controls remain native interactions.
       artwork.addEventListener('touchstart',event=>{
         if(sheet.scrollTop>1||event.touches.length!==1||event.target.closest('button,a,input,textarea,select,summary,[role="button"],[contenteditable]'))return;
@@ -974,6 +991,9 @@ window.WatchLogGallery=(()=>{
       <div class="gallery-action-menu hidden" data-gallery-action-menu><button type="button" data-gallery-notes>Notes</button><button type="button" data-gallery-favourite>${item.favorite?'Remove favourite':'Add to favourites'}</button><button type="button" data-gallery-lists>Custom lists</button><button type="button" data-gallery-archive>${item.archived?'Unarchive':'Archive'}</button><button type="button" class="danger" data-gallery-delete>Delete show or film</button></div>
       </div>`;
     dialog._bindDismissArtwork(dialog.querySelector(".gallery-detail-body > .gallery-art"));
+    for(const surface of dialog.querySelectorAll('.gallery-episodes-heading, [data-gallery-watch-summary], .series-next')){
+      dialog._bindDismissArtwork(surface);
+    }
     const editTitle=()=>{if(closeDetail())api.edit(item.id);};
     dialog.querySelector('[data-gallery-edit]').addEventListener('click',editTitle);
     if(show){
