@@ -1102,7 +1102,7 @@ window.WatchLogGallery=(()=>{
     return false;
   }
   let showsFilter='All',showsFavourites=false,showsFiltersOpen=false;
-  function showSections(items,callbacks,now=Date.now(),progress){
+  function showSections(items,callbacks,now=Date.now(),progress,recentLimit=15){
     const rows=items.filter(item=>!isFilm(item)),recent=[],watchlist=[],queue=[],seasons=[];
     for(const item of rows){
       const event=callbacks.upcoming(item,now);
@@ -1119,7 +1119,7 @@ window.WatchLogGallery=(()=>{
     const upcoming=(callbacks.showEvents?.(rows)?.events||[]).filter(event=>!event.dateOnly&&event.date.getTime()>now&&event.date.getTime()<=now+7*86400000).map(event=>({item:event.item,event:{kind:'episode',season:event.season,number:event.episode||event.number,time:event.date.getTime(),rank:2}}));
     const order=(a,b)=>(a.event.time||Infinity)-(b.event.time||Infinity)||String(a.item.title).localeCompare(String(b.item.title));
     recent.sort((a,b)=>(callbacks.added?.(b.item)||0)-(callbacks.added?.(a.item)||0)||String(a.item.title||'').localeCompare(String(b.item.title||'')));
-    return {recent:recent.slice(0,15),watchlist:watchlist.sort(order),hasWatchlist:watchlist.length>0,queue,upcoming:upcoming.sort(order),seasons:seasons.sort(order)};
+    return {recent:recent.slice(0,recentLimit),watchlist:watchlist.sort(order),hasWatchlist:watchlist.length>0,queue,upcoming:upcoming.sort(order),seasons:seasons.sort(order)};
   }
   function showCountdown(event,now){
     if(!Number.isFinite(event.time))return 'Date TBA';
@@ -1136,16 +1136,19 @@ window.WatchLogGallery=(()=>{
     return `<section class="shows-section" data-shows-section="${esc(label)}"><h3><span aria-hidden="true">◈</span> ${label==='Recents'?'Recent Shows':esc(label)}</h3>${rows.length?`<div class="shows-poster-row">${rows.map(row=>showPoster(row,now,queued,progress)).join('')}</div>`:`<div class="shows-empty"><strong><span aria-hidden="true">✓</span> ${esc(empty[0])}</strong><p>${esc(empty[1])}</p></div>`}</section>`;
   }
   function mountShows(root,rows){
-    const now=Date.now(),items=rows.filter(item=>!isFilm(item)&&(showsFilter==='All'||(item.status==='Saved'?'Planned':item.status||'Planned')===showsFilter)&&(!showsFavourites||item.favorite)&&(!api.includes||api.includes(item)));
+    const now=Date.now(),items=rows.filter(item=>!isFilm(item)&&(showsFilter==='All'||showsFilter==='Recent'||(item.status==='Saved'?'Planned':item.status||'Planned')===showsFilter)&&(!showsFavourites||item.favorite)&&(!api.includes||api.includes(item)));
     // Share counts only within this render. Later edits and release times must be rechecked.
-    const progress=new Map(),groups=showSections(items,api,now,progress);
+    const progress=new Map(),groups=showSections(items,api,now,progress,showsFilter==='Recent'?items.length:15);
     const viewed=items.map(item=>({item,event:{kind:'viewed',time:lastViewed(item)}}))
       .filter(({item,event})=>!isFilm(item)&&event.time>0&&(progress.get(item)?.done>0||
         Object.values(item.watchedEpisodes||{}).some(episodes=>Array.isArray(episodes)&&episodes.length)))
       .sort((a,b)=>b.event.time-a.event.time).slice(0,20);
     const years=new Map();
     for(const row of groups.seasons){const year=Number.isFinite(row.event.time)?new Date(row.event.time).getUTCFullYear():null,current=new Date(now).getUTCFullYear(),label=year===null?'Date to be announced':year===current?'This year':year===current+1?'Next year':String(year);if(!years.has(label))years.set(label,[]);years.get(label).push(row);}
-    const markup=`<header class="shows-controls"><select data-shows-status aria-label="Show status">${['All','Watching','Planned','Watched','Paused','Dropped'].map(value=>`<option value="${value}"${showsFilter===value?' selected':''}>${value==='All'?'All Shows':value}</option>`).join('')}</select><button type="button" data-shows-filter aria-label="Filter shows" aria-expanded="${showsFiltersOpen}">☷</button></header>${showsFiltersOpen?`<div class="shows-filter-options"><label><input type="checkbox" data-shows-favourites${showsFavourites?' checked':''}> Favourites only</label></div>`:''}${showsSection(progress,'Upcoming Episodes',groups.upcoming,now,['No upcoming episodes.','Episodes airing in the next 7 days will show up here when available.'])}<section class="shows-section upcoming-seasons" data-shows-section="Upcoming Seasons"><h3><span aria-hidden="true">◈</span> Upcoming Seasons</h3>${years.size?[...years].map(([label,rows])=>`<h4 class="shows-year">${esc(label)}</h4><div class="shows-poster-row">${rows.map(row=>showPoster(row,now,false,progress)).join('')}</div>`).join(''):'<div class="shows-empty"><strong>No upcoming seasons.</strong><p>Announced seasons will appear here.</p></div>'}</section>${showsSection(progress,'Recents',groups.recent,now,['No recently added shows.','Shows you add to your library will appear here.'])}${showsSection(progress,'Recently Watched',viewed,now,['No episodes watched yet.','Shows appear here when you mark an episode watched.'])}${groups.hasWatchlist?showsSection(progress,'Watchlist',groups.watchlist,now,['No shows on your watchlist.','Your saved shows with upcoming releases will appear here.']):''}${showsSection(progress,'Episode Queue',groups.queue,now,["You're all caught up!",'Unstarted shows with released episodes will appear here.'],true)}<button type="button" class="view-full-library" data-full-library>View all shows &amp; films</button>`;
+    const controls=`<header class="shows-controls"><select data-shows-status aria-label="Show status">${['All','Recent','Watching','Planned','Watched','Paused','Dropped'].map(value=>`<option value="${value}"${showsFilter===value?' selected':''}>${value==='All'?'All Shows':value}</option>`).join('')}</select><button type="button" data-shows-filter aria-label="Filter shows" aria-expanded="${showsFiltersOpen}">☷</button></header>${showsFiltersOpen?`<div class="shows-filter-options"><label><input type="checkbox" data-shows-favourites${showsFavourites?' checked':''}> Favourites only</label></div>`:''}`;
+    const markup=controls+(showsFilter==='Recent'
+      ? showsSection(progress,'Recents',groups.recent,now,['No recently added shows.','Shows you add to your library will appear here.'])
+      : `${showsSection(progress,'Upcoming Episodes',groups.upcoming,now,['No upcoming episodes.','Episodes airing in the next 7 days will show up here when available.'])}<section class="shows-section upcoming-seasons" data-shows-section="Upcoming Seasons"><h3><span aria-hidden="true">◈</span> Upcoming Seasons</h3>${years.size?[...years].map(([label,rows])=>`<h4 class="shows-year">${esc(label)}</h4><div class="shows-poster-row">${rows.map(row=>showPoster(row,now,false,progress)).join('')}</div>`).join(''):'<div class="shows-empty"><strong>No upcoming seasons.</strong><p>Announced seasons will appear here.</p></div>'}</section>${showsSection(progress,'Recents',groups.recent,now,['No recently added shows.','Shows you add to your library will appear here.'])}${showsSection(progress,'Recently Watched',viewed,now,['No episodes watched yet.','Shows appear here when you mark an episode watched.'])}${groups.hasWatchlist?showsSection(progress,'Watchlist',groups.watchlist,now,['No shows on your watchlist.','Your saved shows with upcoming releases will appear here.']):''}${showsSection(progress,'Episode Queue',groups.queue,now,["You're all caught up!",'Unstarted shows with released episodes will appear here.'],true)}<button type="button" class="view-full-library" data-full-library>View all shows &amp; films</button>`);
     if(root._galleryMarkup!==markup||!root.firstChild){root.innerHTML=markup;root._galleryMarkup=markup;}
     observe(root,items);
   }

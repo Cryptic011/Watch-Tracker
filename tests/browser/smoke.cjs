@@ -295,6 +295,11 @@ const server=http.createServer((req,res)=>{
    await page.locator('[data-shows-section="Episode Queue"] [data-shows-item]').click();await page.locator('.gallery-detail[open]').waitFor();await page.locator('[data-gallery-close]').click();
    await page.waitForFunction(()=>!location.hash.startsWith('#/title/'));
    await page.locator('[data-shows-section="Watchlist"] [data-shows-item="shows-layout"]').waitFor();
+   const statuses=selector=>page.locator(selector+' option').evaluateAll(options=>options.map(option=>option.value));
+   assert.deepEqual(await statuses('[data-shows-status]'),await statuses('#film-status'));
+   await page.locator('[data-shows-status]').selectOption('Recent');
+   await page.locator('[data-shows-section="Recents"] [data-shows-item="shows-layout"]').waitFor();
+   assert.equal(await page.locator('[data-shows-section]').count(),1);
    await page.locator('[data-shows-status]').selectOption('Planned');
    await page.locator('[data-shows-item="shows-layout"]').first().waitFor({state:'hidden'});
    assert.equal(await page.locator('[data-shows-item="shows-layout"]').count(),0,'the Planned filter excludes the Watching fixture');
