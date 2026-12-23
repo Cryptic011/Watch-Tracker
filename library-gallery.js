@@ -520,7 +520,9 @@ window.WatchLogGallery=(()=>{
       if(first&&first.getBoundingClientRect().bottom>dialog.getBoundingClientRect().bottom){
         const headerBottom=dialog.querySelector('.gallery-detail-header').getBoundingClientRect().bottom;
         const before=dialog.scrollTop;
-        dialog.scrollTop+=Math.max(0,summary.getBoundingClientRect().top-headerBottom);
+        // Leave the projecting poster and progress label clear of the sticky threshold.
+        const lift=parseFloat(getComputedStyle(node).paddingTop)||0;
+        dialog.scrollTop+=Math.max(0,summary.getBoundingClientRect().top-headerBottom-lift-8);
         node._seasonReveal={before,after:dialog.scrollTop};
       }
     }else{
