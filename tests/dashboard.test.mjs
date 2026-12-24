@@ -271,7 +271,7 @@ test('Sync feedback stays in the header without a duplicate Library banner',()=>
  vm.runInContext(extractFunction(html,'setSync'),c);
  c.setSync('Syncing your changes…','warn');assert.equal(label.textContent,'Syncing');assert.equal(quick.dataset.state,'syncing');
  c.setSync('Synced. This library is available on your other devices.','ok');assert.equal(label.textContent,'Synced');assert.equal(quick.dataset.state,'ok');
- c.setSync('Offline. Changes are saved on this device.','warn');assert.equal(label.textContent,'Needs attention');assert.equal(quick.dataset.state,'attention');assert.match(c.syncStatus.textContent,/Offline/);
+ c.setSync('Offline. Changes are saved on this device.','warn');assert.equal(label.textContent,'Sync issue');assert.equal(quick.dataset.state,'attention');assert.match(c.syncStatus.textContent,/Offline/);
  assert.doesNotMatch(fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),/id="library-save-status"/);
 });
 

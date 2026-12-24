@@ -41,12 +41,12 @@ function harness({permission='granted',missing=false}={}){
   };
 }
 
-test('A saved activation silently restores a lost subscription without another permission prompt',async()=>{const h=harness();await h.check();h.loseSubscription();assert.equal(await h.check(),true);assert.equal(h.label.textContent,'Reminders on');assert.equal(h.stats().serial,2);assert.equal(h.stats().permissionRequests,0);assert.equal(h.enable.classList.contains('hidden'),true);});
+test('A saved activation silently restores a lost subscription without another permission prompt',async()=>{const h=harness();await h.check();h.loseSubscription();assert.equal(await h.check(),true);assert.equal(h.label.textContent,'Notifications on');assert.equal(h.stats().serial,2);assert.equal(h.stats().permissionRequests,0);assert.equal(h.enable.classList.contains('hidden'),true);});
 
 test('A test repairs a disappeared subscription without depending on library saves',async()=>{
   const h=harness();await h.check();h.loseSubscription();await h.test();
   assert.equal(h.calls.filter(row=>row.action==='test_reminder').length,1);
-  assert.equal(h.stats().serial,2);assert.equal(h.label.textContent,'Reminders on');
+  assert.equal(h.stats().serial,2);assert.equal(h.label.textContent,'Notifications on');
   assert.match(h.status.textContent,/accepted/);
 });
 
@@ -60,10 +60,10 @@ test('An expired push endpoint is renewed once and the same test request is retr
 
 test('Reconnect preserves and re-registers the existing browser subscription',async()=>{
   const h=harness();await h.check();h.disconnectServer();await h.check();
-  assert.equal(h.label.textContent,'Reminders on');const oldEndpoint=h.stats().subscription.endpoint;
+  assert.equal(h.label.textContent,'Notifications on');const oldEndpoint=h.stats().subscription.endpoint;
   await h.reconnect();
   assert.equal(h.stats().subscription.endpoint,oldEndpoint);
-  assert.equal(h.stats().serverEnabled,true);assert.equal(h.label.textContent,'Reminders on');
+  assert.equal(h.stats().serverEnabled,true);assert.equal(h.label.textContent,'Notifications on');
 });
 
 test('Prepared reconnect calls subscribe in the tap before awaiting any network work',async()=>{
@@ -71,7 +71,7 @@ test('Prepared reconnect calls subscribe in the tap before awaiting any network 
   const requests=h.calls.length,connecting=h.reconnect();
   assert.equal(h.stats().subscribes,1,'subscribe starts synchronously in the click handler');
   assert.equal(h.calls.length,requests,'no key fetch or server request precedes subscribe');
-  await connecting;assert.equal(h.label.textContent,'Reminders on');
+  await connecting;assert.equal(h.label.textContent,'Notifications on');
 });
 
 test('Permission refusal blocks reminders while temporary network failure preserves the subscription',async()=>{
@@ -89,7 +89,7 @@ test('Turning reminders off wins over an older status response',async()=>{
   const checking=h.check();await new Promise(resolve=>setImmediate(resolve));
   const turningOff=h.off();release();await Promise.all([checking,turningOff]);
   assert.equal(h.stats().serverEnabled,false);assert.equal(h.stats().subscription,null);
-  assert.equal(h.label.textContent,'Reminders off');assert.equal(h.disable.classList.contains('hidden'),true);
+  assert.equal(h.label.textContent,'Notifications off');assert.equal(h.disable.classList.contains('hidden'),true);
   assert.equal(h.testButton.disabled,true);
 });
 
@@ -103,7 +103,7 @@ test('Signing back in does not silently restore a deliberately disabled device',
 test('Permission is requested synchronously from the enable action',async()=>{
   const h=harness({permission:'default',missing:true});const connecting=h.reconnect();
   assert.equal(h.stats().permissionRequests,1);await connecting;
-  assert.equal(h.label.textContent,'Reminders on');
+  assert.equal(h.label.textContent,'Notifications on');
 });
 
 test('A test response from a previous account cannot re-enable reminder controls',async()=>{
@@ -112,7 +112,7 @@ test('A test response from a previous account cannot re-enable reminder controls
   h.context.cloudSessionToken='another-account-session';h.context.currentUser={id:'other-account'};
   h.context.setBackgroundReminderStatus('Sign in to manage background reminders.');
   release();await sending;
-  assert.equal(h.label.textContent,'Reminders off');assert.equal(h.disable.classList.contains('hidden'),true);
+  assert.equal(h.label.textContent,'Notifications off');assert.equal(h.disable.classList.contains('hidden'),true);
   assert.equal(h.testButton.disabled,true);
 });
 
@@ -128,7 +128,7 @@ test('Offline status preserves device subscription and makes no service requests
   const h=harness();h.context.navigator.onLine=false;await h.check();
   assert.equal(h.calls.length,0);assert.match(h.status.textContent,/saved/);
   assert.equal(h.enable.classList.contains('hidden'),true);
-  h.context.navigator.onLine=true;await h.check();assert.equal(h.label.textContent,'Reminders on');
+  h.context.navigator.onLine=true;await h.check();assert.equal(h.label.textContent,'Notifications on');
 });
 test('An IndexedDB activation restores a missing localStorage preference after reopening',async()=>{
  const h=harness({missing:true});h.context.cacheGet=async()=>({userId:'account',value:'on'});h.context.cachePut=async()=>true;
@@ -138,13 +138,13 @@ test('Safari can request one restoration tap without losing the saved activation
  const h=harness();await h.check();h.loseSubscription();const subscribe=h.worker.pushManager.subscribe;
  h.worker.pushManager.subscribe=async()=>{const error=Error('Gesture required');error.name='NotAllowedError';throw error;};
  assert.equal(await h.check(),false);assert.match(h.status.textContent,/activation is saved/);assert.equal(h.enable.textContent,'Reconnect');assert.equal(h.stats().permissionRequests,0);
- h.worker.pushManager.subscribe=subscribe;await h.reconnect();assert.equal(h.label.textContent,'Reminders on');
+ h.worker.pushManager.subscribe=subscribe;await h.reconnect();assert.equal(h.label.textContent,'Notifications on');
 });
 test('A temporary first-activation service failure preserves the device intent and recovers automatically',async()=>{
  const h=harness({missing:true}),fetch=h.context.fetch;
  h.context.fetch=async(url,request)=>{if(JSON.parse(request.body).action==='subscribe')throw Error('Offline');return fetch(url,request);};
  await h.reconnect();assert.match(h.status.textContent,/activation is saved/i);
- h.context.fetch=fetch;await h.check();assert.equal(h.label.textContent,'Reminders on');assert.equal(h.stats().permissionRequests,0);
+ h.context.fetch=fetch;await h.check();assert.equal(h.label.textContent,'Notifications on');assert.equal(h.stats().permissionRequests,0);
 });
 
 test('A fresh device with granted browser permission still needs its own initial activation',async()=>{const h=harness({missing:true});await h.check();assert.equal(h.stats().subscribes,0);assert.equal(h.enable.textContent,'Enable notifications');await h.reconnect();h.loseSubscription();await h.check();assert.equal(h.stats().serial,2);assert.equal(h.stats().permissionRequests,0);});

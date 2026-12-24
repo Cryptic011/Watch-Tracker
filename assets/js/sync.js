@@ -41,10 +41,11 @@
 
   function setSync(text,state="ok"){
     syncStatus.textContent=text;syncDot.className=`sync-dot ${state==="ok"?"ok":state==="warn"?"warn":""}`;
-    const pending=/^(Syncing|Saving)/i.test(text),attention=state==="warn"&&!pending;
+    const pending=/^(Syncing|Saving (?:on this device|and syncing)|Saved on this device[. ·]+Syncing)/i.test(text);
+    const attention=(state==="warn"&&!pending)||/^Synced with \d+ .*conflict/i.test(text);
     const quick=document.getElementById("quick-sync-status");
     const quickLabel=quick?.querySelector?.("span");
-    if(quick&&quickLabel){quick.dataset.state=pending?"syncing":attention?"attention":"ok";quickLabel.textContent=pending?"Syncing":attention?"Needs attention":"Synced";}
+    if(quick&&quickLabel){quick.dataset.state=pending?"syncing":attention?"attention":"ok";quickLabel.textContent=pending?"Syncing":attention?"Sync issue":"Synced";}
     const rowMeta=document.querySelector?.('[data-settings-meta="sync"]');
     if(rowMeta){
       rowMeta.dataset.state=pending?"syncing":attention?"attention":"ok";
@@ -1064,7 +1065,16 @@
   }
 
   async function clearUserState(){confirmedLibraryDeletes.clear();clearTimeout(cloudSyncTimer);cloudSyncTimer=null;cloudSyncAuthBlocked=false;persistenceGeneration++;mediaItems=[];currentProfile=null;currentUser=null;scheduleMetadataMaintenance();cloudSyncIdleRounds=0;cloudSyncLastActivity=0;cloudSessionToken="";queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;localSaveSequence=0;notificationTestSettings?.classList.add("hidden");document.getElementById("library-save-status")?.classList.add("hidden");setBackgroundReminderStatus("Sign in to manage background reminders.");if(cacheDB){try{cacheDB.close();}catch(_){}}cacheDB=null;render();}
+  let statusPreviewTimer;
   function setAuthScreenVisible(visible){
+    // A cached sign-in can render again when the cloud responds.
+    const starting=!visible&&!authScreen.classList.contains("hidden");
+    if(visible||starting){
+      clearTimeout(statusPreviewTimer);
+      const row=document.querySelector(".quick-status");
+      row.classList.toggle("sign-in-preview",starting);
+      if(starting)statusPreviewTimer=setTimeout(()=>row.classList.remove("sign-in-preview"),1000);
+    }
     authScreen.classList.toggle("hidden",!visible);
     document.querySelectorAll("body > .top-nav, body > main, body > .bottom-tabs").forEach(area=>{area.inert=visible;});
   }

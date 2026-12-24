@@ -28,10 +28,14 @@
     if(disableBackgroundReminders)disableBackgroundReminders.disabled=backgroundReminderBusy;
     const test=document.getElementById("test-background-reminder");
     if(test)test.disabled=backgroundReminderBusy||connection!=="on";
-    const attention=state==="error";
+    const attention=label==="Error"||connection==="pending";
     const quick=document.getElementById("quick-reminder-status");
     const quickLabel=quick?.querySelector?.("span");
-    if(quick&&quickLabel){quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";quickLabel.textContent=attention?"Reminder issue":connection==="pending"?"Reminders · awaiting connection":enabled?"Reminders on":connection==="checking"?"Checking reminders":connection==="signed-out"?"Reminders":"Reminders off";}
+    if(quick&&quickLabel){
+      quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";
+      quickLabel.textContent=connection==="pending"?"Notifications · awaiting connection":attention?"Notification issue":
+        enabled?"Notifications on":connection==="checking"?"Checking notifications":connection==="signed-out"?"Notifications":"Notifications off";
+    }
     const rowMeta=document.querySelector?.('[data-settings-meta="reminders"]');
     if(rowMeta){
       rowMeta.dataset.state=attention?"attention":connection==="on"?"ok":"idle";
