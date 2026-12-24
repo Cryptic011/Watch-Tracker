@@ -1077,7 +1077,7 @@
     $("auth-email-group").classList.toggle("hidden",Boolean(pinOnlyAccount));
     $("auth-email-info").classList.toggle("hidden",Boolean(pinOnlyAccount));
     if(pinOnlyAccount){
-      authEmail.value=pinOnlyAccount.email;
+      authEmail.value="";
       authTitle.textContent=pinOnlyAccount.firstName?"Welcome back, "+pinOnlyAccount.firstName:"Welcome back";
       authSub.textContent="Enter your 4-digit PIN to sign in.";
       authSubmit.textContent="Sign in";

@@ -221,3 +221,15 @@ html:not([data-theme="light"]) .hero-copy::before{
 .notification-timing .notification-rule{font-size:.91rem;align-items:center;min-height:32px;color:var(--text)}
 .notification-timing .small-note{margin-top:10px}
 .notification-status:empty{display:none}
+
+#viewer-options summary{padding:14px 0;font-weight:700;cursor:pointer}
+#viewer-options :is(h3,details){border-top:1px solid var(--border);padding-top:12px}
+#viewer-options h3:first-child{border:0;padding-top:0}
+body.calendar-contrast .release-day{
+  background:color-mix(in srgb,var(--blue2) 9%,var(--card));
+  border:2px solid color-mix(in srgb,var(--text) 55%,var(--card));
+  margin-block:14px;
+}
+body.calendar-contrast .release-day-heading{border-bottom:1px solid currentColor;padding-bottom:8px}
+body.calendar-contrast [data-month-day]{outline:1px solid currentColor;outline-offset:-2px}
+body.calendar-contrast [data-month-day]:focus-visible{outline:3px solid currentColor}

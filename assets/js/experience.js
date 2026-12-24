@@ -36,7 +36,7 @@ function homeActivityTime(item){
   return hasMarked?latest:toMillis(item.lastEpisodeWatchedAt);
 }
 function homeShelfData(sourceItems,forSearch=false){
-  const items=[],continued=[],recent=[],seeds=[];
+  const items=[],continued=[],recent=[],recentlyWatched=[],seeds=[];
   for(const item of sourceItems){
     if(item.archived)continue;
     items.push(item);
@@ -52,9 +52,11 @@ function homeShelfData(sourceItems,forSearch=false){
       insertHomeTopRow(seeds,item,{weight,added},32,(left,right)=>right.weight-left.weight||right.added-left.added);
       continue;
     }
-    if(!trackable||item.status==='Paused'||item.status==='Dropped')continue;
+    if(!trackable)continue;
     const activity=homeActivityTime(item);
     if(!activity)continue;
+    insertHomeTopRow(recentlyWatched,item,activity,20,(left,right)=>right-left);
+    if(item.status==='Paused'||item.status==='Dropped')continue;
     const next=nextWatchEpisode(item);
     if(next)insertHomeTopRow(continued,item,{activity,next},12,(left,right)=>right.activity-left.activity);
   }
@@ -62,7 +64,7 @@ function homeShelfData(sourceItems,forSearch=false){
     title:item.title,type:item.type,tvmazeId:item.tvmazeShowId,imdbId:item.imdbId,
     genres:item.genres||item.verifiedDetails?.genres||[],description:item.description||item.verifiedDetails?.description||'',weight:rank.weight
   }));
-  return{items,continued,recent,seeds:recommendationSeeds};
+  return{items,continued,recent,recentlyWatched,seeds:recommendationSeeds};
 }
 function homeSection(title,content){return `<section class="home-section"><h2>${title}</h2>${content}</section>`;}
 function releasesInNextWeek(schedule,today){
@@ -73,6 +75,29 @@ function releasesInNextWeek(schedule,today){
     const day=date.toISOString().slice(0,10);
     return day>=todayKey&&day<endKey;
   });
+}
+// Keep provider order as a tie-breaker. Count each title once per genre.
+function personalPicks(rows,items){
+  const affinity=new Map(),seen=new Set();
+  const genres=item=>new Set((Array.isArray(item.genres)&&item.genres.length?item.genres:
+    Array.isArray(item.verifiedDetails?.genres)?item.verifiedDetails.genres:[])
+    .map(g=>String(g?.name||g||'').trim().toLowerCase()).filter(Boolean));
+  for(const item of items){
+    const rating=Number(item.personalRating)||0;
+    const weight=item.status==='Dropped'||(rating&&rating<=4)?-3:
+      (item.favorite?3:0)+(rating>=8?2:0)+(item.rewatchCount>0?2:0)+(item.status==='Watching'?1:0);
+    if(weight)for(const g of genres(item))affinity.set(g,(affinity.get(g)||0)+weight);
+  }
+  return rows.filter(row=>{
+    const key=String(row?.title||'').trim().toLowerCase();
+    if(!key||seen.has(key))return false;
+    seen.add(key);return true;
+  }).map(row=>{
+    const tags=genres(row);
+    let score=0;
+    for(const g of tags)score+=affinity.get(g)||0;
+    return {row,score:score/Math.max(1,tags.size)};
+  }).sort((a,b)=>b.score-a.score).map(entry=>entry.row);
 }
 function searchRecommendations(){
   const account=String(currentUser.id),key='watchlog_recommendations_v3_'+account;
@@ -90,7 +115,7 @@ function searchRecommendations(){
       if(safeWriteJSON(key,{items:result.results,savedAt:Date.now(),signature})&&currentTab==='search')renderDiscoveryShelves();
     }).catch(()=>{}); // Offline search still has saved titles.
   }
-  return cached?.signature===signature&&Array.isArray(cached.items)?cached.items:[];
+  return cached?.signature===signature&&Array.isArray(cached.items)?personalPicks(cached.items,items):[];
 }
 function homeCard(item,event){
   let subtitle='',still='';
@@ -112,10 +137,15 @@ function homeCard(item,event){
 }
 function renderHomeDashboard(){
   const root=$('home-view');if(!root||!homeIsVisible())return;
-  const {items,continued,recent}=homeShelfData(mediaItems);
+  const {items,continued,recent,recentlyWatched}=homeShelfData(mediaItems);
   const today=new Date(),week=new Date(today.getTime()-7*86400000);
   const schedule=calendarEvents(items,week,15,today).events;
-  const upcoming=releasesInNextWeek(schedule,today).slice(0,12);
+  const upcoming=[],scheduled=new Set();
+  for(const event of releasesInNextWeek(schedule,today)){
+    if(scheduled.has(event.item.id))continue;
+    scheduled.add(event.item.id);upcoming.push(event);
+    if(upcoming.length===12)break;
+  }
   const fresh=new Map();
   for(let i=schedule.length-1;i>=0&&fresh.size<12;i--){
     const event=schedule[i];
@@ -123,9 +153,9 @@ function renderHomeDashboard(){
   }
   const shelf=(label,rows)=>rows.length?homeSection(label,`<div class="home-carousel">${rows.map(({item,event})=>homeCard(item,event)).join('')}</div>`):'';
   const markup=items.length?
-    shelf('Coming Up',upcoming.map(event=>({item:event.item,event})))+
+    shelf('Next 7 days',upcoming.map(event=>({item:event.item,event})))+
     shelf('Recently released',[...fresh.values()].map(event=>({item:event.item,event})))+
-    shelf('Continue Watching',continued)+shelf('Recently Added',recent):
+    shelf('Continue Watching',continued)+shelf('Recently Added',recent)+shelf('Recently Watched',recentlyWatched):
     '<section class="home-welcome"><h2>Start your library</h2><p>Save a show or film to see it here.</p><button type="button" class="btn btn-primary" data-find-title>Find a show or film</button></section>';
   if(root._homeMarkup!==markup||!root.firstElementChild){root.innerHTML=markup;root._homeMarkup=markup;}
   root._artItems=items;

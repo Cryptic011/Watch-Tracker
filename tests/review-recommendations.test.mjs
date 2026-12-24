@@ -41,3 +41,16 @@ test('Picked for you uses account-specific feedback and does not run on Home',as
  c.currentUser={id:'b'};
  assert.equal(c.searchRecommendations().length,0);
 });
+
+test('Local feedback ranks cached picks without mutating provider order or repeating titles',async()=>{
+ const fs=await import('node:fs'),vm=await import('node:vm');
+ const source=fs.readFileSync(new URL('../assets/js/experience.js',import.meta.url),'utf8');
+ const c=vm.createContext({$:()=>({addEventListener(){}})});
+ vm.runInContext(source,c);
+ const rows=[{title:'A',genres:['Crime']},{title:'B',genres:['Drama']},{title:' b ',genres:['Drama']}];
+ const rank=items=>Array.from(c.personalPicks(rows,items),row=>row.title);
+ assert.deepEqual(rank([{genres:['Drama'],favorite:true}]),['B','A']);
+ assert.deepEqual(rank([{genres:['Drama'],favorite:true,personalRating:2}]),['A','B']);
+ assert.deepEqual(rank([{genres:['Crime'],status:'Dropped'}]),['B','A']);
+ assert.deepEqual(rank([]),['A','B']);
+});

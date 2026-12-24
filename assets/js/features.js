@@ -137,12 +137,12 @@ $('recover-account-form').addEventListener('submit',async event=>{
     const result=await pinApi('recover',{email:$('recover-email').value.trim(),code:$('recover-code').value,pin:$('recover-pin').value},'');
     const recoveredEmail=normalizeEmail($('recover-email').value);
     if(pinOnlyAccount&&pinOnlyAccount.email!==recoveredEmail){forgetOwnerHint();updateAuthMode();}
-    authEmail.value=recoveredEmail;authPin.value='';$('recover-account-dialog').close();
+    authEmail.value=pinOnlyAccount?'':recoveredEmail;authPin.value='';$('recover-account-dialog').close();
     showMessage('PIN reset. Sign in with your new PIN. Your old sessions and recovery code have been replaced.','success');showRecoveryCode(result.recoveryCode);
   }catch(error){status.textContent=error.message||'Account could not be recovered.';}
   finally{button.disabled=false;$('recover-code').value='';$('recover-pin').value='';}
 });
-$('recover-account-dialog').addEventListener('close',()=>{$('recover-code').value='';$('recover-pin').value='';});
+$('recover-account-dialog').addEventListener('close',()=>{$('recover-email').value='';$('recover-code').value='';$('recover-pin').value='';});
 
 function requestOfflineStatus(){
   const status=$('offline-status');
@@ -187,9 +187,9 @@ function setupViewer(){
       box.querySelector('[data-name="'+move.dataset.name+'"]:not(:disabled)')?.focus();
     });
   }
-  box.innerHTML='<h3>Viewing preferences</h3><label>Open on <select data-pref="start">'+Object.entries(viewerTabs).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>'+
-    '<label>Open series on <select data-pref="seriesTab"><option value="watch">Episodes</option><option value="details">Details</option></select></label>'+
-    [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed'],['spoilerFree','Spoiler-free mode (blur unwatched episodes)']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<h3>Tab order</h3><div id="viewer-order"></div>';
+  box.innerHTML='<h3>Navigation and calendar</h3><label>Open on <select data-pref="start">'+Object.entries(viewerTabs).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>'+
+    '<label>High contrast calendar days<input type="checkbox" data-pref="calendarContrast"></label><h3>Library and episodes</h3><label>Open series on <select data-pref="seriesTab"><option value="watch">Episodes</option><option value="details">Details</option></select></label>'+
+    [['compact','Compact library'],['reverse','Latest season first'],['collapse','Collapse seasons when completed'],['spoilerFree','Spoiler-free mode (blur unwatched episodes)']].map(([key,name])=>'<label>'+name+'<input type="checkbox" data-pref="'+key+'"></label>').join('')+'<details><summary>Tab order</summary><div id="viewer-order"></div></details>';
   for(const input of box.querySelectorAll('[data-pref]')){
     const value=viewerPrefs[input.dataset.pref];
     if(input.type==='checkbox')input.checked=!!value;else if(input.dataset.pref==='seriesTab')input.value=value==='details'?'details':'watch';else input.value=Object.hasOwn(viewerTabs,value)?value:'library';
@@ -197,6 +197,7 @@ function setupViewer(){
   applyViewer();
 }
 function applyViewer(){
+  document.body.classList.toggle('calendar-contrast',!!viewerPrefs.calendarContrast);
   document.body.classList.toggle('compact-library',!!viewerPrefs.compact);
   document.body.classList.toggle('spoiler-free',!!viewerPrefs.spoilerFree);
   const order=[...new Set([...(Array.isArray(viewerPrefs.order)?viewerPrefs.order:[]),...PRIMARY_TAB_ORDER])].filter(k=>PRIMARY_TAB_ORDER.includes(k));

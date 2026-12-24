@@ -252,6 +252,8 @@ test('Home and Search separately rank their shelves in one pass',()=>{
   return{item,weight:1+(item.favorite?3:0)+(watched||item.status==='Watched'?1:0)+(item.status==='Watching'?1:0)};
  }).sort((a,b)=>b.weight-a.weight||b.item.createdAt-a.item.createdAt).slice(0,32).map(({item})=>item.id);
  assert.deepEqual(Array.from(actual.recent,row=>row.item.id),referenceRecent);
+ assert.deepEqual(Array.from(actual.recentlyWatched,row=>row.item.id),
+   series.filter(item=>item.activity).sort((a,b)=>b.activity-a.activity).slice(0,20).map(item=>item.id));
  assert.deepEqual(Array.from(actual.continued,row=>row.item.id),referenceContinue);
  assert.deepEqual(Array.from(actual.items,item=>item.id),visible.map(item=>item.id));
  assert.equal(actual.seeds.length,0);
