@@ -1885,6 +1885,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>viewerPrefs.seriesTab),'details');
   await page.locator('[data-pref="compact"]').check();
   await page.locator('[data-pref="start"]').selectOption('calendar');
+  await page.locator('[data-pref="calendarContrast"]').check();
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('calendar-contrast')),true);
+  await page.locator('#viewer-options summary').click();
   await page.locator('[data-name="calendar"][data-move="-1"]').click();
   assert.equal(await page.evaluate(()=>tabBtns[1].dataset.tab),'calendar');
   assert.equal(await page.evaluate(()=>document.body.classList.contains('compact-library')),true);
