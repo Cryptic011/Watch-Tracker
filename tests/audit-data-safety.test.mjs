@@ -63,7 +63,7 @@ test('PIN endpoint delegates the complete change to one RPC and reports its fail
 test('The reminder backend rejects a schedule that drops previously released episodes',()=>{
  const worker=fs.readFileSync(new URL('../supabase/functions/watchlog-reminders/index.ts',import.meta.url),'utf8');
  const block=worker.slice(worker.indexOf('function episodeUtcValue('),worker.indexOf('function serverScheduleRefreshDue('));
- const c=vm.createContext({});vm.runInContext(block,c);
+ const c=vm.createContext({});vm.runInContext(stripTypeScriptTypes(block),c);
  const item={id:'show',releasedEpisodes:{1:[1,2,3]},watchedEpisodes:{1:[1,2,3]},curSeason:1,curEp:3};
  const preserved=c.buildServerEpisodeSchedule(item,[{season:1,number:1,airdate:'2020-01-01'}]);
  assert.deepEqual(copy({...preserved,serverScheduleUpdatedAt:undefined}),item,'an upstream schedule regression must preserve all saved progress');
@@ -163,7 +163,7 @@ test('First incomplete refresh retains imported watch history without a prior re
 test('A provider numbering correction accepts newer valid episodes in the reminder schedule',()=>{
  const worker=fs.readFileSync(new URL('../supabase/functions/watchlog-reminders/index.ts',import.meta.url),'utf8');
  const c=vm.createContext({});
- vm.runInContext(worker.slice(worker.indexOf('function episodeUtcValue('),worker.indexOf('function serverScheduleRefreshDue(')),c);
+ vm.runInContext(stripTypeScriptTypes(worker.slice(worker.indexOf('function episodeUtcValue('),worker.indexOf('function serverScheduleRefreshDue('))),c);
  const item={id:'show',releasedEpisodes:{1:[1,2,3]},nextEpisodeNum:4};
  const rows=[1,2,4,5].map(number=>({season:1,number,airdate:'2020-01-01'}));
  assert.deepEqual(copy(c.buildServerEpisodeSchedule(item,rows).releasedEpisodes),{1:[1,2,4,5]});

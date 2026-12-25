@@ -24,17 +24,6 @@ function topHomeRows(items,limit,rankFor,compareRanks){
   }
   return selected;
 }
-function homeActivityTime(item){
-  const history=Array.isArray(item.episodeHistory)?item.episodeHistory:[];
-  let hasMarked=false,latest=0;
-  for(const event of history){
-    if(!event||event.kind==='unmark')continue;
-    hasMarked=true;
-    const time=toMillis(event?.watchedAt);
-    if(time>latest)latest=time;
-  }
-  return hasMarked?latest:toMillis(item.lastEpisodeWatchedAt);
-}
 function homeShelfData(sourceItems,forSearch=false){
   const items=[],continued=[],recent=[],recentlyWatched=[],seeds=[];
   for(const item of sourceItems){
@@ -53,7 +42,7 @@ function homeShelfData(sourceItems,forSearch=false){
       continue;
     }
     if(!trackable)continue;
-    const activity=homeActivityTime(item);
+    const activity=episodeActivityTime(item);
     if(!activity)continue;
     insertHomeTopRow(recentlyWatched,item,activity,20,(left,right)=>right-left);
     if(item.status==='Paused'||item.status==='Dropped')continue;

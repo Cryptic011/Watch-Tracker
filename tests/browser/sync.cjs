@@ -118,6 +118,18 @@ const mark=(page,episode)=>page.evaluate(ep=>toggleEpisodeWatched('show',1,ep),e
   await a.evaluate(()=>saveTitleNotes('show','New remote note'));await settled(a);
   await b.waitForFunction(()=>mediaItems.find(item=>item.id==='show').notes==='New remote note',{timeout:25000});
   assert.equal(await b.locator('[data-gallery-notes-field]').inputValue(),'Unsaved draft');await b.locator('[data-gallery-cancel-notes]').click();assert.equal(await b.locator('[data-gallery-notes-preview] p').textContent(),'New remote note');
+  // Editing a personal field must not write the old text over a newer synced note.
+  await b.locator('[data-gallery-menu]').click();await b.locator('[data-gallery-notes]').click();
+  await b.locator('[data-notes-rating]').selectOption('9');
+  await b.locator('[data-notes-rewatch]').fill('2');
+  await a.evaluate(()=>saveTitleNotes('show','Updated while rating'));await settled(a);
+  await b.waitForFunction(()=>mediaItems.find(item=>item.id==='show').notes==='Updated while rating',null,{timeout:25000});
+  await b.locator('[data-gallery-save-notes]').click();
+  await b.locator('[data-gallery-notes-editor]').waitFor({state:'hidden'});await settled(b);
+  assert.equal(await b.locator('[data-gallery-notes-preview] p').textContent(),'Updated while rating');
+  await a.waitForFunction(()=>mediaItems.find(item=>item.id==='show').personalRating===9,null,{timeout:25000});
+  assert.equal(show().notes,'Updated while rating');assert.equal(show().rewatchCount,2);
+  assert.equal(await a.evaluate(()=>mediaItems.find(item=>item.id==='show').notes),'Updated while rating');
   await a.evaluate(()=>{document.querySelector('.gallery-detail[open]')?.close();return openEdit('show');});await mark(b,10);await progress(a,[10]);await a.locator('#platform').fill('New service');await a.locator('#save-btn').click();await settled(a);
   assert.ok(show().watchedEpisodes[1].includes(10));assert.equal(show().platform,'New service');
   await b.waitForFunction(()=>mediaItems.find(item=>item.id==='show').platform==='New service',null,{timeout:25000});

@@ -46,9 +46,9 @@ function libraryContinueRows(items,scopeIncludes,filter,expanded,visible=true,li
     if(filter==='All'&&(item.status==='Paused'||item.status==='Dropped'))continue;
     if(filter!=='All'&&item.status!==filter)continue;
     const releases=releasedEpisodeMap(item),watched=watchedEpisodeMap(item,releases),next=nextWatchEpisode(item,releases,watched);
-    if(!next||!(item.status==='Watching'||Object.values(watched).some(episodes=>episodes.length)))continue;
+    if(!next||!Object.values(watched).some(episodes=>episodes.length))continue;
     total++;
-    const entry={item,next,activity:toMillis(item.lastEpisodeWatchedAt)};
+    const entry={item,next,activity:episodeActivityTime(item)};
     if(expanded){rows.push(entry);continue;}
     let index=0;
     while(index<rows.length&&(rows[index].activity>entry.activity||
@@ -127,7 +127,7 @@ $('copy-recovery-code').addEventListener('click',async()=>{
 $('close-recovery-code').addEventListener('click',()=>{displayedRecoveryCode='';$('recovery-code-output').textContent='';$('recovery-code-dialog').close();});
 $('recovery-code-dialog').addEventListener('cancel',event=>{if(!$('recovery-code-saved').checked)event.preventDefault();});
 $('recovery-code-dialog').addEventListener('close',()=>{displayedRecoveryCode='';$('recovery-code-output').textContent='';setTimeout(applyPendingAppUpdate,0);});
-$('forgot-pin').addEventListener('click',()=>{$('recover-email').value=authEmail.value;$('recover-status').textContent='';$('recover-code').value='';$('recover-pin').value='';$('recover-account-dialog').showModal();});
+$('forgot-pin').addEventListener('click',()=>{$('recover-email').value=pinOnlyAccount?'':authEmail.value;$('recover-status').textContent='';$('recover-code').value='';$('recover-pin').value='';$('recover-account-dialog').showModal();});
 $('close-recover-account').addEventListener('click',()=>$('recover-account-dialog').close());
 $('recover-account-form').addEventListener('submit',async event=>{
   event.preventDefault();const button=$('recover-submit'),status=$('recover-status');
@@ -237,18 +237,7 @@ function progressStrip(item){
 }
 function lastViewed(item){
   if(item.type==='Film')return item.status==='Watched'?toMillis(item.date):0;
-  const history=Array.isArray(item.episodeHistory)?item.episodeHistory:[];
-  const seen=new Set();
-  let time=0;
-  for(let i=history.length-1;i>=0;i--){
-    const row=history[i];
-    if(!row||!Number.isInteger(Number(row.season))||!Number.isInteger(Number(row.episode)))continue;
-    const key=row.season+':'+row.episode;
-    if(seen.has(key))continue;
-    seen.add(key);
-    if(row.kind==='mark')time=Math.max(time,toMillis(row.watchedAt));
-  }
-  return history.length?time:toMillis(item.lastEpisodeWatchedAt);
+  return episodeActivityTime(item);
 }
 function viewerRank(item,sort){
   if(sort==='lastViewed')return lastViewed(item);

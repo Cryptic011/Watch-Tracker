@@ -1237,7 +1237,9 @@ const server=http.createServer((req,res)=>{
     return {display:getComputedStyle(row).display,art:bounds(row.querySelector('.gallery-episode-art')),text:bounds(row.querySelector('.gallery-episode-copy')),button:bounds(row.querySelector('.gallery-episode-toggle')),overflow:dialog.scrollWidth>dialog.clientWidth};
    });
    assert.equal(layout.display,'grid');assert.equal(layout.overflow,false);
-   assert.ok(layout.button.width>=44&&layout.button.height>=44,engine.name()+" at "+width+"px: "+JSON.stringify(layout));
+   // Subtracting fractional DOMRect edges can yield 43.99997 for a 44px button.
+   // Keep the visual hit target check to within a thousandth of a CSS pixel.
+   assert.ok(layout.button.width>=44-0.001&&layout.button.height>=44-0.001,engine.name()+" at "+width+"px: "+JSON.stringify(layout));
    assert.ok(layout.button.right<=width-24,'watch control leaves a right-hand scroll gutter');
    assert.ok(layout.text.width>=80,'episode title retains readable space');
    assert.ok(Math.abs(layout.art.width/layout.art.height-16/9)<.04,'episode artwork keeps its natural landscape ratio');

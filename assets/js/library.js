@@ -89,6 +89,41 @@
     if(Object.prototype.hasOwnProperty.call(item||{},"watchedEpisodes"))return normalizeWatchedEpisodeMap(item.watchedEpisodes,counts);
     return legacyWatchedEpisodeMap(item,counts);
   }
+  // History is ordered oldest first. Only the final action for each episode
+  // counts, and a merged watch map can remove an episode independently.
+  function forEachCurrentMark(item,visit){
+    const history=item.episodeHistory;
+    if(!Array.isArray(history)||!history.length)return;
+    const seen=new Set(),seasons=new Map();
+    for(let i=history.length-1;i>=0;i--){
+      const event=history[i];
+      if(!event)continue;
+      const season=Number(event.season),episode=Number(event.episode);
+      if(season>0&&episode>0){
+        const key=season+':'+episode;
+        if(seen.has(key))continue;
+        seen.add(key);
+        if(item.watchedEpisodes){
+          const saved=item.watchedEpisodes[season];
+          if(!saved)continue;
+          if(Array.isArray(saved)){
+            if(!seasons.has(season))seasons.set(season,new Set(saved.map(Number)));
+            if(!seasons.get(season).has(episode))continue;
+          }else if(!saved[episode])continue;
+        }
+      }
+      if(event.kind!=='unmark')visit(event);
+    }
+  }
+  function episodeActivityTime(item){
+    if(!Array.isArray(item.episodeHistory)||!item.episodeHistory.length){
+      if(item.watchedEpisodes&&!Object.values(item.watchedEpisodes).some(rows=>Array.isArray(rows)?rows.length:Object.values(rows||{}).some(Boolean)))return 0;
+      return toMillis(item.lastEpisodeWatchedAt);
+    }
+    let latest=0;
+    forEachCurrentMark(item,event=>{latest=Math.max(latest,toMillis(event.watchedAt));});
+    return latest;
+  }
   function highestWatchedEpisode(map){
     let highest=null;
     for(const [seasonValue,episodes] of Object.entries(map||{}))for(const episodeValue of episodes||[]){
@@ -220,7 +255,8 @@
   }
   async function saveTitleNotes(id,notes,changes={}){
     const index=mediaItems.findIndex(row=>String(row.id)===String(id));if(index<0)return false;
-    const previous=mediaItems[index],updated={...previous,...changes,notes,updatedAt:nowISO()};
+    const previous=mediaItems[index],updated={...previous,...changes,updatedAt:nowISO()};
+    if(notes!==undefined)updated.notes=notes;
     mediaItems[index]=updated;
     try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}
     catch(error){const currentIndex=mediaItems.findIndex(row=>String(row.id)===String(id));if(currentIndex>=0&&mediaItems[currentIndex]===updated)mediaItems[currentIndex]=previous;return false;}

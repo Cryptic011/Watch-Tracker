@@ -587,9 +587,7 @@ function collectWatchYears(items){
   };
   for(const item of Array.isArray(items)?items:[]){
     if(!item)continue;
-    for(const event of Array.isArray(item.episodeHistory)?item.episodeHistory:[]){
-      if(event&&event.kind!=='unmark')add(event.watchedAt);
-    }
+    forEachCurrentMark(item,event=>add(event.watchedAt));
     if(item.type==='Film'&&item.status==='Watched')add(item.date||item.updatedAt||item.createdAt);
     add(item.createdAt);
   }
@@ -650,29 +648,17 @@ function buildYearStats(items,yearFilter='all'){
       let watchedTotal=0;
       for(const eps of Object.values(watched))if(Array.isArray(eps))watchedTotal+=eps.length;
       totalWatchedEpisodes+=watchedTotal;
-      if(targetYear===null){
-        episodesLogged+=watchedTotal;
-        const m=watchedTotal*mins;totalMinutes+=m;plat.minutes+=m;itemCounted=watchedTotal;
-        for(const event of Array.isArray(item.episodeHistory)?item.episodeHistory:[]){
-          if(!event||event.kind==='unmark')continue;
-          const d=yearOf(event.watchedAt);
-          if(d)monthlyEpisodes[d.month]++;
-        }
-      }else{
-        const seenEvents=new Set();
-        let yearEps=0;
-        for(const event of Array.isArray(item.episodeHistory)?item.episodeHistory:[]){
-          if(!event||event.kind==='unmark')continue;
-          const d=yearOf(event.watchedAt);
-          if(!d||d.year!==targetYear)continue;
-          const ek=event.season+':'+event.episode;
-          if(seenEvents.has(ek))continue;
-          seenEvents.add(ek);
-          yearEps++;monthlyEpisodes[d.month]++;
-        }
-        episodesLogged+=yearEps;
-        const m=yearEps*mins;totalMinutes+=m;plat.minutes+=m;itemCounted=yearEps;
-      }
+      // The watch map includes legacy progress with no known watch date.
+      // Attribute only dated, still-watched episodes to a month or year.
+      let yearEps=0;
+      forEachCurrentMark(item,event=>{
+        const d=yearOf(event.watchedAt);
+        if(!d||(targetYear!==null&&d.year!==targetYear))return;
+        yearEps++;monthlyEpisodes[d.month]++;
+      });
+      itemCounted=targetYear===null?watchedTotal:yearEps;
+      episodesLogged+=itemCounted;
+      totalMinutes+=itemCounted*mins;plat.minutes+=itemCounted*mins;
     }
     if(targetYear===null||itemCounted>0){
       for(const genre of genreList){

@@ -17,7 +17,7 @@ function extract(name){
 
 test("server refresh advances to the next true episode and keeps UTC timestamps",()=>{
   const context=vm.createContext({Date,Number,Array,Set,String,Object});
-  vm.runInContext(["episodeUtcValue","episodeReleaseTime","buildServerEpisodeSchedule"].map(extract).join("\n")+"\nthis.build=buildServerEpisodeSchedule;",context);
+  vm.runInContext(["episodeUtcValue","episodeReleaseTime","buildServerEpisodeSchedule"].map(name=>stripTypeScriptTypes(extract(name))).join("\n")+"\nthis.build=buildServerEpisodeSchedule;",context);
   const item={id:"show",type:"Series",watchedEpisodes:{1:[1]},tvmazeShowId:"1"};
   const episodes=[
     {season:1,number:1,name:"One",airstamp:"2026-09-01T20:00:00+01:00"},
@@ -36,7 +36,7 @@ test("server refresh advances to the next true episode and keeps UTC timestamps"
 test("Weekly Releases opt-out disables episode reminders and re-enabling restores them", () => {
   const context = vm.createContext({ Date, Number, Array, Set, String, Object });
   vm.runInContext(
-    ["plannedEvent", "reminderEvents"].map(name => extract(name).replace(/: Record<string, unknown>/g, "")).join("\n") + "\nthis.reminderEvents = reminderEvents;",
+    ["plannedEvent", "reminderEvents"].map(name => stripTypeScriptTypes(extract(name))).join("\n") + "\nthis.reminderEvents = reminderEvents;",
     context,
   );
   const show = {
@@ -64,7 +64,7 @@ test("Weekly Releases opt-out disables episode reminders and re-enabling restore
 
 test('Release alerts survive an empty schedule, advancing next pointer and provider refresh failure',()=>{
  const c=vm.createContext({Date,Number,Array,Set,String,Object,Map});
- vm.runInContext(['plannedEvent','reminderEvents'].map(name=>extract(name).replace(/: Record<string, unknown>/g,'')).join('\n'),c);
+ vm.runInContext(['plannedEvent','reminderEvents'].map(name=>stripTypeScriptTypes(extract(name))).join('\n'),c);
  const raw='2026-10-26T00:00:00Z',later='2026-11-02T00:00:00Z';
  const item={type:'Series',status:'Watched',airingSeason:3,latestEpisodeNum:4,latestEpisodeDate:raw,nextEpisodeNum:5,nextEpisodeDate:later,scheduledEpisodeReleases:[],recurringWeeklySchedule:{episodes:[{season:3,number:4,raw},{season:3,number:5,raw:later}]}};
  const original=JSON.stringify(item),events=c.reminderEvents(item);

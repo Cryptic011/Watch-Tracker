@@ -54,6 +54,34 @@ type PushConfig = {
   last_scan_at: string | null;
 };
 
+type ProviderEpisode = {
+  season: unknown;
+  number: unknown;
+  name?: unknown;
+  airstamp?: unknown;
+  airdate?: unknown;
+};
+
+type ReleaseViewer = { country: string; timeZone: string; locale: string };
+type ReminderEvent = {
+  kind: string;
+  raw: string;
+  season?: number;
+  number: unknown;
+  releaseTimeConfirmed: boolean;
+  streamingUnconfirmed?: boolean;
+  releaseSchedule?: unknown;
+};
+
+// regional-releases.js is shared with the browser and registers this global.
+declare global {
+  var WatchLogRegionalReleases: {
+    refresh(items: Record<string, unknown>[], viewer: ReleaseViewer): Promise<boolean>;
+    resolve(item: Record<string, unknown>, viewer: ReleaseViewer): Record<string, unknown>;
+    resolveEvent(item: Record<string, unknown>, event: ReminderEvent, viewer: ReleaseViewer): ReminderEvent;
+  } | undefined;
+}
+
 type LibraryRow = {
   account_id: string;
   items: unknown;
@@ -238,29 +266,33 @@ function scheduledEventTime(rawValue: unknown, timeZone: string) {
   );
 }
 
-function episodeUtcValue(episode) {
+function episodeUtcValue(episode: ProviderEpisode | null) {
   const raw = String(episode?.airstamp || "").trim();
   if (raw) {
     const date = new Date(raw);
     if (!Number.isNaN(date.getTime())) return date.toISOString();
   }
   return /^\d{4}-\d{2}-\d{2}$/.test(String(episode?.airdate || ""))
-    ? String(episode.airdate)
+    ? String(episode?.airdate)
     : "";
 }
 
-function episodeReleaseTime(episode) {
+function episodeReleaseTime(episode: ProviderEpisode) {
   const value = episodeUtcValue(episode);
   if (!value) return 0;
   const time = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59Z` : value).getTime();
   return Number.isFinite(time) ? time : 0;
 }
 
-function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
+function buildServerEpisodeSchedule(item: Record<string, unknown>, episodesRaw: unknown[], now = Date.now()): Record<string, unknown> {
   const episodes = (Array.isArray(episodesRaw) ? episodesRaw : [])
-    .filter((episode) => Number.isInteger(Number(episode?.season)) && Number(episode.season) > 0 && Number.isInteger(Number(episode?.number)) && Number(episode.number) > 0)
+    .filter((episode): episode is ProviderEpisode => episode !== null && typeof episode === "object" &&
+      "season" in episode && "number" in episode &&
+      Number.isInteger(Number(episode.season)) && Number(episode.season) > 0 &&
+      Number.isInteger(Number(episode.number)) && Number(episode.number) > 0)
     .map((episode) => ({ ...episode, season: Number(episode.season), number: Number(episode.number) }));
-  const episodeCounts = {}, airedEpisodeCounts = {}, releasedEpisodes = {};
+  const episodeCounts: Record<string, number> = {}, airedEpisodeCounts: Record<string, number> = {};
+  const releasedEpisodes: Record<string, number[]> = {};
   for (const episode of episodes) {
     episodeCounts[episode.season] = Math.max(Number(episodeCounts[episode.season] || 0), episode.number);
     const time = episodeReleaseTime(episode);
@@ -270,7 +302,10 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
     }
   }
   for (const season of Object.keys(releasedEpisodes)) releasedEpisodes[season] = [...new Set(releasedEpisodes[season])].sort((a, b) => a - b);
-  const previousReleases=item?.releasedEpisodes||{};
+  const previousReleases: Record<string, number[]> = {};
+  for (const [season, numbers] of Object.entries(item.releasedEpisodes || {})) {
+    if (Array.isArray(numbers)) previousReleases[season] = numbers.map(Number);
+  }
   const dropsKnownEpisode=Object.entries(previousReleases).some(([season,numbers])=>
     Array.isArray(numbers)&&numbers.some(number=>!(releasedEpisodes[season]||[]).includes(Number(number))));
   const highestKnownSeason=Math.max(0,...Object.keys(previousReleases).map(Number));
@@ -314,7 +349,7 @@ function buildServerEpisodeSchedule(item, episodesRaw, now = Date.now()) {
   };
 }
 
-function rotateServerScheduleRefreshQueue(items, now = Date.now(), batchSize = 12) {
+function rotateServerScheduleRefreshQueue(items: Record<string, unknown>[], now = Date.now(), batchSize = 12) {
   if (!items.length) return [];
   const batch = Math.max(1, Math.floor(batchSize));
   const offset = (Math.floor(now / 60000) * batch) % items.length;
@@ -458,7 +493,7 @@ function plannedEvent(item: Record<string, unknown>) {
   return null;
 }
 
-function reminderEvents(item: Record<string, unknown>) {
+function reminderEvents(item: Record<string, unknown>): ReminderEvent[] {
   // Weekly Releases opt-out is also the per-show reminder opt-out. Reminders
   // are derived from the current library on each scan, so returning no events
   // cancels pending eligibility without deleting the show or its episode
@@ -472,16 +507,18 @@ function reminderEvents(item: Record<string, unknown>) {
   // provider refresh can fail or leave an empty schedule. Keep all confirmed
   // sources, preferring the current provider schedule for each episode.
   const activeSeason = Number(item.airingSeason || item.curSeason || 0);
-  const confirmed = [...(Array.isArray(item.scheduledEpisodeReleases) ? item.scheduledEpisodeReleases : []), ...(Array.isArray(item.recurringWeeklySchedule?.episodes) ? item.recurringWeeklySchedule.episodes : [])];
+  const weekly = item.recurringWeeklySchedule;
+  const recurring = weekly && typeof weekly === "object" && "episodes" in weekly && Array.isArray(weekly.episodes) ? weekly.episodes : [];
+  const confirmed = [...(Array.isArray(item.scheduledEpisodeReleases) ? item.scheduledEpisodeReleases : []), ...recurring];
   const match = confirmed.find(episode => Number(episode?.number) === Number(item.nextEpisodeNum) && episode?.raw === item.nextEpisodeDate);
   const nextSeason = Number(match?.season || (Number(item.nextEpisodeNum) === 1 ? item.nextSeasonNum || activeSeason : activeSeason));
   const rows = [
-    ...(Array.isArray(item.recurringWeeklySchedule?.episodes) ? item.recurringWeeklySchedule.episodes : []),
+    ...recurring,
     { season: activeSeason, number: item.latestEpisodeNum, raw: item.latestEpisodeDate, releaseTimeConfirmed: item.latestEpisodeTimeConfirmed === true },
     { season: nextSeason, number: item.nextEpisodeNum, raw: item.nextEpisodeDate, releaseTimeConfirmed: item.nextEpisodeTimeConfirmed === true },
     ...(Array.isArray(item.scheduledEpisodeReleases) ? item.scheduledEpisodeReleases : []),
   ];
-  const byEpisode = new Map();
+  const byEpisode = new Map<string, ReminderEvent>();
   for (const episode of rows) {
     const raw = String(episode?.raw || "").trim(), number = Number(episode?.number), season = Number(episode?.season || 0);
     if (!raw || !Number.isInteger(number) || number < 1 || !Number.isInteger(season) || season < 0) continue;

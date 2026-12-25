@@ -40,7 +40,16 @@ module.exports=async function checkOwnerSignIn(browser,base){
       await pin.waitFor();
     };
     await page.goto(base);
-    await email.fill(owner.email);await login();await logout();
+    await email.fill(owner.email);await login();
+    await page.evaluate(()=>noteCloudSyncFailure({status:401},{
+      accountId:String(currentUser.id),token:cloudSessionToken,generation:persistenceGeneration
+    }));
+    await page.getByRole('heading',{name:'Welcome back, Robert'}).waitFor();
+    assert.equal(await email.inputValue(),'','session expiry must not repopulate the hidden email');
+    await page.locator('#forgot-pin').click();
+    assert.equal(await page.locator('#recover-email').inputValue(),'','recovery after expiry keeps the owner address private');
+    await page.locator('#close-recover-account').click();
+    await login();await logout();
     assert.equal(await email.isVisible(),false);
     const hint=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('watchlog_owner_hint_v1')));
     assert.deepEqual(await hint(),{email:owner.email,firstName:'Robert'});
@@ -61,7 +70,7 @@ module.exports=async function checkOwnerSignIn(browser,base){
     await page.locator('#auth-message.error').waitFor();
     assert.equal(await pin.inputValue(),'');
     await login();
-    assert.deepEqual(attempts,[owner.email,owner.email,owner.email,owner.email],'every PIN must reach normal account verification');
+    assert.deepEqual(attempts,Array(5).fill(owner.email),'every PIN must reach normal account verification');
     await logout();
     await pin.fill('12');
     await page.getByRole('button',{name:'Switch account'}).click();

@@ -177,16 +177,16 @@ test('Home shelves use bounded stable top-N selection rather than sorting the fu
 
 test('Home activity scans long episode histories without allocating a large spread argument list',()=>{
  let conversions=0;
- const c=functions(['homeActivityTime'],{toMillis:value=>{conversions++;return Number(value)||0;}});
+ const c=functions(['forEachCurrentMark','episodeActivityTime'],{toMillis:value=>{conversions++;return Number(value)||0;}});
  const history=Array.from({length:50000},(_,index)=>({kind:index===49999?'unmark':'mark',watchedAt:index}));
- assert.equal(c.homeActivityTime({episodeHistory:history,lastEpisodeWatchedAt:7}),49998);
+ assert.equal(c.episodeActivityTime({episodeHistory:history,lastEpisodeWatchedAt:7}),49998);
  assert.equal(conversions,49999,'unmarked episodes are skipped without converting their timestamps');
- assert.equal(c.homeActivityTime({episodeHistory:[],lastEpisodeWatchedAt:9}),9);
+ assert.equal(c.episodeActivityTime({episodeHistory:[],lastEpisodeWatchedAt:9}),9);
 });
 
 test('Library Continue Watching selects only the visible top eight and skips hidden scopes entirely',()=>{
  let scans=0;
- const c=functions(['libraryContinueRows'],{
+ const c=functions(['forEachCurrentMark','episodeActivityTime','libraryContinueRows'],{
   isEpisodeTrackable:()=>true,
   releasedEpisodeMap:()=>{scans++;return{};},
   watchedEpisodeMap:()=>({1:[1]}),
@@ -223,7 +223,7 @@ test('Settings, Search and Calendar page renders do not rescan the Library statu
 
 
 test('Home and Search separately rank their shelves in one pass',()=>{
- const c=functions(['insertHomeTopRow','homeActivityTime','homeShelfData'],{
+ const c=functions(['insertHomeTopRow','forEachCurrentMark','episodeActivityTime','homeShelfData'],{
   recentAdditionTime:item=>Number(item.createdAt)||0,
   isEpisodeTrackable:item=>item.type==='Series',
   toMillis:value=>Number(value)||0,

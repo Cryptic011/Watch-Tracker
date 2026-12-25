@@ -1022,12 +1022,20 @@ window.WatchLogGallery=(()=>{
         const changes={};
         if(Number(rate.value)!==rating)changes.personalRating=Number(rate.value)||null;
         if(Number(count.value)!==rewatches)changes.rewatchCount=Number(count.value);
-        if(!await api.saveNotes?.(item.id,value,changes))throw new Error('Save failed');
+        // An open editor keeps its draft while other devices sync. Never
+        // submit stale text with a change to just the rating or rewatch count.
+        const textChanged=value!==savedNotes;
+        if(textChanged){
+          const current=api.items().find(row=>String(row.id)===String(item.id));
+          const latest=String(current?.notes||'').trim();
+          if(latest!==savedNotes&&latest!==value&&!confirm('These notes changed on another device. Replace the newer text with your draft?'))return;
+        }
+        if((textChanged||Object.keys(changes).length)&&!await api.saveNotes?.(item.id,textChanged?value:undefined,changes))throw new Error('Save failed');
         const updated=api.items().find(row=>String(row.id)===String(item.id));
         rating=Number(updated?.personalRating)||0;rewatches=Number(updated?.rewatchCount)||0;
         preview.querySelector('.notes-meta').textContent=notesSummary();
-        savedNotes=value;dialog._savedNotes=value;preview.querySelector('p').textContent=value;preview.classList.toggle('hidden',!value&&!notesSummary());editor.classList.add('hidden');
-        if(value)preview.scrollIntoView({block:'start'});menuButton.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();
+        savedNotes=String(updated?.notes||'').trim();dialog._savedNotes=savedNotes;preview.querySelector('p').textContent=savedNotes;preview.classList.toggle('hidden',!savedNotes&&!notesSummary());editor.classList.add('hidden');
+        if(savedNotes)preview.scrollIntoView({block:'start'});menuButton.focus({preventScroll:true});if(typeof schedulePendingAppUpdate==='function')schedulePendingAppUpdate();
       }catch(_){notesStatus.textContent='Notes could not be saved. Your text is still here; please retry.';}
       finally{saveNotes.disabled=false;cancelNotes.disabled=false;saveNotes.textContent='Save notes';}
     });

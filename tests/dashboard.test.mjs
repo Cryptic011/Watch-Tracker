@@ -713,3 +713,51 @@ test('Finished and hiatus filters respect the series run status separately from 
  assert.ok(c.smartGroups(show).includes('Run · Ended'));
  assert.ok(c.smartGroups(show).includes('Status · Planned'));
 });
+
+function activityApp(){
+ const c=app();
+ const names=['highestWatchedEpisode','releasedEpisodeCounts','fullyWatchedSeasonCount','applyEpisodeToggle','forEachCurrentMark','episodeActivityTime','lastViewed','insertHomeTopRow','homeShelfData','recentAdditionTime','libraryContinueRows','buildYearStats','collectWatchYears'];
+ vm.runInContext(names.map(n=>extractFunction(html,n)).join('\n'),c);
+ return c;
+}
+
+test('Undoing the only episode clears both recent shelves, Library continuation and dated statistics',()=>{
+ const c=activityApp();
+ const item={id:'s',title:'Series',type:'Series',status:'Planned',episodeScheduleVerified:true,releasedEpisodes:{1:[1,2]},watchedEpisodes:{}};
+ const mark={season:1,episode:1,kind:'mark',watchedAt:'2026-12-20T10:00:00Z'};
+ const tick=c.applyEpisodeToggle(item,1,1,true,mark);
+ assert.equal(c.homeShelfData([tick]).continued.length,1);
+ assert.equal(c.buildYearStats([tick],2026).monthly[11].episodes,1);
+ const undo=c.applyEpisodeToggle(tick,1,1,false,{...mark,kind:'unmark',watchedAt:'2026-12-20T10:01:00Z'});
+ const home=c.homeShelfData([undo]);
+ assert.equal(home.recentlyWatched.length,0);
+ assert.equal(home.continued.length,0);
+ assert.equal(home.recent.length,1,'the title remains in Recently Added');
+ assert.equal(c.lastViewed(undo),0);
+ assert.equal(c.libraryContinueRows([undo],()=>true,'All',false).total,0);
+ assert.deepEqual(Array.from(c.collectWatchYears([undo])),[]);
+ for(const year of ['all',2026]){
+  const stats=c.buildYearStats([undo],year);
+  assert.equal(stats.episodesLogged,0);assert.equal(stats.totalMinutes,0);
+  assert.equal(stats.monthly[11].episodes,0);assert.equal(stats.busiestMonth,null);
+ }
+});
+
+test('Only surviving marks determine recency, watch years and monthly counts after a re-mark or sync',()=>{
+ const c=activityApp();
+ const mark=(episode,watchedAt,kind='mark')=>({season:1,episode,kind,watchedAt});
+ const show={id:'s',title:'Example',type:'Series',status:'Watching',episodeScheduleVerified:true,releasedEpisodes:{1:[1,2,3]},
+  watchedEpisodes:{1:[1]},episodeHistory:[mark(1,'2024-11-10'),mark(2,'2025-01-02'),mark(2,'2025-01-03','unmark')]};
+ assert.equal(c.lastViewed(show),Date.parse('2024-11-10'));
+ assert.equal(c.homeShelfData([show]).recentlyWatched[0].rank,Date.parse('2024-11-10'));
+ assert.equal(c.buildYearStats([show],2025).episodesLogged,0);
+ show.episodeHistory.push(mark(2,'2026-02-01'),mark(2,'2026-03-01'),mark(3,'2026-04-01'));
+ show.watchedEpisodes[1].push(2);
+ assert.equal(c.lastViewed(show),Date.parse('2026-03-01'),'an episode absent from the synced map is ignored');
+ assert.deepEqual(Array.from(c.collectWatchYears([show])),[2026,2024]);
+ const all=c.buildYearStats([show]);
+ assert.equal(all.episodesLogged,2);
+ assert.equal(all.monthly[2].episodes,1);assert.equal(all.monthly[10].episodes,1);
+ assert.equal(all.monthly.reduce((n,m)=>n+m.episodes,0),2);
+ assert.equal(c.buildYearStats([show],2026).episodesLogged,1);
+});
