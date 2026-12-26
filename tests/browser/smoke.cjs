@@ -1933,6 +1933,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>document.body.classList.contains('compact-library')),true);
   phase='restore Calendar and navigate through every tab';
   failSave=false;
+  const navigationDock=page.locator('.bottom-tabs');
+  if(await navigationDock.evaluate(dock=>dock.classList.contains('is-collapsed'))){
+    await navigationDock.locator('.tab-btn.active').click();
+    assert.equal(await navigationDock.evaluate(dock=>dock.classList.contains('is-collapsed')),false,
+      'tapping the collapsed dock expands it');
+    assert.equal(await navigationDock.getAttribute('data-active-tab'),'settings',
+      'expanding the collapsed dock does not activate a hidden tab');
+  }
   await page.locator('.bottom-tabs [data-tab="calendar"]').click();
   await page.locator('#library-dashboard .calendar-period').waitFor();
   let interruptedHome=false,interruptedLibrary=false;
