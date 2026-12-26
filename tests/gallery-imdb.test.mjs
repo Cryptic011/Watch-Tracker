@@ -7,15 +7,15 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const gallery=fs.readFileSync(path.join(root,'library-gallery.js'),'utf8');
 const editor=fs.readFileSync(path.join(root,'index.html'),'utf8');
 
-test('IMDb identity is shown only beneath the Platform fact for verified TV series',()=>{
-  assert.ok(gallery.includes('const imdbId=!isFilm(item)&&/^tt\\d{5,12}$/.test'));
-  assert.ok(gallery.includes("['Platform',String(item.platform||'').trim()||'Not specified']"));
-  assert.ok(gallery.includes("label==='Platform'&&imdbId?"));
+test('IMDb ID has its own non-editable row immediately below Platform for TV series',()=>{
+  const platform=gallery.indexOf("['Platform',String(item.platform||'').trim()||'Not specified']");
+  const imdb=gallery.indexOf("...(!isFilm(item)&&imdbId?[['IMDb id:',imdbId]]:[])");
+  assert.ok(gallery.includes("const imdbId=!isFilm(item)&&/^tt\\\\d{5,12}$/.test"));
+  assert.ok(platform>=0&&imdb>platform,'IMDb id row must follow Platform');
+  assert.ok(gallery.includes("label==='IMDb id:'?"));
   assert.ok(gallery.includes('detail-platform-imdb'));
-  assert.doesNotMatch(gallery,/\['IMDb',/);
-  assert.match(editor,/<input id="imdb-id" type="hidden"\s*\/>/);
+  assert.match(editor,/<input id="imdb-id" type="hidden"\\s*\\/>/);
 });
-
 test('IMDb links use the validated series identifier and canonical title URL',()=>{
   assert.ok(gallery.includes("https://www.imdb.com/title/'+encodeURIComponent(imdbId)"));
   assert.ok(gallery.includes("rel=\"noopener noreferrer\""));
