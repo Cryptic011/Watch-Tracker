@@ -470,7 +470,8 @@
   function syncTabIndicatorGeometry(){
     const dock=bottomTabs.getBoundingClientRect(),first=tabBtns[0]?.getBoundingClientRect();
     if(!first||!dock.width)return;
-    bottomTabs.style.setProperty("--tab-indicator-left",first.left-dock.left+"px");
+    const borderLeft=parseFloat(getComputedStyle(bottomTabs).borderLeftWidth)||0;
+    bottomTabs.style.setProperty("--tab-indicator-left",first.left-dock.left-borderLeft+"px");
     bottomTabs.style.setProperty("--tab-indicator-width",first.width+"px");
   }
   if(typeof ResizeObserver!=="undefined"){
