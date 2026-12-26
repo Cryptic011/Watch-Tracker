@@ -473,9 +473,11 @@
     bottomTabs.style.setProperty("--tab-indicator-left",first.left-dock.left+"px");
     bottomTabs.style.setProperty("--tab-indicator-width",first.width+"px");
   }
-  const tabIndicatorResizeObserver=new ResizeObserver(syncTabIndicatorGeometry);
-  tabIndicatorResizeObserver.observe(bottomTabs);
-  tabBtns.forEach(button=>tabIndicatorResizeObserver.observe(button));
+  if(typeof ResizeObserver!=="undefined"){
+    const tabIndicatorResizeObserver=new ResizeObserver(syncTabIndicatorGeometry);
+    tabIndicatorResizeObserver.observe(bottomTabs);
+    tabBtns.forEach(button=>tabIndicatorResizeObserver.observe(button));
+  }
   window.addEventListener("resize",syncTabIndicatorGeometry,{passive:true});
   function updateTabSelection(tab){
     const index=tabBtns.findIndex(button=>button.dataset.tab===tab);
