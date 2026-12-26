@@ -1,4 +1,31 @@
 /* Hash URLs work on GitHub Pages and in the installed offline app. */
+
+/* Morph the existing primary navigation into a compact active-tab dock. */
+function initMorphingNav(dockEl){
+  if(!dockEl||typeof window==='undefined'||typeof document==='undefined')return;
+  let lastY=Math.max(0,window.scrollY||0),ticking=false;
+  const threshold=12;
+  const setCollapsed=collapsed=>dockEl.classList.toggle('is-collapsed',collapsed);
+  window.addEventListener('scroll',()=>{
+    if(ticking)return;
+    ticking=true;
+    requestAnimationFrame(()=>{
+      const currentY=Math.max(0,window.scrollY||0),delta=currentY-lastY;
+      if(currentY<40)setCollapsed(false);
+      else if(delta>threshold)setCollapsed(true);
+      else if(delta< -threshold)setCollapsed(false);
+      lastY=currentY;
+      ticking=false;
+    });
+  },{passive:true});
+  dockEl.addEventListener('click',event=>{
+    if(!dockEl.classList.contains('is-collapsed'))return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    setCollapsed(false);
+  },true);
+}
+
 let navigationApplying=false,navigationReady=false,navigationAccount='',navigationRestore=0;
 function currentAppPage(knownScroll){
   const dialog=document.querySelector('.gallery-detail[open]');
@@ -130,3 +157,5 @@ if(typeof window.addEventListener==='function'){
     scrollPositionTimer=setTimeout(()=>{scrollPositionTimer=null;saveNavigationPosition();},250);
   },{passive:true});
 }
+
+if(typeof document!=='undefined')initMorphingNav(document.querySelector('.bottom-tabs'));
