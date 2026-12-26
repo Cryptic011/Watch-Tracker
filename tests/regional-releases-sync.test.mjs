@@ -15,6 +15,6 @@ test('Shared regional release rules sync automatically before the test suite',()
   assert.equal(packageJson.scripts['sync:shared'],'node scripts/sync-shared.mjs');
   assert.equal(packageJson.scripts.pretest,'npm run sync:shared');
   const script=readFileSync(new URL('../scripts/sync-shared.mjs',import.meta.url),'utf8');
-  assert.match(script,/assets\\/js\\/regional-releases\\.js/);
-  assert.match(script,/supabase\\/functions\\/watchlog-reminders\\/regional-releases\\.js/);
+  assert.ok(script.includes('assets/js/regional-releases.js'));
+  assert.ok(script.includes('supabase/functions/watchlog-reminders/regional-releases.js'));
 });
