@@ -1119,8 +1119,11 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
   assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status','Platform']);
-  assert.equal(await page.locator('[data-gallery-details] dd').last().textContent(),'Netflix');
-  assert.equal(await page.locator('[data-gallery-details] a').count(),0,'extra source rows are removed');
+  const platformFact=page.locator('[data-gallery-details] dd').last();
+  assert.equal((await platformFact.locator(':scope').evaluate(node=>node.childNodes[0].textContent)).trim(),'Netflix');
+  assert.equal(await platformFact.locator('.detail-platform-imdb').textContent(),'IMDb: tt1234568');
+  assert.equal(await platformFact.locator('a[href="https://www.imdb.com/title/tt1234568/"]').count(),1,'verified IMDb ID is linked beneath Platform');
+  assert.equal(await page.locator('[data-gallery-details] a').count(),1,'only the platform IMDb link is shown');
   assert.deepEqual(await page.locator('[data-gallery-details] .detail-genre-pill').allTextContents(),['Drama','Action']);
 
 
