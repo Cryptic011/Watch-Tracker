@@ -265,3 +265,6 @@ body.spoiler-free .gallery-episode-row.is-spoiler-masked .gallery-episode-title{
 .gallery-run-status[data-run-status="hiatus"]{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,transparent);background:color-mix(in srgb,var(--amber) 9%,var(--card))}
 .compact-library .gallery-run-status{display:none}
 .item-right .gallery-run-status{margin:0}
+
+/* Keep the verified series identifier directly beneath its streaming platform. */
+.gallery-info-panel .detail-platform-imdb{display:block;margin-top:3px;color:var(--muted);font-size:.82rem;font-weight:600}
