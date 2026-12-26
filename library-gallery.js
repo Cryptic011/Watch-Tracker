@@ -688,7 +688,7 @@ window.WatchLogGallery=(()=>{
     item=api.items().find(row=>String(row.id)===String(item.id))||item;
     const genres=[...(Array.isArray(details.genres)?details.genres:Array.isArray(item.genres)?item.genres:[])]
       .map(g=>String(g?.name||g||'').trim()).filter(Boolean).slice(0,8);
-    const imdbId=!isFilm(item)&&/^tt\\d{5,12}$/.test(String(item.imdbId||details.imdbId||''))?String(item.imdbId||details.imdbId):'';
+    const imdbId=!isFilm(item)&&/^tt\d{5,12}$/.test(String(item.imdbId||details.imdbId||''))?String(item.imdbId||details.imdbId):'';
     const facts=[
       ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
       ['Released seasons',isFilm(item)?'':releasedSeasons],
