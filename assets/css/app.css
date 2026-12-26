@@ -551,6 +551,7 @@ body:has(#settings-view:not(.hidden)) .quick-status{display:none}
 
 /* Floating frosted-glass navigation with a compact active-tab state. */
 .bottom-tabs{
+  position:fixed;left:50%;right:auto;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:translate3d(-50%,0,0);
   height:58px;min-height:58px;width:min(420px,calc(100% - 32px));
   display:flex;align-items:center;justify-content:space-around;
   padding:6px 10px;gap:0;overflow:hidden;
