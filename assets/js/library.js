@@ -468,21 +468,22 @@
   navigationMotionPreference.addEventListener("change",()=>libraryTypeAnimation?.cancel());
 
   function syncTabIndicatorGeometry(){
-    const dock=bottomTabs.getBoundingClientRect(),first=tabBtns[0]?.getBoundingClientRect();
-    if(!first||!dock.width)return;
-    const borderLeft=parseFloat(getComputedStyle(bottomTabs).borderLeftWidth)||0;
-    bottomTabs.style.setProperty("--tab-indicator-left",first.left-dock.left-borderLeft+"px");
-    bottomTabs.style.setProperty("--tab-indicator-width",first.width+"px");
-  }
-  if(typeof ResizeObserver!=="undefined"){
-    const tabIndicatorResizeObserver=new ResizeObserver(syncTabIndicatorGeometry);
-    tabIndicatorResizeObserver.observe(bottomTabs);
-    tabBtns.forEach(button=>tabIndicatorResizeObserver.observe(button));
+    const first=tabBtns[0],currentTransform=tabIndicator.style.transform;
+    if(!first)return;
+    // Measure the pill at its untransformed origin, then correct its CSS left
+    // against the first button's actual rendered edge (including fractional pixels).
+    tabIndicator.style.transform="none";
+    const pill=tabIndicator.getBoundingClientRect(),firstRect=first.getBoundingClientRect();
+    const currentLeft=parseFloat(getComputedStyle(tabIndicator).left)||0;
+    bottomTabs.style.setProperty("--tab-indicator-left",currentLeft+firstRect.left-pill.left+"px");
+    bottomTabs.style.setProperty("--tab-indicator-width",firstRect.width+"px");
+    tabIndicator.style.transform=currentTransform;
   }
   window.addEventListener("resize",syncTabIndicatorGeometry,{passive:true});
   function updateTabSelection(tab){
     const index=tabBtns.findIndex(button=>button.dataset.tab===tab);
     if(index<0)return false;
+    tabIndicator.style.transform="none";
     syncTabIndicatorGeometry();
     // Translate by one measured tab width for each position in the dock.
     bottomTabs.style.setProperty("--tab-position",index);
