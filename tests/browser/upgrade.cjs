@@ -146,7 +146,7 @@ function patch(items,changes){
    await page.locator('[data-gallery-menu]').click();await page.locator('[data-gallery-archive]').click();
    await page.waitForFunction(()=>mediaItems.find(item=>item.id==='show').archived===true);
    await page.locator('[data-gallery-close]').click();await page.waitForFunction(()=>!document.querySelector('.gallery-detail[open]'));
-   await page.locator('#library-collection-select').selectOption('archived');await page.locator('[data-gallery-item="show"]').click();
+   await page.locator('#library-collection-select').selectOption('archived');await page.waitForFunction(()=>!cloudSaveInFlight&&!localSaveInFlight&&!queuedCloudSnapshot);await page.locator('[data-gallery-item="show"]').waitFor({state:'visible'});await page.locator('[data-gallery-item="show"]').click();
    await page.locator('[data-gallery-menu]').click();await page.locator('[data-gallery-archive]').click();
    await page.waitForFunction(()=>mediaItems.find(item=>item.id==='show').archived===false);
    await page.waitForFunction(()=>!cloudSaveInFlight&&!localSaveInFlight&&!queuedCloudSnapshot);
