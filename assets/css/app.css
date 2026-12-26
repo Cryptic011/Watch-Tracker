@@ -573,6 +573,10 @@ body:has(#settings-view:not(.hidden)) .quick-status{display:none}
   width:58px;min-width:58px;max-width:58px;padding:6px;
   justify-content:center;
 }
+@media(min-width:400px){
+  .bottom-tabs .tab-indicator{left:8.8px}
+  .bottom-tabs.is-dragging .tab-indicator{left:8.8px}
+}
 .bottom-tabs.is-collapsed .tab-indicator{display:none}
 .bottom-tabs.is-collapsed .tab-btn:not(.active){display:none;opacity:0;pointer-events:none}
 .bottom-tabs.is-collapsed .tab-btn.active{flex:0 0 44px;width:44px;min-width:44px;padding:0}
