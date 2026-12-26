@@ -692,10 +692,11 @@ window.WatchLogGallery=(()=>{
       ['Release date',premiere?api.date(new Date(premiere.slice(0,10)+'T12:00:00Z')):details.year||item.releaseYear||''],
       ['Released seasons',isFilm(item)?'':releasedSeasons],
       ['Status',details.status||item.seriesStatus||dialog._trackerArtwork?.details?.status||'Unconfirmed'],
-      ['Platform',String(item.platform||'').trim()||'Not specified']
+      ['Platform',String(item.platform||'').trim()||'Not specified'],
+      ['IMDb',/^tt\\d{5,12}$/.test(String(item.imdbId||''))?String(item.imdbId):'Not available']
     ].filter(([,value])=>value!=='');
     const genrePills=genres.length?`<div class="detail-genres" aria-label="Genres">${genres.map(g=>`<span class="detail-genre-pill">${esc(g)}</span>`).join('')}</div>`:'';
-    target.innerHTML=`<div class="detail-kicker">Synopsis</div><h3>${esc(item.title)}</h3>${genrePills}${descriptionMarkup(description||'A verified description is temporarily unavailable.')}<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
+    target.innerHTML=`<div class="detail-kicker">Synopsis</div><h3>${esc(item.title)}</h3>${genrePills}${descriptionMarkup(description||'A verified description is temporarily unavailable.')}<dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${label==='IMDb'&&value!=='Not available'?\`<a href="https://www.imdb.com/title/\${encodeURIComponent(value)}/" target="_blank" rel="noopener noreferrer">\${esc(value)}</a>\`:esc(value)}</dd></div>`).join('')}</dl>${!description?'<button type="button" class="btn btn-secondary" data-gallery-retry-details>Retry</button>':''}`;
     target.setAttribute('aria-busy','false');
     wireDescriptions(target);
   }
