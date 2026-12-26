@@ -516,7 +516,7 @@
     navigationClickTimer=setTimeout(()=>{suppressNavigationClick=false;},250);
     bottomTabs.classList.remove("is-dragging");
     tabBtns.forEach(button=>button.classList.remove("drag-preview"));
-    const index=Math.round((drag.position??drag.offset)/drag.step);
+    const index=Math.max(0,Math.min(tabBtns.length-1,Math.round((drag.position??drag.offset)/drag.step)));
     const destination=cancelled?bottomTabs.dataset.activeTab:tabBtns[index].dataset.tab;
     updateTabSelection(destination);
     if(!cancelled)goToTabHome(destination);
