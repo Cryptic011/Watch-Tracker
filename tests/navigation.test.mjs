@@ -97,3 +97,25 @@ test('Calendar has its own route and Library defaults to Recent while explicit A
 });
 
 test('Recurring shows have their own URL and preserve Calendar as their entry point',()=>{const c=router();assert.equal(c.appPageHash({tab:'recurring'}),'#/recurring');assert.equal(c.parseAppHash('#/recurring').tab,'recurring');assert.equal(c.parseAppHash('#/library/recurring').tab,'recurring');});
+
+
+test('Morphing navigation collapses while scrolling down and expands while scrolling up',()=>{
+ const listeners={},dockListeners={},classes=new Set();let y=100,frames=[];
+ const dock={classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name),contains:name=>classes.has(name)},addEventListener:(name,fn,capture)=>dockListeners[name]={fn,capture}};
+ const c=vm.createContext({window:{get scrollY(){return y;},addEventListener:(name,fn,options)=>listeners[name]={fn,options}},document:{querySelector:()=>null},requestAnimationFrame:fn=>frames.push(fn)});
+ vm.runInContext(source,c);
+ c.initMorphingNav(dock);
+ assert.equal(listeners.scroll.options.passive,true);
+ y=120;listeners.scroll.fn();frames.shift()();assert.equal(classes.has('is-collapsed'),true);
+ y=100;listeners.scroll.fn();frames.shift()();assert.equal(classes.has('is-collapsed'),false);
+ y=0;listeners.scroll.fn();frames.shift()();assert.equal(classes.has('is-collapsed'),false);
+ assert.equal(dockListeners.click.capture,true);
+});
+test('Tapping a collapsed navigation dock expands it without triggering the hidden tab action',()=>{
+ const classes=new Set(['is-collapsed']),listeners={};let prevented=0,stopped=0;
+ const dock={classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name),contains:name=>classes.has(name)},addEventListener:(name,fn,capture)=>listeners[name]={fn,capture}};
+ const c=vm.createContext({window:{scrollY:200,addEventListener(){}},document:{querySelector:()=>null},requestAnimationFrame:fn=>fn()});
+ vm.runInContext(source,c);c.initMorphingNav(dock);
+ listeners.click.fn({preventDefault:()=>prevented++,stopImmediatePropagation:()=>stopped++});
+ assert.equal(classes.has('is-collapsed'),false);assert.equal(prevented,1);assert.equal(stopped,1);
+});
