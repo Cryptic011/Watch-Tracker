@@ -4,8 +4,10 @@
     "node": "24.x"
   },
   "scripts": {
+    "sync:shared": "node scripts/sync-shared.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser/smoke.cjs && node tests/browser/upgrade.cjs && node tests/browser/sync.cjs"
+    "test:browser": "node tests/browser/smoke.cjs && node tests/browser/upgrade.cjs && node tests/browser/sync.cjs",
+    "pretest": "npm run sync:shared"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.16",
