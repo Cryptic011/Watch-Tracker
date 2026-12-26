@@ -467,25 +467,10 @@
   libraryTypeDock.addEventListener('click',event=>{if(suppressLibraryTypeClick){suppressLibraryTypeClick=false;event.preventDefault();event.stopImmediatePropagation();}},true);
   navigationMotionPreference.addEventListener("change",()=>libraryTypeAnimation?.cancel());
 
-  function syncTabIndicatorGeometry(){
-    const first=tabBtns[0],currentTransform=tabIndicator.style.transform;
-    if(!first)return;
-    // Measure the pill at its untransformed origin, then correct its CSS left
-    // against the first button's actual rendered edge (including fractional pixels).
-    tabIndicator.style.transform="none";
-    const pill=tabIndicator.getBoundingClientRect(),firstRect=first.getBoundingClientRect();
-    const currentLeft=parseFloat(getComputedStyle(tabIndicator).left)||0;
-    bottomTabs.style.setProperty("--tab-indicator-left",currentLeft+firstRect.left-pill.left+"px");
-    bottomTabs.style.setProperty("--tab-indicator-width",firstRect.width+"px");
-    tabIndicator.style.transform=currentTransform;
-  }
-  window.addEventListener("resize",syncTabIndicatorGeometry,{passive:true});
   function updateTabSelection(tab){
     const index=tabBtns.findIndex(button=>button.dataset.tab===tab);
     if(index<0)return false;
-    tabIndicator.style.transform="none";
-    syncTabIndicatorGeometry();
-    // Translate by one measured tab width for each position in the dock.
+    // The dock and indicator share the same five-column grid track geometry.
     bottomTabs.style.setProperty("--tab-position",index);
     tabIndicator.style.transform="";
     tabBtns.forEach(button=>{
