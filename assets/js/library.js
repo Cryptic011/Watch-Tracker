@@ -467,10 +467,21 @@
   libraryTypeDock.addEventListener('click',event=>{if(suppressLibraryTypeClick){suppressLibraryTypeClick=false;event.preventDefault();event.stopImmediatePropagation();}},true);
   navigationMotionPreference.addEventListener("change",()=>libraryTypeAnimation?.cancel());
 
+  function syncTabIndicatorGeometry(){
+    const dock=bottomTabs.getBoundingClientRect(),first=tabBtns[0]?.getBoundingClientRect();
+    if(!first||!dock.width)return;
+    bottomTabs.style.setProperty("--tab-indicator-left",first.left-dock.left+"px");
+    bottomTabs.style.setProperty("--tab-indicator-width",first.width+"px");
+  }
+  const tabIndicatorResizeObserver=new ResizeObserver(syncTabIndicatorGeometry);
+  tabIndicatorResizeObserver.observe(bottomTabs);
+  tabBtns.forEach(button=>tabIndicatorResizeObserver.observe(button));
+  window.addEventListener("resize",syncTabIndicatorGeometry,{passive:true});
   function updateTabSelection(tab){
     const index=tabBtns.findIndex(button=>button.dataset.tab===tab);
     if(index<0)return false;
-    // Position against the dock, not the pill's rounded transform width in WebKit.
+    syncTabIndicatorGeometry();
+    // Translate by one measured tab width for each position in the dock.
     bottomTabs.style.setProperty("--tab-position",index);
     tabIndicator.style.transform="";
     tabBtns.forEach(button=>{
