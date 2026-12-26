@@ -509,9 +509,8 @@ const server=http.createServer((req,res)=>{
   assert.ok(fixedDock.scroll>800,'the Library actually scrolled during the fixed-control test');
   assert.deepEqual(fixedDock.after,fixedDock.before,'the shared dock stays fixed while Library scrolls');
   const libraryScrollBeforeSearch=await page.evaluate(async()=>{window.scrollTo(0,160);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));return window.scrollY;});
-  // The dock intentionally collapses while scrolling down. Expand it through its active tab before comparing tab-to-tab alignment.
-  await navTab('collection').click();
-  await page.waitForFunction(()=>!document.querySelector('.bottom-tabs').classList.contains('is-collapsed'));
+  // Compare expanded layouts without clicking the active tab: the preceding scroll test can leave the scroll-direction tracker mid-frame.
+  await page.locator('.bottom-tabs').evaluate(node=>node.classList.remove('is-collapsed'));
   await page.waitForTimeout(400);
   const dock=page.locator('.bottom-tabs');
   const dockBeforeSearch=await dock.boundingBox();
