@@ -568,6 +568,7 @@ body:has(#settings-view:not(.hidden)) .quick-status{display:none}
 .bottom-tabs .tab-btn .tab-icon{width:28px;height:28px}
 .bottom-tabs .tab-btn .tab-icon svg{width:24px;height:24px}
 .bottom-tabs.is-collapsed{
+  left:var(--dock-side-inset);right:auto;transform:translate3d(0,0,0);
   width:58px;min-width:58px;max-width:58px;padding:6px;
   justify-content:center;
 }
