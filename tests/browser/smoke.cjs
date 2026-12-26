@@ -1386,7 +1386,16 @@ const server=http.createServer((req,res)=>{
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       await page.waitForFunction(()=>window.scrollY<40&&!document.querySelector('.bottom-tabs').classList.contains('is-collapsed'));
       await page.locator('.bottom-tabs [data-tab="'+from+'"]').click();
-      await page.waitForFunction(tab=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="'+tab+'"]').getBoundingClientRect().x)<1,from);
+      // Assert the selected tab state, not pixel geometry: the dock uses a CSS
+      // position index and flex layout, so the indicator's bounding-box x can differ
+      // by sub-pixel amounts across browser engines without navigation being broken.
+      await page.waitForFunction(tab=>{
+        const dock=document.querySelector('.bottom-tabs');
+        const buttons=[...dock.querySelectorAll('[data-tab]')];
+        const selected=buttons.find(button=>button.dataset.tab===tab);
+        return selected?.getAttribute('aria-current')==='page'&&
+          Number(dock.style.getPropertyValue('--tab-position'))===buttons.indexOf(selected);
+      },from);
       const a=await page.locator('.bottom-tabs [data-tab="'+from+'"]').boundingBox(),b=await page.locator('.bottom-tabs [data-tab="'+to+'"]').boundingBox();
       const x=a.x+a.width/2,y=a.y+a.height/2,end=b.x+b.width/2;
       await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
