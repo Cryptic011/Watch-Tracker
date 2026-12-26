@@ -406,6 +406,25 @@
     button.remove();return false;
   });
   bottomTabs.style.setProperty("--tab-count",tabBtns.length);
+  // Match the indicator to the real grid track, not a separately rounded CSS
+  // percentage. Convert the first tab's viewport position into the dock's
+  // absolute-positioning containing block (inside its border).
+  function syncTabIndicatorGeometry(){
+    if(!tabIndicator||!tabBtns.length||!bottomTabs.isConnected)return;
+    const dockRect=bottomTabs.getBoundingClientRect();
+    const firstRect=tabBtns[0].getBoundingClientRect();
+    if(!dockRect.width||!firstRect.width)return;
+    tabIndicator.style.setProperty("--tab-indicator-left",
+      (firstRect.left-dockRect.left-bottomTabs.clientLeft)+"px");
+    tabIndicator.style.setProperty("--tab-indicator-width",firstRect.width+"px");
+  }
+  syncTabIndicatorGeometry();
+  if(typeof ResizeObserver!=="undefined"){
+    const tabIndicatorResizeObserver=new ResizeObserver(syncTabIndicatorGeometry);
+    tabIndicatorResizeObserver.observe(bottomTabs);
+    tabBtns.forEach(button=>tabIndicatorResizeObserver.observe(button));
+  }
+  window.addEventListener("resize",syncTabIndicatorGeometry,{passive:true});
   const navigationMotionPreference=window.matchMedia("(prefers-reduced-motion: reduce)");
   let libraryTypeAnimation=null;
   function updateLibraryTypeSelection(category,forceMotion=false){
