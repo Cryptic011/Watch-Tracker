@@ -1118,12 +1118,11 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-gallery-watch-next]').textContent(),'Mark S1 E3 watched','Watch next advances past already-watched episodes');
   await page.getByRole('tab',{name:'Details',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-gallery-details]').textContent.includes('official series description'));
-  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status','Platform']);
-  const platformFact=page.locator('[data-gallery-details] dd').last();
-  assert.equal((await platformFact.locator(':scope').evaluate(node=>node.childNodes[0].textContent)).trim(),'Netflix');
-  assert.equal(await platformFact.locator('.detail-platform-imdb').textContent(),'IMDb: tt1234568');
-  assert.equal(await platformFact.locator('a[href="https://www.imdb.com/title/tt1234568/"]').count(),1,'verified IMDb ID is linked beneath Platform');
-  assert.equal(await page.locator('[data-gallery-details] a').count(),1,'only the platform IMDb link is shown');
+  assert.deepEqual(await page.locator('[data-gallery-details] dt').allTextContents(),['Release date','Released seasons','Status','Platform','IMDb ID']);
+  assert.equal(await page.locator('[data-gallery-details] dd').nth(3).textContent(),'Netflix');
+  assert.equal(await page.locator('[data-gallery-details] dd').nth(4).textContent(),'tt1234568');
+  assert.equal(await page.locator('[data-gallery-details] a[href="https://www.imdb.com/title/tt1234568/"]').count(),1,'IMDb ID has its own linked detail section beneath Platform');
+  assert.equal(await page.locator('[data-gallery-details] a').count(),1,'only the IMDb ID link is shown');
   assert.deepEqual(await page.locator('[data-gallery-details] .detail-genre-pill').allTextContents(),['Drama','Action']);
 
 
