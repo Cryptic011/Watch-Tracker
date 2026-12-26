@@ -1380,6 +1380,10 @@ const server=http.createServer((req,res)=>{
     phase='touch navigation capture transfer';
     const touch=await context.newCDPSession(page);
     for(const [from,to] of [['calendar','search'],['search','settings'],['settings','search'],['search','calendar']]){
+      // Scrolling earlier in this smoke test can leave the dock collapsed. Expand it before
+      // selecting the source tab so this click tests navigation, not the expand-only gesture.
+      await page.locator('.bottom-tabs').evaluate(node=>node.classList.remove('is-collapsed'));
+      await page.waitForFunction(()=>!document.querySelector('.bottom-tabs').classList.contains('is-collapsed'));
       await page.locator('.bottom-tabs [data-tab="'+from+'"]').click();
       await page.waitForFunction(tab=>Math.abs(document.querySelector('.tab-indicator').getBoundingClientRect().x-document.querySelector('.bottom-tabs [data-tab="'+tab+'"]').getBoundingClientRect().x)<1,from);
       const a=await page.locator('.bottom-tabs [data-tab="'+from+'"]').boundingBox(),b=await page.locator('.bottom-tabs [data-tab="'+to+'"]').boundingBox();
