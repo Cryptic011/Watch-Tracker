@@ -516,7 +516,8 @@
     navigationClickTimer=setTimeout(()=>{suppressNavigationClick=false;},250);
     bottomTabs.classList.remove("is-dragging");
     tabBtns.forEach(button=>button.classList.remove("drag-preview"));
-    const index=Math.max(0,Math.min(tabBtns.length-1,Math.round((drag.position??drag.offset)/drag.step)));
+    const releaseX=Number.isFinite(event.clientX)?event.clientX:drag.x+(drag.position??drag.offset)-drag.offset;
+    const index=tabBtns.reduce((closest,button,i)=>Math.abs(button.getBoundingClientRect().left+button.getBoundingClientRect().width/2-releaseX)<Math.abs(tabBtns[closest].getBoundingClientRect().left+tabBtns[closest].getBoundingClientRect().width/2-releaseX)?i:closest,0);
     const destination=cancelled?bottomTabs.dataset.activeTab:tabBtns[index].dataset.tab;
     updateTabSelection(destination);
     if(!cancelled)goToTabHome(destination);
