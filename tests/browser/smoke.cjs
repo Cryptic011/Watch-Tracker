@@ -704,7 +704,17 @@ const server=http.createServer((req,res)=>{
   await discoveryMore.click();assert.equal(await discoveryMore.getAttribute('aria-expanded'),'false');
 
   await page.locator('#discovery-detail-add').click();
-  await page.waitForFunction(()=>!localSaveInFlight&&!cloudSaveInFlight&&mediaItems.length===1);
+  await page.waitForFunction(()=>!localSaveInFlight&&!cloudSaveInFlight&&mediaItems.length===1,{timeout:12000}).catch(async error=>{
+   console.error('Catalogue quick-add save state',await page.evaluate(()=>({
+    mediaCount:mediaItems.length,media:mediaItems.map(item=>({id:item.id,title:item.title})),
+    localSaving:Boolean(localSaveInFlight),cloudSaving:Boolean(cloudSaveInFlight),
+    localPending:typeof localSyncPending==='function'?localSyncPending():null,
+    cloudPending:typeof hasPending==='function'?hasPending():null,
+    syncText:document.querySelector('#sync-status')?.textContent||'',
+    detailOpen:document.querySelector('#discovery-detail')?.open
+   })));
+   throw error;
+  });
   assert.equal(await page.locator('#modal').isVisible(),false,'catalogue Add saves directly without a form');
   assert.equal(items[0].status,'Planned');
   assert.ok(items[0].createdAt,'quick adds preserve their original addition date');
