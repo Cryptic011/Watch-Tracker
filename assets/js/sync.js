@@ -45,7 +45,12 @@
     const attention=(state==="warn"&&!pending)||/^Synced with \d+ .*conflict/i.test(text);
     const quick=document.getElementById("quick-sync-status");
     const quickLabel=quick?.querySelector?.("span");
-    if(quick&&quickLabel){quick.dataset.state=pending?"syncing":attention?"attention":"ok";quickLabel.textContent=pending?"Syncing":attention?"Sync issue":"Synced";}
+    if(quick&&quickLabel){
+      quick.dataset.state=pending?"syncing":attention?"attention":"ok";
+      quickLabel.textContent=pending?"Syncing":attention?"Sync issue":"Synced";
+      const row=quick.closest(".quick-status");
+      row?.classList.toggle("has-attention",Boolean(row.querySelector('.quick-status-chip[data-state="attention"]')));
+    }
     const rowMeta=document.querySelector?.('[data-settings-meta="sync"]');
     if(rowMeta){
       rowMeta.dataset.state=pending?"syncing":attention?"attention":"ok";
