@@ -341,3 +341,13 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
 .month-release-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 .month-release-actions{display:grid;gap:6px}
 .month-release-actions .grouped-check{width:auto;padding:0 8px;font-size:.8rem;border-radius:18px}
+
+
+/* Calendar's secondary menu sits directly above the persistent main tab bar. */
+.calendar-view-navigation{position:fixed;z-index:59;left:50%;bottom:calc(env(safe-area-inset-bottom,12px) + 70px);transform:translateX(-50%);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(600px,calc(100% - 32px));min-height:52px;padding:4px;gap:4px;border:1px solid var(--border);border-radius:999px;background:var(--card);box-shadow:var(--card-shadow),0 8px 24px #0005;isolation:isolate;-webkit-backdrop-filter:blur(24px) saturate(135%);backdrop-filter:blur(24px) saturate(135%)}
+.calendar-view-navigation[hidden],.calendar-view-navigation.hidden{display:none!important}
+.calendar-view-navigation .calendar-view-indicator{position:absolute;z-index:0;left:4px;top:4px;bottom:4px;width:calc(50% - 6px);border:1px solid var(--border);border-radius:999px;background:var(--selected-bg);box-shadow:inset 0 1px 0 #ffffff18;transform:translateX(calc(var(--calendar-menu-index,0)*100%));transition:transform .22s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.calendar-view-navigation button{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:.88rem;font-weight:750;cursor:pointer}
+.calendar-view-navigation button.active{color:var(--selected-text)}
+.calendar-view-navigation button:focus-visible{outline:2px solid var(--blue2);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.calendar-view-navigation .calendar-view-indicator{transition:none}}

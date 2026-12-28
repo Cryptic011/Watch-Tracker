@@ -88,12 +88,18 @@ function openScheduleView(view){
 function closeScheduleView(){goToTabHome('calendar');}
 function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   let root=document.getElementById('library-schedule-navigation');
+  let dock=document.getElementById('calendar-view-navigation');
+  if(!dock){
+    dock=document.createElement('nav');dock.id='calendar-view-navigation';
+    dock.className='calendar-view-navigation hidden';dock.setAttribute('aria-label','Calendar views');
+    dock.innerHTML='<span class="calendar-view-indicator" aria-hidden="true"></span><button type="button" data-schedule-open="calendar">Month</button><button type="button" data-schedule-open="recurring">Recurring</button>';
+    document.body.append(dock);
+    dock.addEventListener('click',event=>{const button=event.target.closest('[data-schedule-open]');if(button)openScheduleView(button.dataset.scheduleOpen);});
+  }
   if(!root){
     root=document.createElement('div');root.id='library-schedule-navigation';
     root.className='home-schedules';
     document.getElementById('library-entry').after(root);
-    root.innerHTML='<div class="library-type-dock calendar-dock" role="group" aria-label="Calendar view"><span class="library-type-indicator" aria-hidden="true"></span><button type="button" data-schedule-open="calendar">Month</button><button type="button" data-schedule-open="recurring">Recurring</button></div>';
-    root.addEventListener('click',event=>{const button=event.target.closest('[data-schedule-open]');if(button)openScheduleView(button.dataset.scheduleOpen);});
     for(const [key,label] of [['calendar','Calendar'],['recurring','Recurring shows']]){
       const panel=document.createElement('details');panel.className='home-schedule-panel';panel.dataset.homeSection=key;panel.open=key==='calendar';
       const summary=document.createElement('summary');summary.innerHTML='<h2>'+label+'</h2><span class="home-section-chevron" aria-hidden="true">⌄</span>';
@@ -103,16 +109,17 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   }
   const account=String(currentUser?.id||'');
   if(root._account!==account){root._account=account;for(const panel of root.querySelectorAll('[data-home-section]'))panel.open=true;}
-  const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);
+  const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);dock.classList.toggle('hidden',!visible);
   const recurring=selectedScheduleView==='recurring';
-  for(const button of root.querySelectorAll('[data-schedule-open]')){
-    const active=(button.dataset.scheduleOpen==='recurring')===recurring;
+  dock.dataset.activeView=recurring?'recurring':'calendar';dock.style.setProperty('--calendar-menu-index',recurring?'1':'0');
+  for(const button of dock.querySelectorAll('[data-schedule-open]')){
+    const active=button.dataset.scheduleOpen===(recurring?'recurring':'calendar');
     button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
   }
   const recurringDashboard=document.getElementById('recurring-weekly-dashboard');
   if(recurringDashboard)recurringDashboard.classList.toggle('hidden',!visible||!recurring);
   if(ensureActiveOpen){
-    const activePanel=root.querySelector(`[data-home-section="${recurring?'recurring':'calendar'}"]`);
+    const activePanel=root.querySelector('[data-home-section="'+(recurring?'recurring':'calendar')+'"]');
     if(activePanel&&!activePanel.open){activePanel._skipNextToggle=true;activePanel.open=true;}
   }
   for(const panel of root.querySelectorAll('[data-home-section]'))panel.classList.toggle('hidden',!visible||(panel.dataset.homeSection==='recurring')!==recurring);
