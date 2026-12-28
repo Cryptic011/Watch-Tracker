@@ -418,7 +418,7 @@
     tabIndicator.style.setProperty("--tab-indicator-left",
       (activeRect.left-dockRect.left-bottomTabs.clientLeft)+"px");
     tabIndicator.style.setProperty("--tab-indicator-width",activeRect.width+"px");
-    bottomTabs.style.setProperty("--tab-position",0);
+    bottomTabs.style.setProperty("--tab-position",tabBtns.indexOf(active));
   }
   syncTabIndicatorGeometry();
   if(typeof ResizeObserver!=="undefined"){
