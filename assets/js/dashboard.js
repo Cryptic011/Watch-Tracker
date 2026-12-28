@@ -91,7 +91,7 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   if(!root){
     root=document.createElement('div');root.id='library-schedule-navigation';
     root.className='home-schedules';
-    document.getElementById('library-shows').after(root);
+    document.getElementById('library-entry').after(root);
     root.innerHTML='<div class="library-type-dock calendar-dock" role="group" aria-label="Calendar view"><span class="library-type-indicator" aria-hidden="true"></span><button type="button" data-schedule-open="calendar">Month</button><button type="button" data-schedule-open="recurring">Recurring</button></div>';
     root.addEventListener('click',event=>{const button=event.target.closest('[data-schedule-open]');if(button)openScheduleView(button.dataset.scheduleOpen);});
     for(const [key,label] of [['calendar','Calendar'],['recurring','Recurring shows']]){

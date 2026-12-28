@@ -151,7 +151,7 @@ const server=http.createServer((req,res)=>{
    },type);
   };
   const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
-  const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();await page.locator('[data-schedule-open="recurring"]').click();};
+  const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();const scheduleDock=page.locator('#library-schedule-navigation .calendar-dock');await scheduleDock.waitFor({state:'visible'});assert.equal(await scheduleDock.locator('[data-schedule-open="calendar"]').isVisible(),true,'Month menu option is visible on the Calendar page');assert.equal(await scheduleDock.locator('[data-schedule-open="recurring"]').isVisible(),true,'Recurring menu option is visible on the Calendar page');await scheduleDock.locator('[data-schedule-open="recurring"]').click();};
   assert.deepEqual(await page.locator('.bottom-tabs .tab-btn span').allTextContents(),['Home','Library','Calendar','Search','Settings']);
   assert.equal(await page.getByRole('heading',{name:'Home',exact:true}).isVisible(),true);
   assert.equal(await page.locator('#home-view').isVisible(),true);
