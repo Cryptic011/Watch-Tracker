@@ -35,6 +35,8 @@
       quick.dataset.state=attention?"attention":connection==="on"?"ok":"idle";
       quickLabel.textContent=connection==="pending"?"Notifications · awaiting connection":attention?"Notification issue":
         enabled?"Notifications on":connection==="checking"?"Checking notifications":connection==="signed-out"?"Notifications":"Notifications off";
+      const row=quick.closest(".quick-status");
+      row?.classList.toggle("has-attention",Boolean(row.querySelector('.quick-status-chip[data-state="attention"]')));
     }
     const rowMeta=document.querySelector?.('[data-settings-meta="reminders"]');
     if(rowMeta){
