@@ -406,17 +406,19 @@
     button.remove();return false;
   });
   bottomTabs.style.setProperty("--tab-count",tabBtns.length);
-  // Match the indicator to the real grid track, not a separately rounded CSS
-  // percentage. Convert the first tab's viewport position into the dock's
-  // absolute-positioning containing block (inside its border).
+  // Position the indicator directly over the selected grid track. Using
+  // the selected button's measured coordinate avoids fractional transform
+  // rounding differences between browser layout engines.
   function syncTabIndicatorGeometry(){
     if(!tabIndicator||!tabBtns.length||!bottomTabs.isConnected)return;
     const dockRect=bottomTabs.getBoundingClientRect();
-    const firstRect=tabBtns[0].getBoundingClientRect();
-    if(!dockRect.width||!firstRect.width)return;
+    const active=tabBtns.find(button=>button.getAttribute("aria-current")==="page")||tabBtns[0];
+    const activeRect=active.getBoundingClientRect();
+    if(!dockRect.width||!activeRect.width)return;
     tabIndicator.style.setProperty("--tab-indicator-left",
-      (firstRect.left-dockRect.left-bottomTabs.clientLeft)+"px");
-    tabIndicator.style.setProperty("--tab-indicator-width",firstRect.width+"px");
+      (activeRect.left-dockRect.left-bottomTabs.clientLeft)+"px");
+    tabIndicator.style.setProperty("--tab-indicator-width",activeRect.width+"px");
+    bottomTabs.style.setProperty("--tab-position",0);
   }
   syncTabIndicatorGeometry();
   if(typeof ResizeObserver!=="undefined"){
@@ -489,14 +491,13 @@
   function updateTabSelection(tab){
     const index=tabBtns.findIndex(button=>button.dataset.tab===tab);
     if(index<0)return false;
-    // The dock and indicator share the same five-column grid track geometry.
-    bottomTabs.style.setProperty("--tab-position",index);
-    tabIndicator.style.transform="";
     tabBtns.forEach(button=>{
       const selected=button.dataset.tab===tab;
       button.classList.toggle("active",selected);
       if(selected)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
     });
+    syncTabIndicatorGeometry();
+    tabIndicator.style.transform="";
     return true;
   }
 
