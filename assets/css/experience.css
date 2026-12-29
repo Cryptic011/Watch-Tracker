@@ -35,7 +35,7 @@
 .library-only-page{padding-bottom:190px}
 html[data-theme="light"] .library-type-dock{border-color:#1419231a;box-shadow:0 8px 24px #0f172a1f}
 /* The page switcher takes the primary dock's space when it collapses, leaving the active Home/Library icon visible beside it. */
-body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:calc(max(16px, (100% - 420px)/2) + 70px);right:16px;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:none;width:calc(100vw - max(16px, (100vw - 420px)/2) - 86px);max-width:none;box-sizing:border-box}
+body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:calc(max(16px, (100% - 420px)/2, env(safe-area-inset-left,0px)) + 70px);right:16px;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:none;width:calc(100vw - max(16px, (100vw - 420px)/2, env(safe-area-inset-left,0px)) - 86px);max-width:none;box-sizing:border-box}
 .bottom-tabs,.library-type-dock{
   background:var(--dock-bg);
   background:color-mix(in srgb,var(--dock-bg) 87%,transparent);
