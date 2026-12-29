@@ -233,3 +233,7 @@ body.calendar-contrast .release-day{
 body.calendar-contrast .release-day-heading{border-bottom:1px solid currentColor;padding-bottom:8px}
 body.calendar-contrast [data-month-day]{outline:1px solid currentColor;outline-offset:-2px}
 body.calendar-contrast [data-month-day]:focus-visible{outline:3px solid currentColor}
+
+/* When the main dock collapses, keep its active Home icon visible and let the page switcher occupy the remaining dock space. */
+@media(prefers-reduced-motion:no-preference){.library-type-dock{transition:left .34s cubic-bezier(.22,1,.36,1),right .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),bottom .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1)}}
+body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:86px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);transform:none;width:auto;max-width:none}

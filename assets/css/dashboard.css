@@ -355,7 +355,7 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
 
 /* Keep the complete Month / Recurring bar visible while it follows the main navigation. */
 .calendar-view-navigation{transition:bottom .38s cubic-bezier(.22,1,.36,1);will-change:bottom;opacity:1!important}
-.calendar-view-navigation.is-nav-collapsed{left:var(--calendar-target-left,16px);top:auto;bottom:var(--calendar-target-bottom,8px);transform:none;width:min(600px,calc(100% - 32px));height:auto;min-height:52px;padding:4px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border:1px solid var(--border);border-radius:999px;background:var(--card);box-shadow:var(--card-shadow),0 8px 24px #0005;opacity:1!important;pointer-events:auto}
+.calendar-view-navigation.is-nav-collapsed{left:var(--calendar-target-left,86px);right:16px;top:auto;bottom:var(--calendar-target-bottom,8px);transform:none;width:auto;min-width:0;height:auto;min-height:52px;padding:4px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border:1px solid var(--border);border-radius:999px;background:var(--card);box-shadow:var(--card-shadow),0 8px 24px #0005;opacity:1!important;pointer-events:auto}
 .calendar-view-navigation.is-nav-collapsed .calendar-view-indicator,.calendar-view-navigation.is-nav-collapsed button{opacity:1!important;pointer-events:auto}
-.bottom-tabs.is-collapsed.is-calendar-schedule{visibility:hidden!important;pointer-events:none!important}
+
 @media(prefers-reduced-motion:reduce){.calendar-view-navigation,.calendar-view-navigation.is-nav-collapsed{transition:none!important}}

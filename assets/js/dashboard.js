@@ -103,7 +103,7 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
       const calendarTab=mainDock.querySelector('.tab-btn[data-tab="calendar"]');
       const target=collapsed&&calendarVisible?mainDock.getBoundingClientRect():null;
       if(target){
-        dock.style.setProperty('--calendar-target-left',target.left+'px');
+        dock.style.setProperty('--calendar-target-left',(target.right+12)+'px');
         dock.style.setProperty('--calendar-target-bottom',(window.innerHeight-target.bottom)+'px');
       }
       mainDock.classList.toggle('is-calendar-schedule',collapsed&&calendarVisible);
