@@ -795,7 +795,7 @@ async function processCron(req: Request) {
 }
 
 function allowedOrigin(origin: string | null): string | null {
-  if (origin === "https://cryptic011.github.io") return origin;
+  if (origin === "https://cryptic011.github.io" || origin === "https://watch-tracker-cmn.pages.dev" || origin === "https://watch-tracker.pages.dev") return origin;
   if (!origin || !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(origin)) return null;
   return Number(origin.split(":")[2] ?? 80) <= 65535 ? origin : null;
 }
