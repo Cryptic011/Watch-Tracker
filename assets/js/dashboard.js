@@ -104,7 +104,7 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
         const target=activeTab?.querySelector('.tab-icon')?.getBoundingClientRect()||activeTab?.getBoundingClientRect();
         if(target){
           dock.style.setProperty('--calendar-target-left',target.left+'px');
-          dock.style.setProperty('--calendar-target-top',target.top+'px');
+          dock.style.setProperty('--calendar-target-bottom',(window.innerHeight-target.bottom)+'px');
           dock.style.setProperty('--calendar-target-width',target.width+'px');
           dock.style.setProperty('--calendar-target-height',target.height+'px');
         }
