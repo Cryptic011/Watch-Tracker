@@ -66,7 +66,7 @@ test('PIN session issuance rejects outdated credentials and active locks, and pr
  try{
   await db.exec('create role anon;create role authenticated;create role service_role bypassrls;');
   await db.exec(read('migrations/20260905090346_create_pin_backend.sql').replace(/create extension[^;]+;/,''));
-  await db.exec(read('migrations/20261213105823_atomic_pin_session_issuance.sql'));
+  await db.exec(read('migrations/20261229224755_atomic_pin_session_issuance.sql'));
   const {rows:[{id:account},{id:other}]}=await db.query("insert into public.watchlog_pin_accounts(email,pin_hash,pin_salt) values('one@example.test','new','test'),('two@example.test','new','test') returning id");
   const issue=(hash,token)=>db.query("select public.watchlog_create_pin_session($1,$2,'test',$3,now()+interval '1 day') as result",[account,hash,token]).then(r=>r.rows[0].result);
   assert.deepEqual(await issue('old','stale'),{ok:false,code:'invalid_login'});
