@@ -1,12 +1,14 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from "npm:@simplewebauthn/server@14.0.3";
 
-const origin="https://cryptic011.github.io",rpID="cryptic011.github.io";
+const allowedOrigins=new Set(["https://cryptic011.github.io","https://watch-tracker-cmn.pages.dev","https://watch-tracker.pages.dev"]);
 const encode=bytes=>btoa(String.fromCharCode(...bytes));
 const decode=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
 export async function passkeyAction(req,body,context){
   const {db,session,createSession,readLibrary,derivePin,unb64,safeEqual,readMaintenance,isMaintenanceAdmin}=context;
   const action=String(body.action||"");
-  if(req.headers.get("Origin")!==origin)return {status:403,body:{error:"Use passkeys from the Watch Tracker website."}};
+  const origin=req.headers.get("Origin")||"";
+  if(!allowedOrigins.has(origin))return {status:403,body:{error:"Use passkeys from the Watch Tracker website."}};
+  const rpID=new URL(origin).hostname;
   const fail=(message="Passkey verification failed. Try again.",status=400)=>({status,body:{error:message,code:"passkey_error"}});
   const checked=async query=>{const result=await query;if(result.error)throw result.error;return result.data;};
   async function consume(kind){
