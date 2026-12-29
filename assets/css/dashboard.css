@@ -353,10 +353,10 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
 @media(prefers-reduced-motion:reduce){.calendar-view-navigation .calendar-view-indicator{transition:none}}
 
 
-/* Morph the Calendar view switcher into the collapsed Calendar tab instead of leaving a second floating dock. */
-.calendar-view-navigation{transition:left .38s cubic-bezier(.22,1,.36,1),bottom .38s cubic-bezier(.22,1,.36,1),width .38s cubic-bezier(.22,1,.36,1),height .38s cubic-bezier(.22,1,.36,1),min-height .38s cubic-bezier(.22,1,.36,1),padding .38s cubic-bezier(.22,1,.36,1),border-radius .38s cubic-bezier(.22,1,.36,1),opacity .12s ease 0s;will-change:left,top,bottom,width,height,opacity}
-.calendar-view-navigation.is-nav-collapsed{left:var(--calendar-target-left,16px);top:auto;bottom:var(--calendar-target-bottom,8px);transform:none;width:var(--calendar-target-width,28px);height:var(--calendar-target-height,28px);min-height:var(--calendar-target-height,28px);padding:0;grid-template-columns:1fr;gap:0;border:0;border-radius:50%;background:transparent;box-shadow:none;opacity:0;pointer-events:none;transition-delay:0s,0s,0s,0s,0s,0s,0s,.38s}
-.calendar-view-navigation.is-nav-collapsed .calendar-view-indicator,.calendar-view-navigation.is-nav-collapsed button{opacity:0;pointer-events:none}
+/* Keep the complete Month / Recurring bar visible while it follows the main navigation. */
+.calendar-view-navigation{transition:bottom .38s cubic-bezier(.22,1,.36,1);will-change:bottom;opacity:1!important}
+.calendar-view-navigation.is-nav-collapsed{left:50%;top:auto;bottom:var(--calendar-target-bottom,8px);transform:translateX(-50%);width:min(600px,calc(100% - 32px));height:auto;min-height:52px;padding:4px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border:1px solid var(--border);border-radius:999px;background:var(--card);box-shadow:var(--card-shadow),0 8px 24px #0005;opacity:1!important;pointer-events:auto}
+.calendar-view-navigation.is-nav-collapsed .calendar-view-indicator,.calendar-view-navigation.is-nav-collapsed button{opacity:1!important;pointer-events:auto}
 .bottom-tabs.is-collapsed.is-calendar-schedule .tab-btn{display:none!important;opacity:0!important;pointer-events:none!important}
 .bottom-tabs.is-collapsed.is-calendar-schedule .tab-btn[data-tab="calendar"]{display:flex!important;flex:0 0 44px;width:44px;min-width:44px;padding:0;opacity:1!important;pointer-events:auto!important;color:var(--selected-text)}
 .bottom-tabs.is-collapsed.is-calendar-schedule .tab-btn[data-tab="calendar"] .tab-icon{display:grid;place-items:center;opacity:1!important;visibility:visible}

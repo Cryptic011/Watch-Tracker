@@ -101,12 +101,9 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
       const collapsed=mainDock.classList.contains('is-collapsed');
       const calendarVisible=homeSchedulesVisible();
       const calendarTab=mainDock.querySelector('.tab-btn[data-tab="calendar"]');
-      const target=collapsed&&calendarVisible?calendarTab?.querySelector('.tab-icon')?.getBoundingClientRect():null;
+      const target=collapsed&&calendarVisible?mainDock.getBoundingClientRect():null;
       if(target){
-        dock.style.setProperty('--calendar-target-left',target.left+'px');
         dock.style.setProperty('--calendar-target-bottom',(window.innerHeight-target.bottom)+'px');
-        dock.style.setProperty('--calendar-target-width',target.width+'px');
-        dock.style.setProperty('--calendar-target-height',target.height+'px');
       }
       mainDock.classList.toggle('is-calendar-schedule',collapsed&&calendarVisible);
       dock.classList.toggle('is-nav-collapsed',collapsed&&calendarVisible);
