@@ -35,7 +35,7 @@
 .library-only-page{padding-bottom:190px}
 html[data-theme="light"] .library-type-dock{border-color:#1419231a;box-shadow:0 8px 24px #0f172a1f}
 /* The page switcher takes the primary dock's space when it collapses, leaving the active Home/Library icon visible beside it. */
-body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:calc(max(16px, (100% - 420px)/2, env(safe-area-inset-left,0px)) + 70px);right:16px;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:none;width:auto;max-width:none}
+body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:calc(max(16px, (100% - 420px)/2, env(safe-area-inset-left,0px)) + 70px);right:16px;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:none;width:calc(100vw - max(16px, (100vw - 420px)/2, env(safe-area-inset-left,0px)) - 86px);max-width:none;box-sizing:border-box}
 .bottom-tabs,.library-type-dock{
   background:var(--dock-bg);
   background:color-mix(in srgb,var(--dock-bg) 87%,transparent);
@@ -238,4 +238,3 @@ body.calendar-contrast [data-month-day]:focus-visible{outline:3px solid currentC
 
 /* When the main dock collapses, keep its active Home icon visible and let the page switcher occupy the remaining dock space. */
 @media(prefers-reduced-motion:no-preference){.library-type-dock{transition:left .34s cubic-bezier(.22,1,.36,1),right .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),bottom .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1)}}
-body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:86px;right:16px;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:none;width:auto;max-width:none}
