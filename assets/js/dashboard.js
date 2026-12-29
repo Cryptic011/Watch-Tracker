@@ -92,16 +92,24 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   if(!dock){
     dock=document.createElement('nav');dock.id='calendar-view-navigation';
     dock.className='calendar-view-navigation hidden';dock.setAttribute('aria-label','Calendar views');
-    dock.innerHTML='<span class="calendar-view-indicator" aria-hidden="true"></span><span class="calendar-nav-collapse-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 2v4m10-4v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><button type="button" data-schedule-open="calendar">Month</button><button type="button" data-schedule-open="recurring">Recurring</button>';
+    dock.innerHTML='<span class="calendar-view-indicator" aria-hidden="true"></span><button type="button" data-schedule-open="calendar">Month</button><button type="button" data-schedule-open="recurring">Recurring</button>';
     document.body.append(dock);
     dock.addEventListener('click',event=>{const button=event.target.closest('[data-schedule-open]');if(button)openScheduleView(button.dataset.scheduleOpen);});
     const mainDock=document.querySelector('.bottom-tabs');
     const syncMorph=()=>{
       if(!mainDock)return;
       const collapsed=mainDock.classList.contains('is-collapsed');
-      if(collapsed){const rect=mainDock.getBoundingClientRect();dock.style.setProperty('--calendar-collapsed-left',rect.left+'px');dock.style.setProperty('--calendar-collapsed-bottom',(window.innerHeight-rect.bottom)+'px');dock.style.setProperty('--calendar-collapsed-size',Math.max(rect.width,rect.height)+'px');}
-      dock.classList.toggle('is-nav-collapsed',collapsed);
-      mainDock.classList.toggle('calendar-dock-covered',collapsed&&homeSchedulesVisible());
+      if(collapsed){
+        const activeTab=mainDock.querySelector('.tab-btn.active');
+        const target=activeTab?.querySelector('.tab-icon')?.getBoundingClientRect()||activeTab?.getBoundingClientRect();
+        if(target){
+          dock.style.setProperty('--calendar-target-left',target.left+'px');
+          dock.style.setProperty('--calendar-target-top',target.top+'px');
+          dock.style.setProperty('--calendar-target-width',target.width+'px');
+          dock.style.setProperty('--calendar-target-height',target.height+'px');
+        }
+      }
+      dock.classList.toggle('is-nav-collapsed',collapsed&&homeSchedulesVisible());
     };
     dock._syncMorph=syncMorph;
     if(mainDock){
@@ -131,7 +139,6 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
   if(root._account!==account){root._account=account;for(const panel of root.querySelectorAll('[data-home-section]'))panel.open=true;}
   const visible=homeSchedulesVisible();root.classList.toggle('hidden',!visible);dock.classList.toggle('hidden',!visible);
   dock._syncMorph?.();
-  document.querySelector('.bottom-tabs')?.classList.toggle('calendar-dock-covered',Boolean(visible&&document.querySelector('.bottom-tabs')?.classList.contains('is-collapsed')));
   const recurring=selectedScheduleView==='recurring';
   dock.dataset.activeView=recurring?'recurring':'calendar';dock.style.setProperty('--calendar-menu-index',recurring?'1':'0');
   for(const button of dock.querySelectorAll('[data-schedule-open]')){
