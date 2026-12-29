@@ -355,8 +355,9 @@ body.calendar-only-page{padding-bottom:max(110px,calc(env(safe-area-inset-bottom
 
 /* Morph the Calendar view switcher into the collapsed Calendar tab instead of leaving a second floating dock. */
 .calendar-view-navigation{transition:left .38s cubic-bezier(.22,1,.36,1),bottom .38s cubic-bezier(.22,1,.36,1),width .38s cubic-bezier(.22,1,.36,1),height .38s cubic-bezier(.22,1,.36,1),min-height .38s cubic-bezier(.22,1,.36,1),padding .38s cubic-bezier(.22,1,.36,1),border-radius .38s cubic-bezier(.22,1,.36,1),background .25s ease,box-shadow .25s ease;will-change:left,bottom,width,height,border-radius}
-.calendar-view-navigation .calendar-nav-collapse-icon{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transform:scale(.65);transition:opacity .16s ease .08s,transform .28s cubic-bezier(.2,.8,.2,1);pointer-events:none}
-.calendar-view-navigation .calendar-nav-collapse-icon svg{width:25px;height:25px}
+.calendar-view-navigation .calendar-nav-collapse-icon{position:absolute;inset:0;display:grid;place-items:center;color:#e8edff;opacity:0;transform:scale(.65);transition:opacity .16s ease .08s,transform .28s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.calendar-view-navigation .calendar-nav-collapse-icon svg{display:block;width:25px;height:25px;overflow:visible}
+.calendar-view-navigation .calendar-nav-collapse-icon svg path{stroke:currentColor;stroke-width:2;fill:none}
 .calendar-view-navigation.is-nav-collapsed{left:var(--calendar-collapsed-left,16px);right:auto;bottom:var(--calendar-collapsed-bottom,8px);transform:none;width:var(--calendar-collapsed-size,58px);height:var(--calendar-collapsed-size,58px);min-height:var(--calendar-collapsed-size,58px);padding:5px;grid-template-columns:1fr;gap:0;border-radius:50%;background:rgba(28,28,30,.88);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12)}
 .calendar-view-navigation.is-nav-collapsed button{opacity:0;transform:scale(.7);pointer-events:none;transition:opacity .12s ease,transform .2s ease}
 .calendar-view-navigation.is-nav-collapsed .calendar-nav-collapse-icon{opacity:1;transform:scale(1)}
