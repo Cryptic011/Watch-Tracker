@@ -104,6 +104,14 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
       mainDock.classList.toggle('calendar-dock-covered',collapsed&&homeSchedulesVisible());
     };
     dock._syncMorph=syncMorph;
+    if(mainDock){
+      mainDock.addEventListener('transitionend',event=>{
+        if(event.target===mainDock&&['left','width','padding'].includes(event.propertyName))syncMorph();
+      });
+      mainDock.addEventListener('transitioncancel',event=>{
+        if(event.target===mainDock&&['left','width','padding'].includes(event.propertyName))syncMorph();
+      });
+    }
     if(mainDock&&typeof MutationObserver!=='undefined'){dock._morphObserver=new MutationObserver(syncMorph);dock._morphObserver.observe(mainDock,{attributes:true,attributeFilter:['class']});}
     window.addEventListener('resize',syncMorph,{passive:true});
     syncMorph();
