@@ -99,17 +99,17 @@ function renderScheduleNavigation(refreshSources=true,ensureActiveOpen=false){
     const syncMorph=()=>{
       if(!mainDock)return;
       const collapsed=mainDock.classList.contains('is-collapsed');
-      if(collapsed){
-        const activeTab=mainDock.querySelector('.tab-btn.active');
-        const target=activeTab?.querySelector('.tab-icon')?.getBoundingClientRect()||activeTab?.getBoundingClientRect();
-        if(target){
-          dock.style.setProperty('--calendar-target-left',target.left+'px');
-          dock.style.setProperty('--calendar-target-bottom',(window.innerHeight-target.bottom)+'px');
-          dock.style.setProperty('--calendar-target-width',target.width+'px');
-          dock.style.setProperty('--calendar-target-height',target.height+'px');
-        }
+      const calendarVisible=homeSchedulesVisible();
+      const calendarTab=mainDock.querySelector('.tab-btn[data-tab="calendar"]');
+      const target=collapsed&&calendarVisible?calendarTab?.querySelector('.tab-icon')?.getBoundingClientRect():null;
+      if(target){
+        dock.style.setProperty('--calendar-target-left',target.left+'px');
+        dock.style.setProperty('--calendar-target-bottom',(window.innerHeight-target.bottom)+'px');
+        dock.style.setProperty('--calendar-target-width',target.width+'px');
+        dock.style.setProperty('--calendar-target-height',target.height+'px');
       }
-      dock.classList.toggle('is-nav-collapsed',collapsed&&homeSchedulesVisible());
+      mainDock.classList.toggle('is-calendar-schedule',collapsed&&calendarVisible);
+      dock.classList.toggle('is-nav-collapsed',collapsed&&calendarVisible);
     };
     dock._syncMorph=syncMorph;
     if(mainDock){
