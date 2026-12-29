@@ -24,7 +24,7 @@
   mask-repeat:no-repeat;
 }
 #home-view.home-links{display:block}
-.library-type-dock{position:fixed;z-index:70;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 2 * var(--dock-side-inset)));display:flex;gap:0;padding:6px;border:1px solid #ffffff1c;border-radius:999px;background:#1e2026;box-shadow:0 8px 24px #0005;touch-action:none;user-select:none;-webkit-user-select:none}
+.library-type-dock{position:fixed;z-index:70;bottom:calc(max(8px,env(safe-area-inset-bottom,0px)) + 70px);left:50%;transform:translateX(-50%);width:min(320px,calc(100% - 2 * var(--dock-side-inset)));display:flex;gap:0;padding:6px;border:1px solid #ffffff1c;border-radius:999px;background:#1e2026;box-shadow:0 8px 24px #0005;touch-action:none;user-select:none;-webkit-user-select:none;transition:bottom .34s cubic-bezier(.22,1,.36,1),left .34s cubic-bezier(.22,1,.36,1),right .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1)}
 .library-type-dock button{position:relative;z-index:1;flex:1;min-height:44px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:.86rem;font-weight:800;cursor:pointer}
 .library-type-indicator{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/2);border-radius:999px;background:var(--selected-bg);box-shadow:var(--card-shadow);pointer-events:none;will-change:transform;transition:none}
 .library-type-dock.native-type-motion .library-type-indicator,.library-type-dock.is-dragging .library-type-indicator{transition:none}
@@ -236,4 +236,4 @@ body.calendar-contrast [data-month-day]:focus-visible{outline:3px solid currentC
 
 /* When the main dock collapses, keep its active Home icon visible and let the page switcher occupy the remaining dock space. */
 @media(prefers-reduced-motion:no-preference){.library-type-dock{transition:left .34s cubic-bezier(.22,1,.36,1),right .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),bottom .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1)}}
-body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:86px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);transform:none;width:auto;max-width:none}
+body:has(.bottom-tabs.is-collapsed) .library-type-dock:not(.hidden){left:86px;right:16px;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:none;width:auto;max-width:none}

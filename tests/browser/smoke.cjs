@@ -1475,6 +1475,8 @@ const server=http.createServer((req,res)=>{
     if(tab==='collection'){
      const typeDock=await page.locator('#library-entry').boundingBox();
      assert.ok(Math.abs(typeDock.x+typeDock.width/2-geometry.centre)<1,'Shows and Films are centred above the shared dock');
+     const collapsed=await page.evaluate(()=>{const nav=document.querySelector('.bottom-tabs'),menu=document.querySelector('#library-entry');nav.classList.add('is-collapsed');const a=menu.getBoundingClientRect(),b=nav.getBoundingClientRect();const result={bottomDelta:Math.abs(a.bottom-b.bottom),leftDelta:Math.abs(a.left-b.right-12),rightDelta:Math.abs(a.right-innerWidth+16),visible:getComputedStyle(menu).visibility==='visible'&&getComputedStyle(menu).opacity!=='0'};nav.classList.remove('is-collapsed');return result;});
+     assert.ok(collapsed.bottomDelta<2&&collapsed.leftDelta<2&&collapsed.rightDelta<2&&collapsed.visible,'Shows / Films switcher aligns beside the visible Home icon when the main dock collapses: '+JSON.stringify(collapsed));
     }else if(tab==='settings')await assertSettingsOnly();
    }
   }
