@@ -90,8 +90,11 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
     fs.writeFileSync(path.join(dir,'index.html'),html);
     execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(setup),'build-info.mjs'],{cwd:dir,env:{...process.env,CF_PAGES:'1'}});
     const cloudflare=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
-    assert.equal(cloudflare.whatsNew.days.reduce((total,day)=>total+day.count,0),2);
-    assert.ok(cloudflare.whatsNew.days.some(day=>day.changes.includes('Browse the weekly schedule.')));
+    assert.equal(cloudflare.whatsNew.length,2);
+    assert.ok(cloudflare.whatsNew.some(entry=>entry.number===775&&entry.changes.includes('Browse the weekly schedule.')));
+    const feed=JSON.parse(fs.readFileSync(path.join(dir,'assets/whats-new.json'),'utf8'));
+    assert.deepEqual(feed,cloudflare.whatsNew);
+    assert.deepEqual(feed.map(entry=>entry.number),[806,775]);
     assert.equal(cloudflare.sha,head);assert.equal(cloudflare.runNumber,806);
     assert.equal(cloudflare.commits.find(entry=>entry.commit===remoteSha).workflowRunNumber,775);
     assert.equal(cloudflare.commits.find(entry=>entry.commit===remoteSha).status,'success');

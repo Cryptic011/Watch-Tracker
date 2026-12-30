@@ -1,47 +1,32 @@
-// The archive groups already verified Pages runs by the day they shipped.
-// Future releases can supply their own public copy with a Whats-New trailer.
-// Never show raw commit subjects, hashes or workflow output in Settings.
-function publicSummary(title,note){
-  const text=String(note||'').trim();
-  if(text&&text.length<=200&&!/\b(?:workflow|commit|sha|[0-9a-f]{7,})\b|https?:|[<>]/i.test(text))return text;
-  const topics=[
-    [/what.s new|changelog|release notes/i,'Updated how you browse past app changes.'],
-    [/\b(sync\w*|offline|reconnect\w*)\b/i,'Updated how changes are saved and shared across devices.'],
-    [/\b(sign.in|passkeys?|pin|login|session\w*)\b/i,'Updated how the app handles sign-in and account access.'],
-    [/\b(reminders?|notifications?|alerts?)\b/i,'Updated release notifications.'],
-    [/\b(calendar|schedule\w*|airtime)\b/i,'Updated how upcoming releases appear in Calendar.'],
-    [/\b(search|recommendations?|discovery)\b/i,'Updated how you find shows and films.'],
-    [/\b(poster\w*|artwork)\b/i,'Updated how posters and artwork are displayed.'],
-    [/\b(episode\w*|season\w*|progress)\b/i,'Updated episode and season tracking.'],
-    [/\b(library|collection\w*|watchlist)\b/i,'Updated how you manage titles in your Library.'],
-    [/\b(navigation|tabs?|menus?|dock)\b/i,'Updated how you move between pages.'],
-    [/\bsettings\b/i,'Updated the controls in Settings.']
-  ];
-  return topics.find(([pattern])=>pattern.test(title))?.[1]||'Updated Watch Tracker behind the scenes.';
+// Prefer a hand-written description. For unannotated releases preserve the
+// actual action and subject instead of guessing which feature changed.
+export function publicChanges(entry,notesBySha){
+  const note=notesBySha.get(entry.commit);
+  const safe=text=>typeof text==='string'&&text.trim()&&text.length<=400&&!/\b(?:commit|sha|[0-9a-f]{7,})\b|https?:|[<>@]/i.test(text);
+  if(safe(note))return [note.trim()];
+  const changes=(entry.changes||[]).filter(item=>item!==entry.title&&safe(item));
+  if(changes.length)return changes;
+  const words={add:'Added',fix:'Fixed',move:'Moved',remove:'Removed',restore:'Restored',show:'Showed',update:'Updated',keep:'Kept',improve:'Improved',prevent:'Prevented',allow:'Allowed',test:'Tested',check:'Checked',make:'Made',reduce:'Reduced',replace:'Replaced',sync:'Synced'};
+  const subject=String(entry.title||'').replace(/^(?:feat|fix|perf|chore|test|docs)(?:\([^)]*\))?!?:\s*/i,'')
+    .replace(/^Merge pull request #\d+ from [^/]+\/(?:[^/]+\/)?(.+)$/i,(_,name)=>name.replace(/[-_]/g,' '))
+    .replace(/\s*\(#\d+\)$/,'').replace(/^\w+/,word=>Object.hasOwn(words,word.toLowerCase())?words[word.toLowerCase()]:word);
+  if(!safe(subject))return ['No public description was provided for this update.'];
+  return [subject[0].toUpperCase()+subject.slice(1)+(/[.!?]$/.test(subject)?'':'.')];
 }
 
+// A run number identifies one published update. A retry keeps that number.
+// Archive entries survive offline builds and incomplete Cloudflare checkouts.
 export function publicHistory(archive,commits,notesBySha){
-  const days=new Map(),covered=new Set();
-  for(const {date,title,changes,runs} of archive){
-    days.set(date,{date,title,changes:[...changes],count:runs.length});
-    for(const number of runs)covered.add(number);
-  }
+  const byNumber=new Map(archive.map(({number,date,changes})=>[number,{number,date,changes}]));
+  const verified=new Map(archive.map(item=>[item.number,item.commit]));
   for(const entry of commits){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(entry.date))continue;
-    const successes=(entry.workflowRuns||[]).filter(run=>run.status==='success'&&Number.isInteger(run.workflowRunNumber));
-    if(!successes.length||successes.some(run=>covered.has(run.workflowRunNumber)))continue;
-    for(const run of successes)covered.add(run.workflowRunNumber);
-    const day=days.get(entry.date)||{date:entry.date,title:'App improvements',count:0,changes:[]};
-    const change=publicSummary(entry.title,notesBySha.get(entry.commit));
-    if(!day.changes.includes(change))day.changes.push(change);
-    day.count++;
-    days.set(day.date,day);
+    for(const run of entry.workflowRuns||[]){
+      const number=run.workflowRunNumber;
+      if(run.status!=='success'||!Number.isSafeInteger(number)||number<1)continue;
+      if(verified.has(number)&&verified.get(number)!==entry.commit)throw Error('Mismatched release record #'+number);
+      if(!byNumber.has(number))byNumber.set(number,{number,date:entry.date,changes:publicChanges(entry,notesBySha)});
+    }
   }
-  const current=commits[0];
-  const pending=current&&!current.workflowRuns?.some(run=>run.status==='success')&&
-    !current.workflowRuns?.some(run=>['failure','cancelled','timed_out','skipped'].includes(run.status));
-  return {
-    days:[...days.values()].sort((a,b)=>b.date.localeCompare(a.date)),
-    pending:pending?{date:current.date,change:publicSummary(current.title,notesBySha.get(current.commit))}:null
-  };
+  return [...byNumber.values()].sort((a,b)=>b.number-a.number);
 }

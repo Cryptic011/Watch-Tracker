@@ -44,7 +44,7 @@ test('Public notes are curated separately from the technical Admin history',()=>
  const source=fs.readFileSync(new URL('../assets/js/app-core.js',import.meta.url),'utf8');
  const c={notes:JSON.parse(fs.readFileSync(new URL('../whats-new.json',import.meta.url),'utf8'))};
  assert.ok(c.notes.length);
- for(const entry of c.notes){assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/);assert.ok(entry.title&&entry.changes.length);for(const change of entry.changes)assert.doesNotMatch(change,/workflow run|commit|[a-f0-9]{7,}/i);}
+ for(const entry of c.notes){assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/);assert.ok(entry.number&&entry.changes.length);for(const change of entry.changes)assert.doesNotMatch(change,/workflow run|commit|[a-f0-9]{7,}/i);}
  assert.ok(c.notes.some(entry=>entry.changes.some(change=>change.includes('Cloudflare'))));
  assert.match(source,/adminChangelogButton.addEventListener\('click',\(\)=>\{\s*if\(!canOpenAdminChangelog\(\)\)return/);
  assert.match(source,/whatsNewButton.setAttribute\("aria-controls","whats-new-dialog"\)/);
@@ -72,28 +72,26 @@ import {publicHistory} from '../scripts/whats-new.mjs';
 test('What’s New preserves the verified archive through shallow builds and API outages',()=>{
  const archive=JSON.parse(fs.readFileSync(new URL('../whats-new.json',import.meta.url),'utf8'));
  const history=publicHistory(archive,[],new Map());
- const runs=archive.flatMap(day=>day.runs);
+ const runs=archive.map(item=>item.number);
  assert.equal(new Set(runs).size,runs.length);
- assert.equal(runs.filter(n=>n<=807).length,365);
- assert.equal(history.days.at(-1).date,'2026-08-28');
- assert.equal(history.days.reduce((sum,day)=>sum+day.count,0),runs.length);
- assert.deepEqual(history.days.map(d=>d.date),[...new Set(archive.map(d=>d.date))].sort().reverse());
- assert.ok(!JSON.stringify(history).includes('workflowRun'));
+ assert.equal(runs.filter(n=>n<=808).length,366);
+ assert.equal(history.at(-1).date,'2026-08-28');
+ assert.equal(history.length,runs.length);
+ assert.deepEqual(history.map(item=>item.number),[...runs].sort((a,b)=>b-a));
+ assert.ok(!JSON.stringify(history).includes('commit'));
+ assert.match(history.find(item=>item.number===806).changes.join(' '),/four-digit Admin PIN/);
+ assert.match(history.find(item=>item.number===807).changes.join(' '),/detailed changelog/);
 });
 
-test('Only successful releases contribute, and retries and matching notes are grouped once',()=>{
- const row=(commit,number,status,title='Internal workflow fix')=>({commit,title,date:'2027-01-02',workflowRuns:[{workflowRunNumber:number,status}]});
- const current=row('current',901,'in_progress');
+test('Separate pushes on one date keep their own text, number and order, even with retries',()=>{
+ const row=(commit,number,status,title='Fix Calendar scrolling')=>({commit,title,date:'2027-01-02',workflowRuns:[{workflowRunNumber:number,status}]});
  const prior=row('prior',900,'success');
  prior.workflowRuns.push({workflowRunNumber:900,status:'failure'});
- const history=publicHistory([{date:'2026-12-30',title:'Earlier',runs:[807],changes:['Earlier entry.']}],[
-  current,prior,row('again',900,'success'),row('next',899,'success'),row('failed',898,'failure'),row('cancelled',897,'cancelled'),
-  row('archived',807,'success'),row('other',896,'success','Restore Calendar clock')
- ],new Map([['current','Find updates by month.'],['prior','Choose a platform.'],['next','Choose a platform.'],['other','commit deadbeef']]));
- assert.deepEqual(history.pending,{date:'2027-01-02',change:'Find updates by month.'});
- assert.equal(history.days.length,2);
- assert.equal(history.days[0].count,3);
- assert.deepEqual(history.days[0].changes,['Choose a platform.','Updated how upcoming releases appear in Calendar.']);
- assert.equal(history.days[1].count,1);
- assert.doesNotMatch(JSON.stringify(history),/workflow|deadbeef|cancelled|failed/i);
+ const history=publicHistory([{date:'2026-12-30',commit:'archived',number:807,changes:['Earlier entry.']}],[
+  row('current',901,'in_progress'),row('next',899,'success'),prior,row('again',900,'success'),
+  row('failed',898,'failure'),row('cancelled',897,'cancelled'),row('archived',807,'success'),row('other',896,'success')
+ ],new Map([['prior','Choose a platform.'],['next','Choose a platform.'],['other','commit deadbeef']]));
+ assert.deepEqual(history.map(item=>item.number),[900,899,896,807]);
+ assert.deepEqual(history.map(item=>item.changes[0]),['Choose a platform.','Choose a platform.','Fixed Calendar scrolling.','Earlier entry.']);
+ assert.throws(()=>publicHistory([{number:807,commit:'x'}],[row('wrong',807,'success')],new Map()),/Mismatched/);
 });

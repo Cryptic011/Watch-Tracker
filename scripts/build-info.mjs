@@ -1,4 +1,4 @@
-import {publicHistory} from './whats-new.mjs';
+import {publicHistory,publicChanges} from './whats-new.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 const rows=execFileSync('git',['log','--topo-order','--format=%H%x09%cs%x09%s%x09%(trailers:key=Release-Notes,valueonly,separator=%x2C)%x09%(trailers:key=Whats-New,valueonly,separator=%x20)'],{encoding:'utf8'}).trim().split('\n');
@@ -55,6 +55,16 @@ if(Number.isInteger(releaseNumber)&&commits[0])commits[0].number=releaseNumber;
 const ukCinema=process.env.GITHUB_ACTIONS==='true'&&existsSync('scripts/uk-cinema.mjs')
   ?await (await import('./uk-cinema.mjs')).ukCinemaSchedule():[];
 const whatsNew=publicHistory(archive,commits,publicNotes);
+// Only a published GitHub Pages artifact can confirm its own run. Other
+// hosts display the verified archive and sync with this public file on open.
+if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_SHA===commits[0]?.commit&&runNumber){
+  const current=commits[0];
+  if(!whatsNew.some(entry=>entry.number===runNumber)){
+    whatsNew.push({number:runNumber,date:current.date,changes:publicChanges(current,publicNotes)});
+    whatsNew.sort((a,b)=>b.number-a.number);
+  }
+}
+writeFileSync('assets/whats-new.json',JSON.stringify(whatsNew));
 const metadata=JSON.stringify({whatsNew,ukCinema,count:checkoutCount,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits,releaseNotes:notes}).replaceAll('<','\\u003c');
 writeFileSync('build-info.js','window.WATCHLOG_BUILD='+metadata+';\n');
 // Embed metadata so the page and changelog cannot cache different revisions.

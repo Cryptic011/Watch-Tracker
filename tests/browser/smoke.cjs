@@ -31,6 +31,9 @@ const server=http.createServer((req,res)=>{
    // WebKit applies CORS to fulfilled mocks, including failures and preflights.
    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
    const url=new URL(req.url());
+   if(url.hostname==='cryptic011.github.io'&&url.pathname.endsWith('/assets/whats-new.json')){
+    return route.fulfill({headers,json:[{number:999999,date:'2026-12-30',changes:['Live update check.']}]});
+   }
    if(url.hostname==='api.github.com'){changelogRequests++;return route.fulfill({headers,json:{workflow_runs:[]}});}
    if(url.hostname==='api.tvmaze.com'&&url.pathname==='/schedule/web'){
     const rows=await page.evaluate(()=>mediaItems.filter(item=>item.tvmazeShowId).flatMap(item=>(item.scheduledEpisodeReleases||[]).map(ep=>({season:ep.season,number:ep.number,airdate:String(ep.raw||'').slice(0,10),airtime:/^\d{4}-\d{2}-\d{2}$/.test(ep.raw)?'':'08:00',airstamp:ep.raw,_embedded:{show:{id:Number(item.tvmazeShowId),externals:{imdb:item.imdbId||''},webChannel:{name:item.platform||'Test streaming',country:{code:'GB'}}}}}))));
@@ -1530,21 +1533,25 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#admin-changelog-button').isVisible(),false,'technical history is not available to ordinary accounts');
   await page.locator('#whats-new-button').click();
   assert.equal(await page.locator('#whats-new-title').innerText(),'What’s New');
-  assert.match(await page.locator('#whats-new-body').innerText(),/Added support for Cloudflare hosting/);
+  await page.waitForFunction(()=>document.querySelector('#whats-new-status').textContent==='Synced');
+  assert.match(await page.locator('.whats-new-entry').first().innerText(),/Live update check/);
+  assert.match(await page.locator('.whats-new-entry[data-run="775"]').innerText(),/Cloudflare/);
   assert.doesNotMatch(await page.locator('#whats-new-body').innerText(),/workflow run|commit|[a-f0-9]{7,}/i);
   assert.equal(await page.locator('#changelog-dialog').isVisible(),false);
   const monthFilter=page.locator('#whats-new-month');
-  const updateDates=()=>page.locator('#whats-new-body time').evaluateAll(nodes=>nodes.map(node=>node.dateTime));
-  const dates=await updateDates();
-  assert.ok(dates.length>=71);
-  assert.deepEqual(dates,[...new Set(dates)].sort().reverse());
-  assert.equal(dates.at(-1),'2026-08-28');
+  const updateNumbers=()=>page.locator('.whats-new-entry').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.run)));
+  const numbers=await updateNumbers();
+  assert.ok(numbers.length>=367);
+  assert.deepEqual(numbers,[...new Set(numbers)].sort((a,b)=>b-a));
+  assert.equal(numbers.at(-1),1);
+  assert.match(await page.locator('.whats-new-entry[data-run="806"]').innerText(),/four-digit Admin PIN/);
+  assert.match(await page.locator('.whats-new-entry[data-run="807"]').innerText(),/detailed changelog/);
   await monthFilter.selectOption('2026-08');
-  assert.deepEqual(await updateDates(),['2026-08-31','2026-08-30','2026-08-29','2026-08-28']);
+  assert.deepEqual(await updateNumbers(),Array.from({length:17},(_,i)=>17-i));
   assert.equal(await page.locator('#whats-new-total').innerText(),'17 updates');
-  assert.match(await page.locator('#whats-new-body').innerText(),/Track complete seasons/);
+  assert.match(await page.locator('.whats-new-entry[data-run="4"]').innerText(),/every episode in a season/);
   await monthFilter.selectOption('');
-  assert.deepEqual(await updateDates(),dates);
+  assert.deepEqual(await updateNumbers(),numbers);
   assert.equal(changelogRequests,0,'What’s New does not request technical workflow history');
   await page.locator('#close-whats-new').click();
   for(const theme of ['dark','light']){

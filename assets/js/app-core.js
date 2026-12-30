@@ -335,71 +335,84 @@
   $("logout-btn").before(whatsNewButton);
   const whatsNewDialog=document.createElement("dialog");
   whatsNewDialog.id="whats-new-dialog";whatsNewDialog.className="changelog-dialog";whatsNewDialog.setAttribute("aria-labelledby","whats-new-title");
-  whatsNewDialog.innerHTML='<header class="changelog-heading"><h2 id="whats-new-title">What’s New</h2><button class="close-btn" id="close-whats-new" type="button" aria-label="Close What’s New" autofocus>&times;</button></header><div class="whats-new-toolbar"><span id="whats-new-total" role="status"></span><select id="whats-new-month" aria-label="Filter updates by month"></select></div><div class="changelog-body" id="whats-new-body"></div>';
+  whatsNewDialog.innerHTML='<header class="changelog-heading"><h2 id="whats-new-title">What’s New</h2><button class="close-btn" id="close-whats-new" type="button" aria-label="Close What’s New" autofocus>&times;</button></header><div class="whats-new-toolbar"><span><strong id="whats-new-total"></strong><small id="whats-new-status" role="status"></small></span><select id="whats-new-month" aria-label="Filter updates by month"></select></div><div class="changelog-body" id="whats-new-body"></div>';
   document.body.appendChild(whatsNewDialog);
   const updateMonth=$("whats-new-month"),updateBody=$("whats-new-body");
-  const updateHistory=window.WATCHLOG_BUILD?.whatsNew||{days:[]};
   const updateDateFormat=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
   const updateMonthFormat=new Intl.DateTimeFormat("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
+  const updateCacheKey="watchlog_public_updates_v1";
+  const publicUpdates=new Map();
+  function mergePublicUpdates(entries,overwrite){
+    if(!Array.isArray(entries)||!entries.length||!entries.every(entry=>entry&&Number.isSafeInteger(entry.number)&&entry.number>0&&
+      /^\d{4}-\d{2}-\d{2}$/.test(entry.date)&&Number.isFinite(Date.parse(entry.date))&&
+      Array.isArray(entry.changes)&&entry.changes.length&&entry.changes.every(change=>typeof change==="string"&&change.trim())))return false;
+    for(const entry of entries)if(overwrite||!publicUpdates.has(entry.number))publicUpdates.set(entry.number,entry);
+    return true;
+  }
   function renderPublicUpdates(){
-    const selected=updateMonth.value,months=new Set(updateHistory.days.map(entry=>entry.date.slice(0,7)));
+    const entries=[...publicUpdates.values()].sort((a,b)=>b.number-a.number);
+    const selected=updateMonth.value,months=new Set(entries.map(entry=>entry.date.slice(0,7)));
     updateMonth.replaceChildren(new Option("All months",""));
-    for(const month of months)updateMonth.add(new Option(updateMonthFormat.format(new Date(month+"-01T12:00:00Z")),month));
+    for(const month of [...months].sort().reverse())updateMonth.add(new Option(updateMonthFormat.format(new Date(month+"-01T12:00:00Z")),month));
     if(months.has(selected))updateMonth.value=selected;
     const fragment=document.createDocumentFragment();
     let count=0;
-    for(const entry of updateHistory.days){
+    for(const entry of entries){
       if(!entry.date.startsWith(updateMonth.value))continue;
-      count+=entry.count;
-      const section=document.createElement("section");section.className="whats-new-entry";
+      count++;
+      const section=document.createElement("section");section.className="whats-new-entry";section.dataset.run=entry.number;
+      const heading=document.createElement("h3");heading.textContent="Update #"+entry.number;
       const date=document.createElement("time");date.dateTime=entry.date;date.textContent=updateDateFormat.format(new Date(entry.date+"T12:00:00Z"));
-      const heading=document.createElement("h3");heading.textContent=entry.title;
-      const changes=document.createElement("ul");
-      for(const change of entry.changes){const li=document.createElement("li");li.textContent=change;changes.appendChild(li);}
-      section.append(date,heading,changes);fragment.appendChild(section);
+      section.append(heading,date);
+      for(const change of entry.changes){const description=document.createElement("p");description.textContent=change;section.appendChild(description);}
+      fragment.appendChild(section);
     }
     $("whats-new-total").textContent=count===1?"1 update":count+" updates";
     updateBody.replaceChildren(fragment);
     if(!count)updateBody.textContent="No published updates available.";
   }
-  // Both hosts build before the current run finishes. Only add the current
-  // note after the public Pages manifest identifies this exact release.
-  let checkingPublication=false;
-  async function confirmPublicUpdate(){
-    const pending=updateHistory.pending;
-    if(!pending||!currentDeploymentSha||checkingPublication)return;
-    const key="watchlog_published_build";
+  let checkingPublication=false,updateFeedTimer=null;
+  async function syncPublicUpdates(){
+    if(!whatsNewDialog.open||checkingPublication)return;
+    const status=$("whats-new-status");
+    if(navigator.onLine===false){status.textContent="Offline";return;}
     checkingPublication=true;
+    status.textContent="Checking…";
     try{
-      let published=location.hostname==="cryptic011.github.io";
-      try{published||=localStorage.getItem(key)===currentDeploymentSha;}catch(_){}
-      if(!published){
-        if(!["watch-tracker-cmn.pages.dev","watch-tracker.pages.dev"].includes(location.hostname)||navigator.onLine===false)return;
-        const result=await fetch("https://cryptic011.github.io/Watch-Tracker/asset-manifest.json",{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(6000)});
-        if(!result.ok||(await result.json()).version!==currentDeploymentSha)return;
-      }
-      try{localStorage.setItem(key,currentDeploymentSha);}catch(_){}
-      const days=updateHistory.days;
-      let day=days.find(entry=>entry.date===pending.date);
-      if(!day){
-        day={date:pending.date,title:"Latest improvements",count:0,changes:[]};
-        days.unshift(day);
-      }
-      if(!day.changes.includes(pending.change))day.changes.unshift(pending.change);
-      day.count++;updateHistory.pending=null;
+      const url="https://cryptic011.github.io/Watch-Tracker/assets/whats-new.json?update="+Date.now();
+      const result=await fetch(url,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(10000)});
+      if(!result.ok)throw Error();
+      const published=await result.json();
+      if(!mergePublicUpdates(published,true))throw Error();
+      const latest=Math.max(...published.map(entry=>entry.number));
+      try{localStorage.setItem(updateCacheKey,JSON.stringify([...publicUpdates.values()]));}catch(_){}
+      status.textContent=latest===Math.max(...publicUpdates.keys())?"Synced":"Saved copy";
       if(whatsNewDialog.open){
         const offset=updateBody.scrollTop;
-        renderPublicUpdates();updateBody.scrollTop=offset;
+        const anchor=offset>0&&[...updateBody.children].find(el=>el.getBoundingClientRect().bottom>updateBody.getBoundingClientRect().top);
+        const top=anchor&&anchor.getBoundingClientRect().top;
+        renderPublicUpdates();
+        const same=anchor&&updateBody.querySelector('[data-run="'+anchor.dataset.run+'"]');
+        updateBody.scrollTop=same?updateBody.scrollTop+same.getBoundingClientRect().top-top:offset;
       }
-    }catch(_){/* The packaged, verified history is available offline. */}
+    }catch(_){status.textContent=publicUpdates.size?"Saved copy":"Sync unavailable";}
     finally{checkingPublication=false;}
   }
   updateMonth.addEventListener("change",()=>{renderPublicUpdates();updateBody.scrollTop=0;});
   whatsNewButton.addEventListener("click",()=>{
+    if(!publicUpdates.size){
+      mergePublicUpdates(window.WATCHLOG_BUILD?.whatsNew,false);
+      try{mergePublicUpdates(JSON.parse(localStorage.getItem(updateCacheKey)),false);}catch(_){}
+    }
     updateMonth.value="";renderPublicUpdates();updateBody.scrollTop=0;
     whatsNewDialog.showModal();document.documentElement.classList.add("changelog-open");
-    void confirmPublicUpdate();
+    void syncPublicUpdates();
+    updateFeedTimer=setInterval(()=>{if(document.visibilityState==="visible")void syncPublicUpdates();},60000);
   });
+  window.addEventListener("online",syncPublicUpdates);
+  window.addEventListener("offline",()=>{if(whatsNewDialog.open)$("whats-new-status").textContent="Offline";});
+  window.addEventListener("focus",syncPublicUpdates);
+  whatsNewDialog.addEventListener("close",()=>{clearInterval(updateFeedTimer);updateFeedTimer=null;});
   $("close-whats-new").addEventListener("click",()=>whatsNewDialog.close());
   whatsNewDialog.addEventListener("click",event=>{if(event.target===whatsNewDialog)whatsNewDialog.close();});
   whatsNewDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");whatsNewButton.focus();});

@@ -608,10 +608,10 @@ html[data-theme="light"] .bottom-tabs{background:rgba(248,249,252,.82);border-co
 .whats-new-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 20px;flex-shrink:0;border-bottom:1px solid var(--border);color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
 .whats-new-toolbar select{width:auto;max-width:62%;min-width:0;min-height:44px;border:1px solid var(--border);border-radius:12px;padding:6px 10px;background:var(--inner);color:var(--text);font:inherit;font-weight:650}
 #whats-new-body{min-height:0;overflow-wrap:anywhere}
-.whats-new-entry{padding:17px 0;border-bottom:1px solid var(--border)}
+#whats-new-status{display:block;margin-top:3px;font-size:.75rem}
+.whats-new-entry{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;padding:17px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
 .whats-new-entry:last-child{border-bottom:0}
-.whats-new-entry time{display:block;color:var(--muted);font-size:.78rem;margin-bottom:5px}
-.whats-new-entry h3{font-size:1rem;color:var(--text);margin:0 0 10px}
-.whats-new-entry ul{padding-left:19px;margin:0}
-.whats-new-entry li{font-size:.9rem;line-height:1.5;margin:7px 0;overflow-wrap:anywhere}
+.whats-new-entry time{color:var(--muted);font-size:.78rem}
+.whats-new-entry h3{font-size:1rem;color:var(--text);margin:0 auto 0 0}
+.whats-new-entry p{width:100%;font-size:.92rem;line-height:1.5;margin:0;overflow-wrap:anywhere}
 .admin-changelog-button{margin:12px 0 0;background:var(--inner)}

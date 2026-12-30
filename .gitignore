@@ -7,3 +7,4 @@ asset-manifest.json
 .DS_Store
 assets/css/app-bundle.css
 assets/js/library-runtime.js
+assets/whats-new.json
