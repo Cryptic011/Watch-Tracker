@@ -377,44 +377,118 @@
     }finally{publicMaintenanceInFlight=null;}})();
     return publicMaintenanceInFlight;
   }
+  let adminToken="";
   async function refreshMaintenanceAdmin(){
-    if(currentTab==="settings"&&!maintenanceAdminSection.classList.contains("hidden"))showSettingsMenu();
+    adminToken="";
     maintenanceAdminSection.classList.add("hidden");
     maintenanceAdminSection.dataset.authorized="false";
-    $("maintenance-settings-button")?.classList.add("hidden");
+    $("admin-settings-button")?.classList.add("hidden");
+    $("admin-console")?.classList.add("hidden");
+    $("admin-lock-card")?.classList.remove("hidden");
     if(!currentUser||!cloudSessionToken)return false;
     const session={accountId:String(currentUser.id),token:cloudSessionToken,generation:persistenceGeneration};
     try{
-      const result=await pinApi("maintenance_admin_status",{},session.token);
+      const result=await pinApi("admin_pin_status",{},session.token);
       if(!activePersistenceContext(session))return false;
-      if(result.canManage!==true){forgetOwnerHint();return false;}
       rememberVerifiedOwner();
-      maintenanceEnabled.checked=result.maintenance===true;
-      maintenanceMessage.value=String(result.message||publicMaintenance.message);
-      publicMaintenance={enabled:result.maintenance===true,message:maintenanceMessage.value};
-      renderLibraryMaintenance();
-      maintenanceAdminStatus.textContent=result.maintenance?"Maintenance is on. New sign-ins are blocked.":"Maintenance is off. Users can sign in.";
       maintenanceAdminSection.dataset.authorized="true";
-      $("maintenance-settings-button")?.classList.remove("hidden");
+      $("admin-settings-button")?.classList.remove("hidden");
+      const setup=$("admin-pin-setup"),unlock=$("admin-unlock"),heading=$("admin-lock-heading"),copy=$("admin-lock-copy"),input=$("admin-pin");
+      if(setup&&unlock&&heading&&copy){
+        setup.classList.toggle("hidden",result.configured===true);
+        unlock.classList.toggle("hidden",result.configured!==true);
+        heading.textContent=result.configured?"Admin verification":"Create your Admin PIN";
+        copy.textContent=result.configured?"Enter your separate six-digit Admin PIN. Verification expires after 20 minutes.":"Create a separate six-digit PIN. It is stored as a salted hash and is never saved on this device.";
+        if(input)input.value="";
+      }
       return true;
     }catch(error){
-      if(error.status===403){
-        if(activePersistenceContext(session))forgetOwnerHint();
-      }else console.warn("Maintenance controls unavailable",error);
+      if(error.status===403){if(activePersistenceContext(session))forgetOwnerHint();}
+      else console.warn("Admin access unavailable",error);
       return false;
     }
   }
+  async function loadAdminDashboard(){
+    const status=$("admin-dashboard-status");
+    if(status)status.textContent="Refreshing administration data…";
+    try{
+      const data=await pinApi("admin_dashboard",{adminToken});
+      $("admin-stat-accounts").textContent=String(data.stats?.accounts??0);
+      $("admin-stat-titles").textContent=String(data.stats?.titles??0);
+      $("admin-stat-sessions").textContent=String(data.stats?.activeSessions??0);
+      const users=$("admin-users-list");users.replaceChildren();
+      if(!data.users?.length){const empty=document.createElement("p");empty.className="small-note";empty.textContent="No registered accounts found.";users.append(empty);}
+      for(const user of data.users||[]){
+        const row=document.createElement("div");row.className="admin-user-row";
+        const info=document.createElement("div");info.className="admin-user-info";
+        const name=document.createElement("strong");name.textContent=user.displayName||user.email;
+        const meta=document.createElement("span");meta.textContent=user.email+" · "+user.titleCount+" titles · "+user.activeSessions+" active sessions";
+        info.append(name,meta);
+        const revoke=document.createElement("button");revoke.type="button";revoke.className="btn btn-secondary";revoke.textContent="Revoke sessions";revoke.dataset.adminRevoke=user.id;revoke.disabled=!user.activeSessions;
+        row.append(info,revoke);users.append(row);
+      }
+      const audit=$("admin-audit-list");audit.replaceChildren();
+      if(!data.audit?.length){const empty=document.createElement("p");empty.className="small-note";empty.textContent="No admin activity recorded yet.";audit.append(empty);}
+      for(const entry of data.audit||[]){
+        const row=document.createElement("div");row.className="admin-audit-row";
+        const action=document.createElement("strong");action.textContent=String(entry.action||"Admin action").replaceAll("_"," ");
+        const date=document.createElement("span");date.textContent=entry.created_at?new Date(entry.created_at).toLocaleString():"";
+        row.append(action,date);audit.append(row);
+      }
+      const maintenance=await pinApi("maintenance_admin_status",{adminToken});
+      maintenanceEnabled.checked=maintenance.maintenance===true;
+      maintenanceMessage.value=String(maintenance.message||publicMaintenance.message);
+      publicMaintenance={enabled:maintenance.maintenance===true,message:maintenanceMessage.value};
+      renderLibraryMaintenance();
+      maintenanceAdminStatus.textContent=maintenance.maintenance?"Maintenance is on. New sign-ins are blocked.":"Maintenance is off. Users can sign in.";
+      if(status)status.textContent="Admin data refreshed.";
+    }catch(error){
+      if(error.code==="admin_locked"){adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");}
+      if(status)status.textContent=error.message||"Could not load admin data.";
+    }
+  }
+  async function unlockAdmin(create=false){
+    const input=$("admin-pin"),status=$("admin-lock-status"),button=create?$("admin-pin-setup"):$("admin-unlock");
+    const pin=String(input?.value||"");
+    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly six digits.";return;}
+    button.disabled=true;status.textContent=create?"Creating Admin PIN…":"Verifying…";
+    try{
+      if(create)await pinApi("admin_pin_setup",{pin});
+      const result=await pinApi("admin_pin_verify",{pin});
+      adminToken=result.adminToken;input.value="";
+      $("admin-lock-card")?.classList.add("hidden");$("admin-console")?.classList.remove("hidden");
+      await loadAdminDashboard();
+    }catch(error){status.textContent=error.message||"Admin verification failed.";}
+    finally{button.disabled=false;}
+  }
+  $("admin-unlock")?.addEventListener("click",()=>unlockAdmin(false));
+  $("admin-pin-setup")?.addEventListener("click",()=>unlockAdmin(true));
+  $("admin-pin")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();$("admin-pin-setup")?.classList.contains("hidden")?unlockAdmin(false):unlockAdmin(true);}});
+  $("admin-lock-now")?.addEventListener("click",()=>{adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-pin")?.focus();});
+  $("admin-users-list")?.addEventListener("click",async event=>{
+    const button=event.target.closest("[data-admin-revoke]");if(!button||!adminToken)return;
+    if(!confirm("Revoke all active sign-in sessions for this account?"))return;
+    button.disabled=true;
+    try{const result=await pinApi("admin_revoke_sessions",{adminToken,accountId:button.dataset.adminRevoke});showAppToast(result.revoked+" session(s) revoked.","success");await loadAdminDashboard();}
+    catch(error){button.disabled=false;showAppToast(error.message||"Could not revoke sessions.","error");}
+  });
+  $("admin-settings-button")?.addEventListener("click",async()=>{
+    if(maintenanceAdminSection.dataset.authorized==="true")return;
+    const authorised=await refreshMaintenanceAdmin();
+    if(authorised)$("admin-settings-button")?.click();
+  });
   saveMaintenance.addEventListener('click',async()=>{
     const message=maintenanceMessage.value.trim();
     if(message.length<8){maintenanceAdminStatus.textContent="Enter a maintenance message of at least 8 characters.";return;}
     saveMaintenance.disabled=true;maintenanceAdminStatus.textContent="Saving…";
     try{
-      const result=await pinApi("set_maintenance",{enabled:maintenanceEnabled.checked,message});
+      const result=await pinApi("set_maintenance",{enabled:maintenanceEnabled.checked,message,adminToken});
       publicMaintenance={enabled:result.maintenance===true,message:String(result.message||message)};
       renderLibraryMaintenance();
       maintenanceEnabled.checked=publicMaintenance.enabled;maintenanceMessage.value=publicMaintenance.message;
       maintenanceAdminStatus.textContent=publicMaintenance.enabled?"Maintenance is on. New sign-ins are blocked.":"Maintenance is off. Users can sign in.";
       showAppToast(publicMaintenance.enabled?"Maintenance mode enabled.":"Maintenance mode disabled.",publicMaintenance.enabled?"warn":"success");
+      await loadAdminDashboard();
     }catch(error){maintenanceAdminStatus.textContent=error.message||"Could not update maintenance mode.";}
     finally{saveMaintenance.disabled=false;}
   });
