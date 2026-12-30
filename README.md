@@ -167,4 +167,6 @@ Planned films can use an optional confirmed GMT release time in the editor. A da
 
 ### App release notes
 
-When shipping a user-visible improvement, add a concise, plain-English bullet to `APP_WHATS_NEW` in `assets/js/app-core.js`, grouped by release date. Describe the resulting feature or benefit; omit commit IDs, workflow statuses, implementation details, or unfinished work. Settings → What’s New shows these curated notes without requesting technical deployment history. The complete technical history and deployment results remain in Settings → Admin → Changelog after PIN verification. It restores older verified Pages deployment records by exact commit SHA, including on Cloudflare’s shallow checkouts.
+Settings → What’s New groups published updates by date. The initial archive in `whats-new.json` covers 365 successful Pages runs through #807. The build adds later successful releases automatically, matching them to their exact commit and folding retries together. The detailed history stays in Settings → Admin → Changelog.
+
+For new features, include a short plain-English trailer in the commit message, for example `Whats-New: Filter past updates by month.` Otherwise the app uses a short topic summary. Public notes never display raw commit titles. Cloudflare checks the public Pages manifest before including an unfinished build’s own note. Previously confirmed notes remain available offline.

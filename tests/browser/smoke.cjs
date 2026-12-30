@@ -1533,6 +1533,18 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#whats-new-body').innerText(),/Added support for Cloudflare hosting/);
   assert.doesNotMatch(await page.locator('#whats-new-body').innerText(),/workflow run|commit|[a-f0-9]{7,}/i);
   assert.equal(await page.locator('#changelog-dialog').isVisible(),false);
+  const monthFilter=page.locator('#whats-new-month');
+  const updateDates=()=>page.locator('#whats-new-body time').evaluateAll(nodes=>nodes.map(node=>node.dateTime));
+  const dates=await updateDates();
+  assert.ok(dates.length>=71);
+  assert.deepEqual(dates,[...new Set(dates)].sort().reverse());
+  assert.equal(dates.at(-1),'2026-08-28');
+  await monthFilter.selectOption('2026-08');
+  assert.deepEqual(await updateDates(),['2026-08-31','2026-08-30','2026-08-29','2026-08-28']);
+  assert.equal(await page.locator('#whats-new-total').innerText(),'17 updates');
+  assert.match(await page.locator('#whats-new-body').innerText(),/Track complete seasons/);
+  await monthFilter.selectOption('');
+  assert.deepEqual(await updateDates(),dates);
   assert.equal(changelogRequests,0,'What’s New does not request technical workflow history');
   await page.locator('#close-whats-new').click();
   for(const theme of ['dark','light']){

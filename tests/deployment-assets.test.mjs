@@ -24,6 +24,8 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
     fs.writeFileSync(path.join(dir,'index.html'),html);
     fs.writeFileSync(path.join(dir,'release-notes.json'),'{}');
     fs.copyFileSync(new URL('../scripts/build-info.mjs',import.meta.url),path.join(dir,'build-info.mjs'));
+    fs.copyFileSync(new URL('../scripts/whats-new.mjs',import.meta.url),path.join(dir,'whats-new.mjs'));
+    fs.writeFileSync(path.join(dir,'whats-new.json'),'[]');
     const git=(...args)=>execFileSync('git',args,{cwd:dir,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
     git('init');git('add','.');
     git('-c','user.name=Test','-c','user.email=test@example.test','commit','-m','First build');
@@ -83,10 +85,13 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
     const remoteSha='b'.repeat(40),head=git('rev-parse','HEAD');
     const makeRun=(sha,n,workflow)=>({head_sha:sha,head_branch:'main',path:workflow,run_number:n,run_attempt:1,id:n,conclusion:'success',created_at:'2026-12-29T00:00:00Z',head_commit:{message:'Older verified release'}});
     const rows=[makeRun(head,806,'.github/workflows/pages.yml'),makeRun(remoteSha,775,'.github/workflows/pages.yml'),makeRun('d'.repeat(40),999,'.github/workflows/browser.yml')];
+    rows[1].head_commit.message+='\n\nWhats-New: Browse the weekly schedule.';
     const setup='globalThis.fetch=async()=>({ok:true,json:async()=>({workflow_runs:'+JSON.stringify(rows)+'})});';
     fs.writeFileSync(path.join(dir,'index.html'),html);
     execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(setup),'build-info.mjs'],{cwd:dir,env:{...process.env,CF_PAGES:'1'}});
     const cloudflare=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
+    assert.equal(cloudflare.whatsNew.days.reduce((total,day)=>total+day.count,0),2);
+    assert.ok(cloudflare.whatsNew.days.some(day=>day.changes.includes('Browse the weekly schedule.')));
     assert.equal(cloudflare.sha,head);assert.equal(cloudflare.runNumber,806);
     assert.equal(cloudflare.commits.find(entry=>entry.commit===remoteSha).workflowRunNumber,775);
     assert.equal(cloudflare.commits.find(entry=>entry.commit===remoteSha).status,'success');

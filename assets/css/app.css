@@ -605,6 +605,9 @@ html[data-theme="light"] .bottom-tabs{background:rgba(248,249,252,.82);border-co
 @media(max-width:520px){.admin-stat-grid{gap:7px}.admin-stat{padding:11px}.admin-stat strong{font-size:1.15rem}.admin-user-row{align-items:flex-start;flex-direction:column}.admin-user-row .btn{width:100%}.admin-console-heading{align-items:flex-start}}
 
 /* Public release notes and Admin-only technical history. */
+.whats-new-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 20px;flex-shrink:0;border-bottom:1px solid var(--border);color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
+.whats-new-toolbar select{width:auto;max-width:62%;min-width:0;min-height:44px;border:1px solid var(--border);border-radius:12px;padding:6px 10px;background:var(--inner);color:var(--text);font:inherit;font-weight:650}
+#whats-new-body{min-height:0;overflow-wrap:anywhere}
 .whats-new-entry{padding:17px 0;border-bottom:1px solid var(--border)}
 .whats-new-entry:last-child{border-bottom:0}
 .whats-new-entry time{display:block;color:var(--muted);font-size:.78rem;margin-bottom:5px}

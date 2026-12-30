@@ -1,10 +1,13 @@
+import {publicHistory} from './whats-new.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
-const rows=execFileSync('git',['log','--topo-order','--format=%H%x09%cs%x09%s%x09%(trailers:key=Release-Notes,valueonly,separator=%x2C)'],{encoding:'utf8'}).trim().split('\n');
+const rows=execFileSync('git',['log','--topo-order','--format=%H%x09%cs%x09%s%x09%(trailers:key=Release-Notes,valueonly,separator=%x2C)%x09%(trailers:key=Whats-New,valueonly,separator=%x20)'],{encoding:'utf8'}).trim().split('\n');
+const archive=JSON.parse(readFileSync('whats-new.json','utf8'));
+const publicNotes=new Map();
 const notes=JSON.parse(readFileSync('release-notes.json','utf8'));
 // Release notes belong to an exact commit, never whichever commit is newest.
 // Identity and chronology always come from Git, even for curated notes.
-const commits=rows.map((row,index)=>{const [commit,date,title,noteId]=row.split('\t');const note=notes[commit]||(/^[a-f0-9]{40}$/.test(noteId||'')?notes[noteId]:null);return {number:rows.length-index+7,commit,date,title,changes:Array.isArray(note?.changes)&&note.changes.length?note.changes:[title]};});
+const commits=rows.map((row,index)=>{const [commit,date,title,noteId,publicNote]=row.split('\t');if(publicNote)publicNotes.set(commit,publicNote);const note=notes[commit]||(/^[a-f0-9]{40}$/.test(noteId||'')?notes[noteId]:null);return {number:rows.length-index+7,commit,date,title,changes:Array.isArray(note?.changes)&&note.changes.length?note.changes:[title]};});
 const releaseNumber=commits.length+7;
 const repository=process.env.GITHUB_REPOSITORY||'Cryptic011/Watch-Tracker';
 let runNumber=Number(process.env.GITHUB_RUN_NUMBER)||null;
@@ -14,10 +17,10 @@ const checkoutCount=commits.length;
 let workflowRuns=[];
 if(cloudflareBuild||(process.env.GITHUB_ACTIONS==='true'&&commits[0]?.commit===process.env.GITHUB_SHA)){
   try{
-    for(let page=1;page<=10;page++){
+    for(let page=1;page<=100;page++){
       const headers={Accept:'application/vnd.github+json'};
       if(process.env.GH_TOKEN)headers.Authorization='Bearer '+process.env.GH_TOKEN;
-      const response=await fetch('https://api.github.com/repos/'+repository+'/actions/workflows/pages.yml/runs?branch=main&per_page=100&page='+page,{headers,signal:AbortSignal.timeout(10000)});
+      const response=await fetch('https://api.github.com/repos/'+repository+'/actions/workflows/pages.yml/runs?per_page=100&page='+page,{headers,signal:AbortSignal.timeout(10000)});
       if(!response.ok)break;
       const rows=(await response.json()).workflow_runs||[];
       workflowRuns.push(...rows.filter(run=>run.head_branch==='main'&&run.path==='.github/workflows/pages.yml'&&/^[a-f0-9]{40}$/i.test(run.head_sha||'')));
@@ -27,6 +30,10 @@ if(cloudflareBuild||(process.env.GITHUB_ACTIONS==='true'&&commits[0]?.commit===p
 }
 // Cloudflare may only have the newest commit in its shallow checkout. Package
 // verified historical runs too, so the Admin changelog is useful even offline.
+for(const run of workflowRuns){
+  const note=String(run.head_commit?.message||'').match(/^Whats-New:[ \t]*(.+)$/im);
+  if(note&&!publicNotes.has(run.head_sha))publicNotes.set(run.head_sha,note[1]);
+}
 if(cloudflareBuild){
   const published=new Set(commits.map(entry=>entry.commit));
   for(const run of workflowRuns){
@@ -47,7 +54,8 @@ for(const entry of commits){
 if(Number.isInteger(releaseNumber)&&commits[0])commits[0].number=releaseNumber;
 const ukCinema=process.env.GITHUB_ACTIONS==='true'&&existsSync('scripts/uk-cinema.mjs')
   ?await (await import('./uk-cinema.mjs')).ukCinemaSchedule():[];
-const metadata=JSON.stringify({ukCinema,count:checkoutCount,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits,releaseNotes:notes}).replaceAll('<','\\u003c');
+const whatsNew=publicHistory(archive,commits,publicNotes);
+const metadata=JSON.stringify({whatsNew,ukCinema,count:checkoutCount,releaseNumber,runNumber,runAttempt,repository,sha:commits[0].commit,commits,releaseNotes:notes}).replaceAll('<','\\u003c');
 writeFileSync('build-info.js','window.WATCHLOG_BUILD='+metadata+';\n');
 // Embed metadata so the page and changelog cannot cache different revisions.
 let html=readFileSync('index.html','utf8');

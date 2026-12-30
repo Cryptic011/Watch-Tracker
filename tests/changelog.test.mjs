@@ -42,8 +42,7 @@ test('A partial deploy history refresh keeps older packaged runs and release not
 
 test('Public notes are curated separately from the technical Admin history',()=>{
  const source=fs.readFileSync(new URL('../assets/js/app-core.js',import.meta.url),'utf8');
- const notes=source.slice(source.indexOf('  const APP_WHATS_NEW='),source.indexOf('  const whatsNewDialog='));
- const c=vm.createContext({});vm.runInContext(notes+'\nthis.notes=APP_WHATS_NEW;',c);
+ const c={notes:JSON.parse(fs.readFileSync(new URL('../whats-new.json',import.meta.url),'utf8'))};
  assert.ok(c.notes.length);
  for(const entry of c.notes){assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/);assert.ok(entry.title&&entry.changes.length);for(const change of entry.changes)assert.doesNotMatch(change,/workflow run|commit|[a-f0-9]{7,}/i);}
  assert.ok(c.notes.some(entry=>entry.changes.some(change=>change.includes('Cloudflare'))));
@@ -66,4 +65,35 @@ test('Shallow Cloudflare history recovers verified older pushes, preserves notes
  assert.deepEqual(result[0].changes,entry.changes);assert.deepEqual(result[1].changes,['Curated older note']);assert.equal(result[1].title,'Actual title');
  rows=[run(latest,807,'.github/workflows/pages.yml','success')];c.expire();await c.load();
  result=JSON.parse(JSON.stringify(c.APP_CHANGELOG_FULL));assert.equal(result.length,3);assert.equal(result[0].workflowRunNumber,807);assert.equal(result[1].workflowRunNumber,775);
+});
+
+import {publicHistory} from '../scripts/whats-new.mjs';
+
+test('What’s New preserves the verified archive through shallow builds and API outages',()=>{
+ const archive=JSON.parse(fs.readFileSync(new URL('../whats-new.json',import.meta.url),'utf8'));
+ const history=publicHistory(archive,[],new Map());
+ const runs=archive.flatMap(day=>day.runs);
+ assert.equal(new Set(runs).size,runs.length);
+ assert.equal(runs.filter(n=>n<=807).length,365);
+ assert.equal(history.days.at(-1).date,'2026-08-28');
+ assert.equal(history.days.reduce((sum,day)=>sum+day.count,0),runs.length);
+ assert.deepEqual(history.days.map(d=>d.date),[...new Set(archive.map(d=>d.date))].sort().reverse());
+ assert.ok(!JSON.stringify(history).includes('workflowRun'));
+});
+
+test('Only successful releases contribute, and retries and matching notes are grouped once',()=>{
+ const row=(commit,number,status,title='Internal workflow fix')=>({commit,title,date:'2027-01-02',workflowRuns:[{workflowRunNumber:number,status}]});
+ const current=row('current',901,'in_progress');
+ const prior=row('prior',900,'success');
+ prior.workflowRuns.push({workflowRunNumber:900,status:'failure'});
+ const history=publicHistory([{date:'2026-12-30',title:'Earlier',runs:[807],changes:['Earlier entry.']}],[
+  current,prior,row('again',900,'success'),row('next',899,'success'),row('failed',898,'failure'),row('cancelled',897,'cancelled'),
+  row('archived',807,'success'),row('other',896,'success','Restore Calendar clock')
+ ],new Map([['current','Find updates by month.'],['prior','Choose a platform.'],['next','Choose a platform.'],['other','commit deadbeef']]));
+ assert.deepEqual(history.pending,{date:'2027-01-02',change:'Find updates by month.'});
+ assert.equal(history.days.length,2);
+ assert.equal(history.days[0].count,3);
+ assert.deepEqual(history.days[0].changes,['Choose a platform.','Updated how upcoming releases appear in Calendar.']);
+ assert.equal(history.days[1].count,1);
+ assert.doesNotMatch(JSON.stringify(history),/workflow|deadbeef|cancelled|failed/i);
 });

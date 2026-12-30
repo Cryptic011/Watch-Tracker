@@ -333,33 +333,73 @@
   whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","whats-new-dialog");
   whatsNewButton.innerHTML='<span><strong>What’s New</strong><small>New features and improvements</small></span><span class="settings-chevron" aria-hidden="true">›</span>';
   $("logout-btn").before(whatsNewButton);
-  // Write one short, user-facing bullet per shipped improvement. Keep commit
-  // messages, failed attempts, and diagnostics in the separate Admin Changelog.
-  // These notes are curated, never generated from raw technical commit titles.
-  const APP_WHATS_NEW=[
-    {date:"2026-12-30",title:"Latest improvements",changes:[
-      "Added What’s New, making app updates easier to understand.",
-      "Added support for Cloudflare hosting.",
-      "Made the Home and Calendar menus move more smoothly as you scroll.",
-      "Improved sign-in and library syncing between devices."
-    ]},
-    {date:"2026-12-29",title:"Watch Tracker on the go",changes:[
-      "You can add Watch Tracker to your phone’s Home Screen and use it like an app."
-    ]}
-  ];
   const whatsNewDialog=document.createElement("dialog");
   whatsNewDialog.id="whats-new-dialog";whatsNewDialog.className="changelog-dialog";whatsNewDialog.setAttribute("aria-labelledby","whats-new-title");
-  whatsNewDialog.innerHTML='<header class="changelog-heading"><h2 id="whats-new-title">What’s New</h2><button class="close-btn" id="close-whats-new" type="button" aria-label="Close What’s New" autofocus>&times;</button></header><div class="changelog-body" id="whats-new-body"></div>';
+  whatsNewDialog.innerHTML='<header class="changelog-heading"><h2 id="whats-new-title">What’s New</h2><button class="close-btn" id="close-whats-new" type="button" aria-label="Close What’s New" autofocus>&times;</button></header><div class="whats-new-toolbar"><span id="whats-new-total" role="status"></span><select id="whats-new-month" aria-label="Filter updates by month"></select></div><div class="changelog-body" id="whats-new-body"></div>';
   document.body.appendChild(whatsNewDialog);
-  for(const entry of APP_WHATS_NEW){
-    const section=document.createElement("section");section.className="whats-new-entry";
-    const date=document.createElement("time");date.dateTime=entry.date;date.textContent=new Date(entry.date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
-    const heading=document.createElement("h3");heading.textContent=entry.title;
-    const changes=document.createElement("ul");
-    for(const change of entry.changes){const li=document.createElement("li");li.textContent=change;changes.appendChild(li);}
-    section.append(date,heading,changes);$("whats-new-body").appendChild(section);
+  const updateMonth=$("whats-new-month"),updateBody=$("whats-new-body");
+  const updateHistory=window.WATCHLOG_BUILD?.whatsNew||{days:[]};
+  const updateDateFormat=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+  const updateMonthFormat=new Intl.DateTimeFormat("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
+  function renderPublicUpdates(){
+    const selected=updateMonth.value,months=new Set(updateHistory.days.map(entry=>entry.date.slice(0,7)));
+    updateMonth.replaceChildren(new Option("All months",""));
+    for(const month of months)updateMonth.add(new Option(updateMonthFormat.format(new Date(month+"-01T12:00:00Z")),month));
+    if(months.has(selected))updateMonth.value=selected;
+    const fragment=document.createDocumentFragment();
+    let count=0;
+    for(const entry of updateHistory.days){
+      if(!entry.date.startsWith(updateMonth.value))continue;
+      count+=entry.count;
+      const section=document.createElement("section");section.className="whats-new-entry";
+      const date=document.createElement("time");date.dateTime=entry.date;date.textContent=updateDateFormat.format(new Date(entry.date+"T12:00:00Z"));
+      const heading=document.createElement("h3");heading.textContent=entry.title;
+      const changes=document.createElement("ul");
+      for(const change of entry.changes){const li=document.createElement("li");li.textContent=change;changes.appendChild(li);}
+      section.append(date,heading,changes);fragment.appendChild(section);
+    }
+    $("whats-new-total").textContent=count===1?"1 update":count+" updates";
+    updateBody.replaceChildren(fragment);
+    if(!count)updateBody.textContent="No published updates available.";
   }
-  whatsNewButton.addEventListener("click",()=>{whatsNewDialog.showModal();document.documentElement.classList.add("changelog-open");});
+  // Both hosts build before the current run finishes. Only add the current
+  // note after the public Pages manifest identifies this exact release.
+  let checkingPublication=false;
+  async function confirmPublicUpdate(){
+    const pending=updateHistory.pending;
+    if(!pending||!currentDeploymentSha||checkingPublication)return;
+    const key="watchlog_published_build";
+    checkingPublication=true;
+    try{
+      let published=location.hostname==="cryptic011.github.io";
+      try{published||=localStorage.getItem(key)===currentDeploymentSha;}catch(_){}
+      if(!published){
+        if(!["watch-tracker-cmn.pages.dev","watch-tracker.pages.dev"].includes(location.hostname)||navigator.onLine===false)return;
+        const result=await fetch("https://cryptic011.github.io/Watch-Tracker/asset-manifest.json",{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(6000)});
+        if(!result.ok||(await result.json()).version!==currentDeploymentSha)return;
+      }
+      try{localStorage.setItem(key,currentDeploymentSha);}catch(_){}
+      const days=updateHistory.days;
+      let day=days.find(entry=>entry.date===pending.date);
+      if(!day){
+        day={date:pending.date,title:"Latest improvements",count:0,changes:[]};
+        days.unshift(day);
+      }
+      if(!day.changes.includes(pending.change))day.changes.unshift(pending.change);
+      day.count++;updateHistory.pending=null;
+      if(whatsNewDialog.open){
+        const offset=updateBody.scrollTop;
+        renderPublicUpdates();updateBody.scrollTop=offset;
+      }
+    }catch(_){/* The packaged, verified history is available offline. */}
+    finally{checkingPublication=false;}
+  }
+  updateMonth.addEventListener("change",()=>{renderPublicUpdates();updateBody.scrollTop=0;});
+  whatsNewButton.addEventListener("click",()=>{
+    updateMonth.value="";renderPublicUpdates();updateBody.scrollTop=0;
+    whatsNewDialog.showModal();document.documentElement.classList.add("changelog-open");
+    void confirmPublicUpdate();
+  });
   $("close-whats-new").addEventListener("click",()=>whatsNewDialog.close());
   whatsNewDialog.addEventListener("click",event=>{if(event.target===whatsNewDialog)whatsNewDialog.close();});
   whatsNewDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");whatsNewButton.focus();});
