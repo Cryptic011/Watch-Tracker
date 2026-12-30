@@ -20,6 +20,6 @@ test('A consumed or expired passkey challenge cannot create a login session',asy
  const context=vm.createContext({URL});
  vm.runInContext(source,context);
  let created=0;
- const result=await context.passkeyAction({headers:new Map([['Origin','https://cryptic011.github.io']])},{action:'passkey_auth_verify',challengeId:'00000000-0000-0000-0000-000000000000',response:{id:'fake'}},{db:{from:()=>chain},createSession(){created++;}});
+ const result=await context.passkeyAction({headers:new Map([['Origin','https://cryptic011.github.io']])},{action:'passkey_auth_verify',challengeId:'00000000-0000-0000-0000-000000000000',response:{id:'fake'}},{db:{from:()=>chain},createPasskeySession(){created++;}});
  assert.equal(result.status,400);assert.equal(created,0);
 });

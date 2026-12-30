@@ -229,20 +229,15 @@ async function issueAdminSession(
   return json({ok:true,adminToken:token,expiresAt:data.expiresAt});
 }
 
-async function createSession(accountId: string) {
-  const token = randomToken();
-  const tokenHash = await sha256(token);
-  const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
-  const { error } = await db.from("watchlog_pin_sessions").insert({ token_hash: tokenHash, account_id: accountId, expires_at: expires });
-  if (error) throw error;
-  // Scope housekeeping to this account and never fail a successful sign-in.
-  try {
-    const { error: cleanupError } = await db.from("watchlog_pin_sessions").delete().eq("account_id", accountId).lt("expires_at", new Date().toISOString());
-    if (cleanupError) console.warn("Expired PIN session cleanup failed", cleanupError);
-  } catch (cleanupError) {
-    console.warn("Expired PIN session cleanup failed", cleanupError);
-  }
-  return { token, expiresAt: expires };
+async function createPasskeySession(credential: {account_id:string;id:string;public_key:string;counter:number},nextCounter:number) {
+  const token=randomToken();
+  const expiresAt=new Date(Date.now()+SESSION_DAYS*86400000).toISOString();
+  const {data,error}=await db.rpc("watchlog_create_passkey_session",{
+    p_account:credential.account_id,p_credential:credential.id,p_public_key:credential.public_key,
+    p_counter:credential.counter,p_next_counter:nextCounter,p_token_hash:await sha256(token),p_expires_at:expiresAt,
+  });
+  if(error)throw error;
+  return data===true?{token,expiresAt}:null;
 }
 
 // PIN verification happens outside PostgreSQL. Recheck the verified
@@ -323,7 +318,7 @@ async function handleRequest(req: Request) {
 
   try {
     if (action === "passkey_auth_options" || action === "passkey_auth_verify") {
-      const result=await passkeyAction(req,body,{db,createSession,readLibrary,readMaintenance,isMaintenanceAdmin});
+      const result=await passkeyAction(req,body,{db,createPasskeySession,readLibrary,readMaintenance,isMaintenanceAdmin});
       return json(result.body,result.status);
     }
     if (action === "app_status") {
