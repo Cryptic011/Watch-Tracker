@@ -30,7 +30,7 @@ test('Settings categories use scalable icons and Calendar reserves room for quic
  assert.match(appCss,/\.settings-category-row\[data-settings-open="general"\] \.settings-category-icon\{background:linear-gradient/);
  assert.match(html,/id="admin-settings-button"[^>]*data-settings-open="admin"/);
  assert.match(core,/selected\.dataset\.authorized!=="true"/);
- assert.match(core,/maintenanceAdminSection\.dataset\.settingsPanel="maintenance"/);
+ assert.match(core,/maintenanceAdminSection\.dataset\.settingsPanel="admin"/);
  assert.match(read('assets/js/reminders.js'),/maintenanceAdminSection\.dataset\.authorized="true"[\s\S]*admin-settings-button/);
 });
 
