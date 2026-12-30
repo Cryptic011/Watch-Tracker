@@ -380,6 +380,7 @@
   let adminToken="",adminLockTimer=null,adminGeneration=0;
   function lockAdmin(message=""){
     clearTimeout(adminLockTimer);adminToken="";adminGeneration++;
+    closeRestrictedChangelog();
     $("admin-console").classList.add("hidden");
     $("admin-lock-card").classList.remove("hidden");
     $("admin-pin").value="";$("admin-new-pin").value="";

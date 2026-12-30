@@ -603,3 +603,12 @@ html[data-theme="light"] .bottom-tabs{background:rgba(248,249,252,.82);border-co
 .admin-audit-row{align-items:flex-start}
 .admin-audit-row strong{text-transform:capitalize}
 @media(max-width:520px){.admin-stat-grid{gap:7px}.admin-stat{padding:11px}.admin-stat strong{font-size:1.15rem}.admin-user-row{align-items:flex-start;flex-direction:column}.admin-user-row .btn{width:100%}.admin-console-heading{align-items:flex-start}}
+
+/* Public release notes and Admin-only technical history. */
+.whats-new-entry{padding:17px 0;border-bottom:1px solid var(--border)}
+.whats-new-entry:last-child{border-bottom:0}
+.whats-new-entry time{display:block;color:var(--muted);font-size:.78rem;margin-bottom:5px}
+.whats-new-entry h3{font-size:1rem;color:var(--text);margin:0 0 10px}
+.whats-new-entry ul{padding-left:19px;margin:0}
+.whats-new-entry li{font-size:.9rem;line-height:1.5;margin:7px 0;overflow-wrap:anywhere}
+.admin-changelog-button{margin:12px 0 0;background:var(--inner)}

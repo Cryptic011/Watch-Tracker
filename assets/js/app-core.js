@@ -288,6 +288,7 @@
       <section class="profile-card admin-area"><h4>System health</h4><div class="admin-audit-row"><strong>Cloud API and database</strong><span id="admin-system-health">Checking…</span></div><p class="small-note">A successful dashboard refresh confirms that the protected administration API and database queries are responding.</p></section>
       <section class="profile-card admin-area"><h4>Security</h4><p class="small-note">Change the separate Admin PIN. Existing Admin unlock sessions will be revoked.</p><div class="form-group"><label for="admin-new-pin">New four-digit Admin PIN</label><input id="admin-new-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="••••"></div><button id="admin-change-pin" class="btn btn-secondary" type="button">Change Admin PIN</button><p id="admin-pin-change-status" class="small-note" role="status"></p></section>
       <section class="profile-card admin-area"><h4>Admin audit log</h4><p class="small-note">Recent privileged actions and security events.</p><div id="admin-audit-list" class="admin-audit-list"><p class="small-note">Loading audit history…</p></div></section>
+      <section class="profile-card admin-area"><h4>Changelog</h4><p class="small-note">Detailed change history and deployment results.</p><button id="admin-changelog-button" class="whats-new-button admin-changelog-button" type="button" aria-haspopup="dialog" aria-controls="changelog-dialog"><span><strong>Changelog</strong><small>Pushes, fixes and deployment results</small></span><span class="settings-row-trailing"><span class="settings-row-meta" data-settings-meta="changelog"></span><span class="settings-chevron" aria-hidden="true">›</span></span></button></section>
       <p id="admin-dashboard-status" class="small-note" role="status" aria-live="polite"></p>
     </div>`;
   settingsView.appendChild(maintenanceAdminSection);
@@ -329,12 +330,44 @@
   });
   const whatsNewButton=document.createElement("button");
   whatsNewButton.id="whats-new-button";whatsNewButton.type="button";whatsNewButton.className="whats-new-button";
-  whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","changelog-dialog");
-  const buildBadge=document.getElementById("quick-build")?.textContent?.trim()||"";
-  whatsNewButton.innerHTML='<span><strong>Changelog</strong><small>Pushes, fixes and deployment results</small></span><span class="settings-row-trailing"><span class="settings-row-meta" data-settings-meta="changelog"></span><span class="settings-chevron" aria-hidden="true">›</span></span>';
-  const changelogMeta=whatsNewButton.querySelector?.('[data-settings-meta="changelog"]');
-  if(changelogMeta&&buildBadge)changelogMeta.textContent=buildBadge;
+  whatsNewButton.setAttribute("aria-haspopup","dialog");whatsNewButton.setAttribute("aria-controls","whats-new-dialog");
+  whatsNewButton.innerHTML='<span><strong>What’s New</strong><small>New features and improvements</small></span><span class="settings-chevron" aria-hidden="true">›</span>';
   $("logout-btn").before(whatsNewButton);
+  // Write one short, user-facing bullet per shipped improvement. Keep commit
+  // messages, failed attempts, and diagnostics in the separate Admin Changelog.
+  // These notes are curated, never generated from raw technical commit titles.
+  const APP_WHATS_NEW=[
+    {date:"2026-12-30",title:"Latest improvements",changes:[
+      "Added What’s New, making app updates easier to understand.",
+      "Added support for Cloudflare hosting.",
+      "Made the Home and Calendar menus move more smoothly as you scroll.",
+      "Improved sign-in and library syncing between devices."
+    ]},
+    {date:"2026-12-29",title:"Watch Tracker on the go",changes:[
+      "You can add Watch Tracker to your phone’s Home Screen and use it like an app."
+    ]}
+  ];
+  const whatsNewDialog=document.createElement("dialog");
+  whatsNewDialog.id="whats-new-dialog";whatsNewDialog.className="changelog-dialog";whatsNewDialog.setAttribute("aria-labelledby","whats-new-title");
+  whatsNewDialog.innerHTML='<header class="changelog-heading"><h2 id="whats-new-title">What’s New</h2><button class="close-btn" id="close-whats-new" type="button" aria-label="Close What’s New" autofocus>&times;</button></header><div class="changelog-body" id="whats-new-body"></div>';
+  document.body.appendChild(whatsNewDialog);
+  for(const entry of APP_WHATS_NEW){
+    const section=document.createElement("section");section.className="whats-new-entry";
+    const date=document.createElement("time");date.dateTime=entry.date;date.textContent=new Date(entry.date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+    const heading=document.createElement("h3");heading.textContent=entry.title;
+    const changes=document.createElement("ul");
+    for(const change of entry.changes){const li=document.createElement("li");li.textContent=change;changes.appendChild(li);}
+    section.append(date,heading,changes);$("whats-new-body").appendChild(section);
+  }
+  whatsNewButton.addEventListener("click",()=>{whatsNewDialog.showModal();document.documentElement.classList.add("changelog-open");});
+  $("close-whats-new").addEventListener("click",()=>whatsNewDialog.close());
+  whatsNewDialog.addEventListener("click",event=>{if(event.target===whatsNewDialog)whatsNewDialog.close();});
+  whatsNewDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");whatsNewButton.focus();});
+  const adminChangelogButton=$("admin-changelog-button");
+  const buildBadge=document.getElementById("quick-build")?.textContent?.trim()||"";
+  const changelogMeta=adminChangelogButton.querySelector('[data-settings-meta="changelog"]');
+  if(changelogMeta&&buildBadge)changelogMeta.textContent=buildBadge;
+  const canOpenAdminChangelog=()=>Boolean(adminToken&&maintenanceAdminSection.dataset.authorized==="true"&&!maintenanceAdminSection.classList.contains("hidden")&&!$("admin-console").classList.contains("hidden"));
   const changelogDialog=document.createElement("dialog");
   changelogDialog.id="changelog-dialog";changelogDialog.className="changelog-dialog";changelogDialog.setAttribute("aria-labelledby","changelog-title");
   changelogDialog.innerHTML='<header class="changelog-heading"><h2 id="changelog-title">Changelog</h2><button class="close-btn" id="close-changelog" type="button" aria-label="Close changelog" autofocus>&times;</button></header><div class="changelog-body" id="changelog-body"></div>';
@@ -355,7 +388,8 @@
   ];
   const currentBuild=window.WATCHLOG_BUILD||{count:0,releaseNumber:null,sha:"",commits:[]};
   const version=document.createElement("div");version.className="changelog-version";
-  $("changelog-body").appendChild(version);
+  const historyStatus=document.createElement("p");historyStatus.className="small-note";historyStatus.id="changelog-history-status";historyStatus.setAttribute("role","status");
+  $("changelog-body").append(version,historyStatus);
   version.textContent=`${Number.isInteger(currentBuild.runNumber)?"Run #"+currentBuild.runNumber:"App commit"} · ${currentBuild.sha.slice(0,7)}`;
   let APP_CHANGELOG_FULL=window.WATCHLOG_BUILD?.commits||APP_CHANGELOG.filter(entry=>entry.commit);
   const statusBySha=new Map();
@@ -366,7 +400,11 @@
     return appCommitNumber?"Commit "+appCommitNumber+" · "+label:label;
   };
   const renderChangelogEntries=()=>{
+    if(!canOpenAdminChangelog())return;
     const body=$("changelog-body");
+    const currentEntry=APP_CHANGELOG_FULL.find(entry=>entry.commit===currentBuild.sha);
+    const runNumber=currentEntry?.workflowRunNumber??currentBuild.runNumber;
+    version.textContent=`${Number.isInteger(runNumber)?"Run #"+runNumber:"App commit"} · ${currentBuild.sha.slice(0,7)}`;
     const expanded=body.querySelector("details.changelog-entry[open]")?.dataset.commitSha;
     body.querySelectorAll("details.changelog-entry").forEach(node=>node.remove());
     const fragment=document.createDocumentFragment();
@@ -397,7 +435,10 @@
     if(pushStatusesLoadedAt&&Date.now()-pushStatusesLoadedAt<60000)return Promise.resolve();
     pushStatusesInFlight=(async()=>{
       const workflowByCommit=new Map();
-      const entries=currentBuild.commits?.length?currentBuild.commits:APP_CHANGELOG_FULL;
+      // A Cloudflare build may have a shallow checkout containing only its own
+      // commit. Keep embedded notes, and restore missing commits from the exact
+      // verified Pages workflow rows instead of dropping all historical runs.
+      const entries=APP_CHANGELOG_FULL.length?APP_CHANGELOG_FULL:(currentBuild.commits||[]);
       const commitsBySha=new Map(entries.map(entry=>[entry.commit,entry]));
       try{
         const signal=AbortSignal.timeout(10000);
@@ -407,7 +448,16 @@
           if(!response.ok)break;
           const data=await response.json(),rows=data.workflow_runs||[];
           for(const run of rows){
-            if(!commitsBySha.has(run.head_sha)||run.head_branch!=="main"||run.path!==".github/workflows/pages.yml")continue;
+            if(run.head_branch!=="main"||run.path!==".github/workflows/pages.yml")continue;
+            if(!commitsBySha.has(run.head_sha)){
+              if(!/^[a-f0-9]{40}$/i.test(run.head_sha))continue;
+              const message=String(run.head_commit?.message||run.display_title||"Repository change");
+              const title=message.split(/\r?\n/)[0].trim()||"Repository change";
+              const note=currentBuild.releaseNotes?.[run.head_sha];
+              const date=String(run.head_commit?.timestamp||run.created_at||"").slice(0,10);
+              const changes=Array.isArray(note?.changes)&&note.changes.length?note.changes:[title];
+              commitsBySha.set(run.head_sha,{commit:run.head_sha,title,date,changes});
+            }
             const entry={workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,status:run.conclusion||run.status||"unknown"};
             const matching=workflowByCommit.get(run.head_sha)||[];
             matching.push(entry);workflowByCommit.set(run.head_sha,matching);
@@ -416,7 +466,7 @@
         }
       }catch(_){/* Keep the packaged history when the API is slow or unavailable. */}
       if(!workflowByCommit.size)return;
-      APP_CHANGELOG_FULL=entries.map(entry=>{
+      APP_CHANGELOG_FULL=[...commitsBySha.values()].map(entry=>{
         const matching=workflowByCommit.get(entry.commit);
         if(!matching?.length)return entry;
         const key=attempt=>String(attempt.workflowRunId??attempt.workflowRunNumber)+":"+String(attempt.workflowRunAttempt);
@@ -427,15 +477,38 @@
         statusBySha.set(entry.commit,latest.status);
         return {...entry,workflowRuns,workflowRunNumber:latest.workflowRunNumber??entry.workflowRunNumber??null,status:latest.status};
       });
+      // GitHub returns runs newest first; interleave restored entries with
+      // packaged history without ever displacing the currently installed build.
+      APP_CHANGELOG_FULL.sort((a,b)=>{
+        if(a.commit===currentBuild.sha)return -1;
+        if(b.commit===currentBuild.sha)return 1;
+        const dates=String(b.date||"").localeCompare(String(a.date||""));
+        return dates||(b.workflowRunNumber||0)-(a.workflowRunNumber||0);
+      });
       pushStatusesLoadedAt=Date.now();
       renderChangelogEntries();
     })().finally(()=>{pushStatusesInFlight=null;});
     return pushStatusesInFlight;
   };
-  whatsNewButton.addEventListener('click',()=>{if(!changelogDialog._entriesRendered)renderChangelogEntries();changelogDialog.showModal();document.documentElement.classList.add("changelog-open");void loadPushStatuses();});
+  adminChangelogButton.addEventListener('click',()=>{
+    if(!canOpenAdminChangelog())return;
+    if(!changelogDialog._entriesRendered)renderChangelogEntries();
+    changelogDialog.showModal();document.documentElement.classList.add("changelog-open");
+    historyStatus.textContent="Checking deployment history…";
+    void loadPushStatuses().then(()=>{
+      if(!canOpenAdminChangelog())return;
+      const verified=APP_CHANGELOG_FULL.filter(entry=>entry.status==="success"||entry.workflowRuns?.some(attempt=>attempt.status==="success")).length;
+      historyStatus.textContent=verified?`${verified} successful deployments in history.`:"No verified deployment results are currently available.";
+    });
+  });
   $("close-changelog").addEventListener('click',()=>changelogDialog.close());
   changelogDialog.addEventListener("click",event=>{if(event.target===changelogDialog)changelogDialog.close();});
-  changelogDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");whatsNewButton.focus();});
+  changelogDialog.addEventListener("close",()=>{document.documentElement.classList.remove("changelog-open");if(canOpenAdminChangelog())adminChangelogButton.focus();});
+  function closeRestrictedChangelog(){
+    if(changelogDialog.open)changelogDialog.close();
+    $("changelog-body").querySelectorAll("details.changelog-entry").forEach(node=>node.remove());
+    historyStatus.textContent="";changelogDialog._entriesRendered=false;
+  }
   const maintenanceEnabled=$("maintenance-enabled"),maintenanceMessage=$("maintenance-message"),saveMaintenance=$("save-maintenance"),maintenanceAdminStatus=$("maintenance-admin-status");
   const mediaList = $("media-list"), emptyState = $("empty-state"), sortMode = $("sort-mode"), modal = $("modal"), closeModal = $("close-modal"), mediaForm = $("media-form"), deleteBtn = $("delete-btn"), saveBtn = $("save-btn"), typeSelect = $("type"), seriesSection = $("series-section"), progressVerifyNote = $("progress-verify-note"), airingSection = $("airing-section"), airingNote = $("airing-note"), upcomingSection = $("upcoming-section"), seasonVerifyNote = $("season-verify-note"), filmSection = $("film-section"), filmVerifyNote = $("film-verify-note"), filmReleaseDate = $("film-release-date"), filmReleaseSource = $("film-release-source"), titleInput = $("title"), suggestList = $("suggest-list");
   const duplicateWarning=document.createElement("div");

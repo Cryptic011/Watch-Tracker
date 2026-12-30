@@ -6,7 +6,7 @@ module.exports=async function checkOwnerSignIn(browser,base){
     const owner={id:'owner',email:'owner@example.test',displayName:'Robert Test'};
     const other={id:'other',email:'other@example.test',displayName:owner.displayName};
     const attempts=[],errors=[];
-    let adminPin='',adminToken='',created=0;
+    let adminPin='',adminToken='',created=0,changelogRequests=0;
     const page=await context.newPage();
     page.setDefaultTimeout(10000);
     page.on('pageerror',error=>errors.push(error.message));
@@ -17,6 +17,7 @@ module.exports=async function checkOwnerSignIn(browser,base){
         'access-control-allow-headers':req.headers()['access-control-request-headers']||'content-type,x-watchlog-session'};
       const reply=(json,status=200)=>route.fulfill({headers,json,status});
       if(req.method()==='OPTIONS')return route.fulfill({headers,status:204,body:''});
+      if(new URL(req.url()).hostname==='api.github.com'){changelogRequests++;const run=(id,sha,n)=>({id,head_sha:sha,head_branch:'main',path:'.github/workflows/pages.yml',run_number:n,run_attempt:1,conclusion:'success',created_at:'2026-12-28T12:00:00Z',head_commit:{message:'Verified prior deployment '+n}});return reply({workflow_runs:[run(1,'a'.repeat(40),800),run(2,'b'.repeat(40),775)]});}
       if(!req.url().includes('/functions/v1/watchlog-pin'))return reply({ok:true,enabled:false});
       const body=req.postDataJSON(),token=req.headers()['x-watchlog-session'];
       if(body.action==='login'){
@@ -62,6 +63,10 @@ module.exports=async function checkOwnerSignIn(browser,base){
     await page.locator('.bottom-tabs [data-tab="settings"]').click();
     await page.locator('#admin-settings-button').click();
     const adminInput=page.locator('#admin-pin');
+    assert.equal(await page.locator('#admin-changelog-button').isVisible(),false);
+    await page.evaluate(()=>document.getElementById('admin-changelog-button').click());
+    assert.equal(await page.locator('#changelog-dialog').isVisible(),false,'locked Admin cannot open technical history');
+    assert.equal(changelogRequests,0);
     await adminInput.fill('012');
     await page.locator('#admin-pin-setup').click();
     assert.match(await page.locator('#admin-lock-status').innerText(),/four digits/);
@@ -71,6 +76,22 @@ module.exports=async function checkOwnerSignIn(browser,base){
     await page.locator('#admin-system-health').getByText('Operational').waitFor();
     assert.equal(adminPin,'0123');
     assert.equal(await page.locator('#admin-stat-titles').innerText(),'13');
+    assert.equal(await page.locator('[data-settings-meta="changelog"]').textContent(),(await page.locator('#quick-build').textContent()).trim());
+    await page.locator('#admin-changelog-button').click();
+    await page.waitForFunction(()=>!pushStatusesInFlight&&document.querySelector('.changelog-entry'));
+    assert.equal(changelogRequests,1,'workflow history loads only after Admin unlock');
+    assert.match(await page.locator('#changelog-history-status').innerText(),/\d+ successful deployments/);
+    assert.equal(await page.locator('.changelog-entry[data-commit-sha="'+('a'.repeat(40))+'"]').count(),1);
+    assert.equal(await page.locator('.changelog-entry[data-commit-sha="'+('b'.repeat(40))+'"]').count(),1);
+    await page.locator('.changelog-entry summary').first().click();
+    await page.evaluate(()=>{pushStatusesLoadedAt=0;return loadPushStatuses();});
+    assert.equal(await page.locator('.changelog-entry').first().getAttribute('open'),'','status refresh preserves the expanded release');
+    await page.evaluate(()=>lockAdmin());
+    await page.locator('#admin-unlock').waitFor();
+    assert.equal(await page.locator('#changelog-dialog').isVisible(),false,'locking Admin closes an open technical changelog');
+    assert.equal(await page.locator('.changelog-entry').count(),0,'locking Admin clears rendered history');
+    await adminInput.fill('0123');await adminInput.press('Enter');
+    await page.locator('#admin-system-health').getByText('Operational').waitFor();
     await page.locator('#admin-new-pin').fill('4567');
     await page.locator('#admin-change-pin').click();
     await page.locator('#admin-pin-change-status').getByText(/Admin PIN changed/).waitFor();
@@ -125,6 +146,10 @@ module.exports=async function checkOwnerSignIn(browser,base){
     await email.fill(other.email);await login();
     await page.locator('.bottom-tabs [data-tab="settings"]').click();
     assert.equal(await page.locator('#admin-settings-button').isVisible(),false);
+    assert.equal(await page.locator('#admin-changelog-button').isVisible(),false);
+    await page.locator('#whats-new-button').click();
+    assert.equal(await page.locator('#whats-new-title').innerText(),'What’s New');
+    await page.locator('#close-whats-new').click();
     await logout();
     assert.equal(await email.isVisible(),true);
     assert.equal(await hint(),null,'a matching display name does not grant the shortcut');

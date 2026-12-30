@@ -78,5 +78,18 @@ test('Each deployed script and stylesheet uses the current commit URL',()=>{
     assert.equal(third.commits[0].commit,git('rev-parse','HEAD'));
     assert.deepEqual(third.commits[0].changes,['One consolidated change']);
     assert.deepEqual(third.commits[1].changes,['Second build']);
+    // A Cloudflare checkout can lack the deployed history. Store prior verified
+    // Pages results in the build, without misattributing unrelated workflows.
+    const remoteSha='b'.repeat(40),head=git('rev-parse','HEAD');
+    const makeRun=(sha,n,workflow)=>({head_sha:sha,head_branch:'main',path:workflow,run_number:n,run_attempt:1,id:n,conclusion:'success',created_at:'2026-12-29T00:00:00Z',head_commit:{message:'Older verified release'}});
+    const rows=[makeRun(head,806,'.github/workflows/pages.yml'),makeRun(remoteSha,775,'.github/workflows/pages.yml'),makeRun('d'.repeat(40),999,'.github/workflows/browser.yml')];
+    const setup='globalThis.fetch=async()=>({ok:true,json:async()=>({workflow_runs:'+JSON.stringify(rows)+'})});';
+    fs.writeFileSync(path.join(dir,'index.html'),html);
+    execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(setup),'build-info.mjs'],{cwd:dir,env:{...process.env,CF_PAGES:'1'}});
+    const cloudflare=JSON.parse(fs.readFileSync(path.join(dir,'build-info.js'),'utf8').slice('window.WATCHLOG_BUILD='.length).trim().replace(/;$/,''));
+    assert.equal(cloudflare.sha,head);assert.equal(cloudflare.runNumber,806);
+    assert.equal(cloudflare.commits.find(entry=>entry.commit===remoteSha).workflowRunNumber,775);
+    assert.equal(cloudflare.commits.find(entry=>entry.commit===remoteSha).status,'success');
+    assert.equal(cloudflare.commits.some(entry=>entry.commit==='d'.repeat(40)),false);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

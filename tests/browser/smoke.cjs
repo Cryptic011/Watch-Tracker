@@ -1526,15 +1526,15 @@ const server=http.createServer((req,res)=>{
   phase='settings visibility';
   assert.equal(await page.locator('.settings-group:visible').count(),3,'hidden Maintenance leaves no empty card');
   assert.equal(await page.locator('.quick-status').isVisible(),false);
-  assert.equal(await page.locator('[data-settings-meta="changelog"]').textContent(),(await page.locator('#quick-build').textContent()).trim());
   assert.equal(await page.locator('[data-settings-meta="sync"]').getAttribute('data-state'),await page.locator('#quick-sync-status').getAttribute('data-state'));
+  assert.equal(await page.locator('#admin-changelog-button').isVisible(),false,'technical history is not available to ordinary accounts');
   await page.locator('#whats-new-button').click();
-  await page.waitForFunction(()=>!pushStatusesInFlight&&document.querySelector('.changelog-entry'));
-  assert.equal(changelogRequests,1,'workflow history loads only when Changelog opens');
-  await page.locator('.changelog-entry summary').first().click();
-  await page.evaluate(()=>loadPushStatuses());
-  assert.equal(await page.locator('.changelog-entry').first().getAttribute('open'),'','status refresh preserves the expanded release');
-  await page.locator('#close-changelog').click();
+  assert.equal(await page.locator('#whats-new-title').innerText(),'What’s New');
+  assert.match(await page.locator('#whats-new-body').innerText(),/Added support for Cloudflare hosting/);
+  assert.doesNotMatch(await page.locator('#whats-new-body').innerText(),/workflow run|commit|[a-f0-9]{7,}/i);
+  assert.equal(await page.locator('#changelog-dialog').isVisible(),false);
+  assert.equal(changelogRequests,0,'What’s New does not request technical workflow history');
+  await page.locator('#close-whats-new').click();
   for(const theme of ['dark','light']){
    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
    await page.waitForTimeout(250);

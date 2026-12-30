@@ -164,3 +164,7 @@ Reminder claims and completion are atomic RPCs with two-minute leases and per-cl
 Planned films can use an optional confirmed GMT release time in the editor. A date alone never acquires an invented clock time or a timed alert. The shared release resolver carries explicit film timestamps and their source into web reminder eligibility. Archiving changes library visibility while the explicit Weekly Releases/reminder opt-out controls alerts. Web notification links retain the title ID and account.
 
 `supabase/tests/audit_reliability.sql` runs transactional regression checks for confirmed removals, recovery history, receipts, revision conflicts, delivery leases and private RPC permissions, and rolls back its disposable records. Application regressions include the full regional reminder module and cryptographically signed/invalid deployment identities.
+
+### App release notes
+
+When shipping a user-visible improvement, add a concise, plain-English bullet to `APP_WHATS_NEW` in `assets/js/app-core.js`, grouped by release date. Describe the resulting feature or benefit; omit commit IDs, workflow statuses, implementation details, or unfinished work. Settings → What’s New shows these curated notes without requesting technical deployment history. The complete technical history and deployment results remain in Settings → Admin → Changelog after PIN verification. It restores older verified Pages deployment records by exact commit SHA, including on Cloudflare’s shallow checkouts.
