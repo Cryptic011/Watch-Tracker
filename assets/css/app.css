@@ -582,3 +582,24 @@ body:has(#settings-view:not(.hidden)) .quick-status{display:none}
 .bottom-tabs.is-collapsed .tab-btn.active>span{display:none}
 html[data-theme="light"] .bottom-tabs{background:rgba(248,249,252,.82);border-color:rgba(20,25,35,.14);box-shadow:0 10px 30px rgba(15,23,42,.18),inset 0 1px 0 rgba(255,255,255,.75)}
 @media(prefers-reduced-motion:reduce){.bottom-tabs{transition:none!important}}
+
+/* Privileged Admin console */
+.admin-lock-card{display:grid;gap:12px}
+.admin-lock-card h4,.admin-area h4,.admin-console-heading h4{margin:0}
+.admin-lock-card .form-group{margin:0}
+.admin-lock-card .notification-actions{display:flex;gap:10px;flex-wrap:wrap}
+.admin-console-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px}
+.admin-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.admin-stat{min-width:0;padding:15px;border:1px solid var(--border);border-radius:16px;background:var(--surface, var(--card));display:grid;gap:5px}
+.admin-stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.admin-stat span,.admin-user-info span,.admin-audit-row span{font-size:.78rem;color:var(--muted)}
+.admin-area{margin-top:14px}
+.admin-users-list,.admin-audit-list{display:grid;gap:0}
+.admin-user-row,.admin-audit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.admin-user-row:last-child,.admin-audit-row:last-child{border-bottom:0}
+.admin-user-info{min-width:0;display:grid;gap:4px}
+.admin-user-info strong,.admin-user-info span{overflow-wrap:anywhere}
+.admin-user-row .btn{flex:0 0 auto;white-space:nowrap}
+.admin-audit-row{align-items:flex-start}
+.admin-audit-row strong{text-transform:capitalize}
+@media(max-width:520px){.admin-stat-grid{gap:7px}.admin-stat{padding:11px}.admin-stat strong{font-size:1.15rem}.admin-user-row{align-items:flex-start;flex-direction:column}.admin-user-row .btn{width:100%}.admin-console-heading{align-items:flex-start}}
