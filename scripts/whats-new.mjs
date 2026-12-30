@@ -14,10 +14,24 @@ export function publicChanges(entry,notesBySha){
   return [subject[0].toUpperCase()+subject.slice(1)+(/[.!?]$/.test(subject)?'':'.')];
 }
 
+const ukDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
+
+// Use the original push time. A rerun, edit or artifact expiry can change
+// updated_at long after the release. The commit itself may predate the push.
+export function publicEntry(number,date,changes,pushedAt,manual){
+  const entry={number,date,changes};
+  if(pushedAt&&Number.isFinite(Date.parse(pushedAt))){
+    entry.pushedAt=pushedAt;
+    entry.date=ukDate.format(new Date(pushedAt));
+  }
+  if(manual)entry.manual=true;
+  return entry;
+}
+
 // A run number identifies one published update. A retry keeps that number.
 // Archive entries survive offline builds and incomplete Cloudflare checkouts.
 export function publicHistory(archive,commits,notesBySha){
-  const byNumber=new Map(archive.map(({number,date,changes})=>[number,{number,date,changes}]));
+  const byNumber=new Map(archive.map(({number,date,changes,pushedAt,manual})=>[number,publicEntry(number,date,changes,pushedAt,manual)]));
   const verified=new Map(archive.map(item=>[item.number,item.commit]));
   for(const entry of commits){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(entry.date))continue;
@@ -25,7 +39,7 @@ export function publicHistory(archive,commits,notesBySha){
       const number=run.workflowRunNumber;
       if(run.status!=='success'||!Number.isSafeInteger(number)||number<1)continue;
       if(verified.has(number)&&verified.get(number)!==entry.commit)throw Error('Mismatched release record #'+number);
-      if(!byNumber.has(number))byNumber.set(number,{number,date:entry.date,changes:publicChanges(entry,notesBySha)});
+      if(!byNumber.has(number))byNumber.set(number,publicEntry(number,entry.date,publicChanges(entry,notesBySha),run.pushedAt,run.manual));
     }
   }
   return [...byNumber.values()].sort((a,b)=>b.number-a.number);

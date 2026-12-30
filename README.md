@@ -167,6 +167,6 @@ Planned films can use an optional confirmed GMT release time in the editor. A da
 
 ### App release notes
 
-Settings → What’s New lists each successful main release separately, newest run first. The verified archive in `whats-new.json` records the release number, exact commit, date and plain-English changes for 366 releases through #808. Retries share their original number. Detailed diagnostics stay in Settings → Admin → Changelog.
+Settings → What’s New lists each successful main release separately under its UK date, newest first. The time comes from the original run creation timestamp, so summer time is respected and later retries do not move entries between days. Manual releases are labelled separately. The verified archive in `whats-new.json` records the release number, exact commit, date and plain-English changes for 368 releases through #810. Retries share their original number. Detailed diagnostics stay in Settings → Admin → Changelog.
 
 Include a plain-English `Whats-New: Filter past updates by month.` trailer in each push. Without one the build uses matching release notes or adapts the specific subject. Both hosts embed the archive for offline use. The app checks the public GitHub Pages file `assets/whats-new.json` on open, reconnect, focus and every minute while visible. The new release enters this feed when its Pages artifact is published. The last confirmed list stays on the device for offline use.

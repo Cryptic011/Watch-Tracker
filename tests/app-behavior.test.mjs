@@ -127,6 +127,9 @@ test("Current airing shows use next release, independent of status and watched d
 
 test("Upcoming TV releases remain visible for 24 hours after their release time", () => {
   const api = loadFunctions(["upcomingSortInfo", "dateOnlyInput", "isDateOnlyReleaseValue"]);
+  assert.equal(api.dateOnlyInput("2026-09-02T12:00:00Z"),"2026-09-02T12:00");
+  assert.equal(api.dateOnlyInput("2026-02-30"),"");
+  assert.equal(api.dateOnlyInput("unknown"),"");
   const dateOnlyItem = { type: "Series", nextSeasonNum: 3, nextSeasonDate: api.dateOnlyInput("2026-09-02") };
   const evening = new Date("2026-09-02T20:00:00+01:00").getTime();
   const nextDay = new Date("2026-09-03T00:01:00Z").getTime();

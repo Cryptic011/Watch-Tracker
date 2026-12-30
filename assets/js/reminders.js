@@ -91,7 +91,8 @@
       const registration=await notificationWorker();
       const result=await reminderApi("public_key",{},"");
       if(!result.publicKey)throw new Error("The reminder service did not return a push key.");
-      return backgroundPushPrepared={registration,key:urlBase64ToUint8Array(result.publicKey)};
+      backgroundPushPrepared={registration,key:urlBase64ToUint8Array(result.publicKey)};
+      return backgroundPushPrepared;
     })();
     try{return await backgroundPushPreparing;}finally{backgroundPushPreparing=null;}
   }
@@ -311,7 +312,7 @@
       if(!response.ok){
         const err=new Error(data.error||`Watch Tracker cloud error (${response.status})`);err.code=data.code||"api_error";err.status=response.status;err.retryAfter=data.retryAfter;err.maintenance=data.maintenance===true;
         Object.assign(err,{items:data.items,revision:data.revision,updatedAt:data.updatedAt});
-        if(err.maintenance){
+        if(err.maintenance&&(!token||token===cloudSessionToken)){
           publicMaintenance={enabled:true,message:err.message||publicMaintenance.message};maintenanceOwnerAccess=false;
           updateAuthMode();showAuth();
         }
@@ -564,17 +565,21 @@
   let latestLocalSnapshot=null;
   function cacheName(userIdHash){return `WatchLogLocal_${userIdHash.slice(0,48)}`;}
   async function openCache(userId){
-    if(cacheDB){try{cacheDB.close();}catch(_){}}
+    const session={accountId:String(userId),token:cloudSessionToken,generation:persistenceGeneration};
+    if(cacheDB){try{cacheDB.close();}catch(_){}cacheDB=null;}
     const h=await sha256(`watchlog-local:${userId}`);
     return new Promise((resolve,reject)=>{
       const r=indexedDB.open(cacheName(h),1);
       r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains("data"))db.createObjectStore("data",{keyPath:"key"});};
-      r.onsuccess=()=>{cacheDB=r.result;resolve(cacheDB);};
+      r.onsuccess=()=>{
+        if(!activePersistenceContext(session)){r.result.close();resolve(null);return;}
+        cacheDB=r.result;resolve(cacheDB);
+      };
       r.onerror=()=>reject(r.error);
     });
   }
   function cachePut(value,db=cacheDB){return new Promise((resolve,reject)=>{
-    if(!db)return resolve(false);
+    if(!db){resolve(false);return;}
     const tx=db.transaction("data","readwrite"),store=tx.objectStore("data");
     if(value.key==="library"){
       const previous=store.get("library");
@@ -590,7 +595,7 @@
     tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("On-device save was interrupted."));
   });}
 
-  function cacheGet(key,db=cacheDB){return new Promise((resolve,reject)=>{if(!db)return resolve(null);const tx=db.transaction("data","readonly");const r=tx.objectStore("data").get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error||new Error("On-device read was interrupted."));});}
+  function cacheGet(key,db=cacheDB){return new Promise((resolve,reject)=>{if(!db){resolve(null);return;}const tx=db.transaction("data","readonly");const r=tx.objectStore("data").get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error||new Error("On-device read was interrupted."));});}
   function activePersistenceContext(snapshot){return Boolean(snapshot&&String(currentUser?.id||"")===snapshot.accountId&&cloudSessionToken===snapshot.token&&persistenceGeneration===snapshot.generation);}
   function setCloudBaseline(items,revision,accountId=String(currentUser?.id||"")){
     if(!accountId||String(currentUser?.id||"")!==accountId)return;

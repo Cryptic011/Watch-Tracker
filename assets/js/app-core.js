@@ -334,36 +334,68 @@
   whatsNewButton.innerHTML='<span><strong>What’s New</strong><small>New features and improvements</small></span><span class="settings-chevron" aria-hidden="true">›</span>';
   $("logout-btn").before(whatsNewButton);
   const whatsNewDialog=document.createElement("dialog");
-  whatsNewDialog.id="whats-new-dialog";whatsNewDialog.className="changelog-dialog";whatsNewDialog.setAttribute("aria-labelledby","whats-new-title");
+  whatsNewDialog.id="whats-new-dialog";whatsNewDialog.dataset.blockRefresh="";whatsNewDialog.className="changelog-dialog";whatsNewDialog.setAttribute("aria-labelledby","whats-new-title");
   whatsNewDialog.innerHTML='<header class="changelog-heading"><h2 id="whats-new-title">What’s New</h2><button class="close-btn" id="close-whats-new" type="button" aria-label="Close What’s New" autofocus>&times;</button></header><div class="whats-new-toolbar"><span><strong id="whats-new-total"></strong><small id="whats-new-status" role="status"></small></span><select id="whats-new-month" aria-label="Filter updates by month"></select></div><div class="changelog-body" id="whats-new-body"></div>';
   document.body.appendChild(whatsNewDialog);
   const updateMonth=$("whats-new-month"),updateBody=$("whats-new-body");
   const updateDateFormat=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+  const updateTimeFormat=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Europe/London"});
   const updateMonthFormat=new Intl.DateTimeFormat("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
   const updateCacheKey="watchlog_public_updates_v1";
   const publicUpdates=new Map();
   function mergePublicUpdates(entries,overwrite){
-    if(!Array.isArray(entries)||!entries.length||!entries.every(entry=>entry&&Number.isSafeInteger(entry.number)&&entry.number>0&&
-      /^\d{4}-\d{2}-\d{2}$/.test(entry.date)&&Number.isFinite(Date.parse(entry.date))&&
-      Array.isArray(entry.changes)&&entry.changes.length&&entry.changes.every(change=>typeof change==="string"&&change.trim())))return false;
-    for(const entry of entries)if(overwrite||!publicUpdates.has(entry.number))publicUpdates.set(entry.number,entry);
-    return true;
+    if(!Array.isArray(entries)||!entries.length)return null;
+    const seen=new Set();
+    // Validate the whole response before changing the offline copy. A partial
+    // feed can add a missing release but cannot prove that we are up to date.
+    for(const entry of entries){
+      if(!entry||!Number.isSafeInteger(entry.number)||entry.number<1||seen.has(entry.number)||
+        !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)||!Number.isFinite(Date.parse(entry.date))||
+        new Date(entry.date).toISOString().slice(0,10)!==entry.date||
+        (entry.pushedAt&&!Number.isFinite(Date.parse(entry.pushedAt)))||
+        !Array.isArray(entry.changes)||!entry.changes.length||
+        !entry.changes.every(change=>typeof change==="string"&&change.trim()))return null;
+      seen.add(entry.number);
+    }
+    let changed=false,stale=false;
+    for(const entry of entries){
+      const previous=publicUpdates.get(entry.number);
+      if(previous){
+        if(!overwrite)continue;
+        if(previous.pushedAt&&!entry.pushedAt){stale=true;continue;}
+        if(entry.pushedAt===previous.pushedAt&&entry.date===previous.date&&entry.manual===previous.manual&&
+          entry.changes.length===previous.changes.length&&entry.changes.every((text,i)=>text===previous.changes[i]))continue;
+      }
+      publicUpdates.set(entry.number,entry);
+      changed=true;
+    }
+    return {changed,complete:!stale&&seen.size===publicUpdates.size};
   }
   function renderPublicUpdates(){
-    const entries=[...publicUpdates.values()].sort((a,b)=>b.number-a.number);
+    const entries=[...publicUpdates.values()].sort((a,b)=>b.date.localeCompare(a.date)||b.number-a.number);
     const selected=updateMonth.value,months=new Set(entries.map(entry=>entry.date.slice(0,7)));
     updateMonth.replaceChildren(new Option("All months",""));
     for(const month of [...months].sort().reverse())updateMonth.add(new Option(updateMonthFormat.format(new Date(month+"-01T12:00:00Z")),month));
     if(months.has(selected))updateMonth.value=selected;
     const fragment=document.createDocumentFragment();
-    let count=0;
+    let count=0,lastDay="";
     for(const entry of entries){
       if(!entry.date.startsWith(updateMonth.value))continue;
+      if(lastDay!==entry.date){
+        lastDay=entry.date;
+        const day=document.createElement("h3");day.className="whats-new-day";day.dataset.date=lastDay;
+        day.textContent=updateDateFormat.format(new Date(lastDay+"T12:00:00Z"));
+        fragment.appendChild(day);
+      }
       count++;
       const section=document.createElement("section");section.className="whats-new-entry";section.dataset.run=entry.number;
-      const heading=document.createElement("h3");heading.textContent="Update #"+entry.number;
-      const date=document.createElement("time");date.dateTime=entry.date;date.textContent=updateDateFormat.format(new Date(entry.date+"T12:00:00Z"));
-      section.append(heading,date);
+      const heading=document.createElement("h4");heading.textContent=(entry.manual?"Manual release #":"Update #")+entry.number;
+      section.appendChild(heading);
+      if(entry.pushedAt&&Number.isFinite(Date.parse(entry.pushedAt))){
+        const time=document.createElement("time");time.dateTime=entry.pushedAt;
+        time.textContent=updateTimeFormat.format(new Date(entry.pushedAt))+" UK";
+        section.appendChild(time);
+      }
       for(const change of entry.changes){const description=document.createElement("p");description.textContent=change;section.appendChild(description);}
       fragment.appendChild(section);
     }
@@ -382,20 +414,20 @@
       const url="https://cryptic011.github.io/Watch-Tracker/assets/whats-new.json?update="+Date.now();
       const result=await fetch(url,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(10000)});
       if(!result.ok)throw Error();
-      const published=await result.json();
-      if(!mergePublicUpdates(published,true))throw Error();
-      const latest=Math.max(...published.map(entry=>entry.number));
+      const merged=mergePublicUpdates(await result.json(),true);
+      if(!merged)throw Error();
+      status.textContent=navigator.onLine===false?"Offline":merged.complete?"Synced":"Saved copy";
+      if(!merged.changed)return;
       try{localStorage.setItem(updateCacheKey,JSON.stringify([...publicUpdates.values()]));}catch(_){}
-      status.textContent=latest===Math.max(...publicUpdates.keys())?"Synced":"Saved copy";
       if(whatsNewDialog.open){
         const offset=updateBody.scrollTop;
-        const anchor=offset>0&&[...updateBody.children].find(el=>el.getBoundingClientRect().bottom>updateBody.getBoundingClientRect().top);
+        const anchor=offset>0&&[...updateBody.children].find(el=>el.dataset.run&&el.getBoundingClientRect().bottom>updateBody.getBoundingClientRect().top);
         const top=anchor&&anchor.getBoundingClientRect().top;
         renderPublicUpdates();
         const same=anchor&&updateBody.querySelector('[data-run="'+anchor.dataset.run+'"]');
         updateBody.scrollTop=same?updateBody.scrollTop+same.getBoundingClientRect().top-top:offset;
       }
-    }catch(_){status.textContent=publicUpdates.size?"Saved copy":"Sync unavailable";}
+    }catch(_){status.textContent=navigator.onLine===false?"Offline":publicUpdates.size?"Saved copy":"Sync unavailable";}
     finally{checkingPublication=false;}
   }
   updateMonth.addEventListener("change",()=>{renderPublicUpdates();updateBody.scrollTop=0;});
@@ -407,11 +439,13 @@
     updateMonth.value="";renderPublicUpdates();updateBody.scrollTop=0;
     whatsNewDialog.showModal();document.documentElement.classList.add("changelog-open");
     void syncPublicUpdates();
+    clearInterval(updateFeedTimer);
     updateFeedTimer=setInterval(()=>{if(document.visibilityState==="visible")void syncPublicUpdates();},60000);
   });
   window.addEventListener("online",syncPublicUpdates);
   window.addEventListener("offline",()=>{if(whatsNewDialog.open)$("whats-new-status").textContent="Offline";});
   window.addEventListener("focus",syncPublicUpdates);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void syncPublicUpdates();});
   whatsNewDialog.addEventListener("close",()=>{clearInterval(updateFeedTimer);updateFeedTimer=null;});
   $("close-whats-new").addEventListener("click",()=>whatsNewDialog.close());
   whatsNewDialog.addEventListener("click",event=>{if(event.target===whatsNewDialog)whatsNewDialog.close();});
@@ -422,7 +456,7 @@
   if(changelogMeta&&buildBadge)changelogMeta.textContent=buildBadge;
   const canOpenAdminChangelog=()=>Boolean(adminToken&&maintenanceAdminSection.dataset.authorized==="true"&&!maintenanceAdminSection.classList.contains("hidden")&&!$("admin-console").classList.contains("hidden"));
   const changelogDialog=document.createElement("dialog");
-  changelogDialog.id="changelog-dialog";changelogDialog.className="changelog-dialog";changelogDialog.setAttribute("aria-labelledby","changelog-title");
+  changelogDialog.id="changelog-dialog";changelogDialog.dataset.blockRefresh="";changelogDialog.className="changelog-dialog";changelogDialog.setAttribute("aria-labelledby","changelog-title");
   changelogDialog.innerHTML='<header class="changelog-heading"><h2 id="changelog-title">Changelog</h2><button class="close-btn" id="close-changelog" type="button" aria-label="Close changelog" autofocus>&times;</button></header><div class="changelog-body" id="changelog-body"></div>';
   document.body.appendChild(changelogDialog);
   // Add plain-language notes here when an update ships. Do not list pending fixes.
@@ -452,6 +486,7 @@
     const label=statusLabels[status]||status?.replaceAll?.("_"," ")||"Status unavailable";
     return appCommitNumber?"Commit "+appCommitNumber+" · "+label:label;
   };
+  const adminPushFormat=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Europe/London"});
   const renderChangelogEntries=()=>{
     if(!canOpenAdminChangelog())return;
     const body=$("changelog-body");
@@ -470,7 +505,9 @@
       const statusLine=document.createElement("div");statusLine.className="changelog-status";statusLine.textContent=formatPushStatus(entry,status);
       details.appendChild(statusLine);
       for(const attempt of entry.workflowRuns||[]){const line=document.createElement("div");line.className="changelog-status changelog-attempt";line.textContent=`Workflow run #${attempt.workflowRunNumber??"?"} · attempt ${attempt.workflowRunAttempt??"?"} · ${statusLabels[attempt.status]||attempt.status}`;details.appendChild(line);}
-      const date=document.createElement("div");date.className="changelog-date";date.textContent=entry.date||"";
+      const pushedAt=entry.workflowRuns?.[0]?.pushedAt;
+      const date=document.createElement("div");date.className="changelog-date";
+      date.textContent=pushedAt&&Number.isFinite(Date.parse(pushedAt))?adminPushFormat.format(new Date(pushedAt))+" UK":entry.date||"";
       details.appendChild(date);
       const changes=document.createElement("ul");changes.className="changelog-changes";
       for(const change of entry.changes||[entry.title]){const li=document.createElement("li");li.textContent=change;changes.appendChild(li);}
@@ -511,7 +548,7 @@
               const changes=Array.isArray(note?.changes)&&note.changes.length?note.changes:[title];
               commitsBySha.set(run.head_sha,{commit:run.head_sha,title,date,changes});
             }
-            const entry={workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,status:run.conclusion||run.status||"unknown"};
+            const entry={workflowRunNumber:Number.isInteger(run.run_number)?run.run_number:null,workflowRunAttempt:Number.isInteger(run.run_attempt)?run.run_attempt:null,workflowRunId:Number.isInteger(run.id)?run.id:null,pushedAt:run.created_at,status:run.conclusion||run.status||"unknown"};
             const matching=workflowByCommit.get(run.head_sha)||[];
             matching.push(entry);workflowByCommit.set(run.head_sha,matching);
           }
@@ -532,11 +569,11 @@
       });
       // GitHub returns runs newest first; interleave restored entries with
       // packaged history without ever displacing the currently installed build.
+      const time=entry=>String(entry.workflowRuns?.[0]?.pushedAt||entry.date||"");
       APP_CHANGELOG_FULL.sort((a,b)=>{
         if(a.commit===currentBuild.sha)return -1;
         if(b.commit===currentBuild.sha)return 1;
-        const dates=String(b.date||"").localeCompare(String(a.date||""));
-        return dates||(b.workflowRunNumber||0)-(a.workflowRunNumber||0);
+        return time(b).localeCompare(time(a))||(b.workflowRunNumber||0)-(a.workflowRunNumber||0);
       });
       pushStatusesLoadedAt=Date.now();
       renderChangelogEntries();
@@ -550,7 +587,13 @@
     historyStatus.textContent="Checking deployment history…";
     void loadPushStatuses().then(()=>{
       if(!canOpenAdminChangelog())return;
-      const verified=APP_CHANGELOG_FULL.filter(entry=>entry.status==="success"||entry.workflowRuns?.some(attempt=>attempt.status==="success")).length;
+      const successes=new Set();
+      for(const entry of APP_CHANGELOG_FULL){
+        for(const attempt of entry.workflowRuns||[]){
+          if(attempt.status==="success"&&Number.isSafeInteger(attempt.workflowRunNumber))successes.add(attempt.workflowRunNumber);
+        }
+      }
+      const verified=successes.size;
       historyStatus.textContent=verified?`${verified} successful deployments in history.`:"No verified deployment results are currently available.";
     });
   });

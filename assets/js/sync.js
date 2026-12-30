@@ -508,7 +508,7 @@
       while(queuedCloudSnapshot){
         /* Briefly wait for rapid episode ticks or edits so they share one
            full-library cloud request. IndexedDB still saves immediately. */
-        if(!immediate)await new Promise(resolve=>setTimeout(resolve,CLOUD_SAVE_COALESCE_MS));
+        if(!immediate)await new Promise(resolve=>{setTimeout(resolve,CLOUD_SAVE_COALESCE_MS);});
         if(localSaveInFlight)await localSaveInFlight;
         const snapshot=queuedCloudSnapshot;
         queuedCloudSnapshot=null;
@@ -567,6 +567,7 @@
       completion.catch(error=>{
         console.error("Background library save failed",error);
         markPending(true,snapshot.accountId);
+        if(!activePersistenceContext(snapshot))return;
         noteCloudSyncFailure(error,snapshot);scheduleCloudSync(cloudSyncRetryDelay());
         setSync("Your change is still open. Saving needs attention; retrying automatically.","warn");
       });
@@ -689,7 +690,7 @@
           const recovered=cloudSyncFailures>0;
           cloudSyncFailures=0;
           cloudSyncIdleRounds=recovered?0:cloudSyncIdleRounds+1;
-          if(manual||recovered)setSync("Synced. This library is available on your other devices.","ok");
+          if(manual||recovered||syncDot.classList.contains("warn"))setSync("Synced. This library is available on your other devices.","ok");
           return true;
         }
         // Saves can advance the revision while a read is in flight.
@@ -954,6 +955,7 @@
     profileName.textContent=currentProfile.display_name;profileEmail.textContent=currentProfile.email;navName.textContent=currentProfile.display_name||currentProfile.email;avatar.textContent=String(currentProfile.display_name||currentProfile.email||"U").charAt(0).toUpperCase();
   }
   async function enterAccount(items,{syncText="Synced. This library is available on your other devices.",syncState="ok"}={}){
+    const session={accountId:String(currentUser.id),token:cloudSessionToken,generation:persistenceGeneration};
     const hint=readOwnerHint();
     if(hint&&hint.email!==currentUser.email)forgetOwnerHint();
     authPin.value="";
@@ -968,10 +970,13 @@
     if(typeof initAppNavigation==="function")initAppNavigation();
     const cleanupMessage=duplicateCleanupMessage(cleanup);if(cleanupMessage)showAppToast(cleanupMessage,"success",6000);
     if(migration.changed||cleanup.removedCount||cleanup.repairedCount||cleaned.length!==original.length)await persistLibrary(cleaned,{background:true,precleaned:true});
+    if(!activePersistenceContext(session))return;
     scheduleMetadataMaintenance();
-    setTimeout(()=>{void refreshLibraryEpisodeMetadata();},0);
+    setTimeout(()=>{if(activePersistenceContext(session))void refreshLibraryEpisodeMetadata();},0);
     try{await syncExistingBackgroundPush();}catch(error){console.warn("Background reminder sync skipped",error);}
+    if(!activePersistenceContext(session))return;
     if(navigator.onLine!==false)await refreshMaintenanceAdmin();
+    if(!activePersistenceContext(session))return;
     cloudSyncAuthBlocked=false;cloudSyncFailures=0;resumeDialogsAfterAuth();scheduleCloudSync(0);
   }
 
@@ -985,21 +990,30 @@
   async function establishCloudSession(result,items,cloudItems=items){
     cloudSessionToken=result.sessionToken||cloudSessionToken;
     applyAccount(result.account);
+    const session={accountId:String(currentUser.id),token:cloudSessionToken,generation:persistenceGeneration};
+    const active=()=>activePersistenceContext(session);
     setCloudBaseline(Array.isArray(cloudItems)?cloudItems:[],result.revision,currentUser.id);
     await openCache(currentUser.id);
+    if(!active())return;
     const cached=await loadCacheRecord();
+    if(!active())return;
     localSaveSequence=Math.max(localSaveSequence,Number(cached?.localSequence)||0);
     for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
-    mediaItems=await mergePendingCache(cached,Array.isArray(items)?items:[]);
+    const merged=await mergePendingCache(cached,Array.isArray(items)?items:[],session.accountId);
+    if(!active())return;
+    mediaItems=merged;
     await saveProfile(currentProfile);
+    if(!active())return;
     let pending=JSON.stringify(mediaItems)!==lastCloudLibraryJSON;
     if(pending){
       const snapshot=createLibrarySnapshot(mediaItems,{localBaseItems:cached?.items||cloudItems});
       markPending(true,snapshot.accountId);
       await queueLocalLibrarySave(snapshot);
+      if(!active())return;
       void queueCloudLibrarySave(snapshot).catch(error=>console.warn("Cloud sync postponed",error));
     }else{
       const saved=await saveCache(mediaItems,"",{dirty:false,baseItems:cloudBaseItems,baseRevision:cloudRevision,localBaseItems:cached?.items||cloudItems});
+      if(!active())return;
       if(saved)mediaItems=saved.items;
       if(saved?.cloudRevision>cloudRevision)setCloudBaseline(saved.cloudItems,saved.cloudRevision,currentUser.id);
       pending=Boolean(saved?.dirty);markPending(pending);
@@ -1027,8 +1041,17 @@
 
   async function restorePinSession(){
     const saved=safeReadJSON(PIN_SESSION_KEY,null);if(!saved?.token||!saved?.account?.id)return false;
-    cloudSessionToken=saved.token;applyAccount(saved.account);await openCache(currentUser.id);currentProfile=await loadProfile()||currentProfile;
+    cloudSessionToken=saved.token;applyAccount(saved.account);
+    const session={accountId:String(currentUser.id),token:saved.token,generation:persistenceGeneration};
+    const active=()=>activePersistenceContext(session);
+    // Returning true on a superseded attempt leaves the replacement screen alone.
+    await openCache(currentUser.id);
+    if(!active())return true;
+    const profile=await loadProfile();
+    if(!active())return true;
+    currentProfile=profile||currentProfile;
     const cached=await loadCacheRecord();
+    if(!active())return true;
     if(cached?.dirty===true)markPending(true);
     for(const id of cached?.confirmedDeletes||[])confirmedLibraryDeletes.add(id);
     // Paint the last on-device library before waiting for the cloud round-trip.
@@ -1045,19 +1068,39 @@
       mediaItems=cached.items;
       await enterAccount(mediaItems,{syncText:"Offline: changes save on this device and sync automatically when connected.",syncState:"warn"});return true;
     }
+    // The cached screen is already interactive. Once a user edits a title,
+    // let the normal sync queue reconcile the new snapshot with the cloud.
+    const initialSequence=localSaveSequence;
+    const finishWithCurrentItems=async()=>{
+      await enterAccount(mediaItems,{syncText:"Syncing…",syncState:"warn"});
+      return true;
+    };
     try{
-      const result=await pinApi("load"),remoteItems=Array.isArray(result.items)?result.items:[];
-      applyAccount(result.account);await saveProfile(currentProfile);setCloudBaseline(remoteItems,result.revision,currentUser.id);
+      const result=await pinApi("load",{},session.token);
+      if(!active())return true;
+      if(String(result.account?.id)!==session.accountId)throw new Error("Cloud account did not match this session.");
+      if(localSaveSequence!==initialSequence||result.revision<cloudRevision)return finishWithCurrentItems();
+      const remoteItems=result.items;
+      applyAccount(result.account);await saveProfile(currentProfile);
+      if(!active())return true;
       /* Rebase any on-device edits against the latest cloud snapshot.  This
          keeps deletions and edits made while offline instead of letting a
          later session silently replace them with the remote library. */
-      mediaItems=await mergePendingCache(cached,remoteItems,currentUser.id);
+      const merged=await mergePendingCache(cached,remoteItems,session.accountId);
+      if(!active())return true;
+      if(localSaveSequence!==initialSequence||result.revision<cloudRevision)return finishWithCurrentItems();
+      setCloudBaseline(remoteItems,result.revision,session.accountId);
+      mediaItems=merged;
       const pending=!sameSyncValue(mediaItems,remoteItems);
       if(pending){
         const snapshot=createLibrarySnapshot(mediaItems,{baseItems:remoteItems,expectedRevision:cloudRevision});
-        await queueLocalLibrarySave(snapshot);await queueCloudLibrarySave(snapshot);
+        await queueLocalLibrarySave(snapshot);
+        if(!active())return true;
+        await queueCloudLibrarySave(snapshot);
       }else{
         const cachedSaved=await saveCache(mediaItems,"",{dirty:false,baseItems:remoteItems,baseRevision:cloudRevision,localBaseItems:cached?.items||remoteItems});
+        if(!active())return true;
+        if(localSaveSequence!==initialSequence||result.revision<cloudRevision)return finishWithCurrentItems();
         if(cachedSaved)mediaItems=cachedSaved.items;
         if(cachedSaved?.cloudRevision>cloudRevision)setCloudBaseline(cachedSaved.cloudItems,cachedSaved.cloudRevision,currentUser.id);
         if(cachedSaved?.dirty){
@@ -1065,12 +1108,14 @@
           latestLocalSnapshot=snapshot;markPending(true);await queueCloudLibrarySave(snapshot);
         }
       }
+      if(!active()||cloudSyncAuthBlocked)return true;
       const stillPending=hasPending()||Boolean(queuedCloudSnapshot);
       storePinSession({id:currentUser.id,email:currentProfile.email,displayName:currentProfile.display_name},cloudSessionToken,saved.expiresAt||null,cloudRevision);await enterAccount(mediaItems,stillPending?{syncText:"Saved on this device. Cloud sync is pending; retrying automatically.",syncState:"warn"}:{});return true;
     }catch(e){
+      if(!active())return true;
       if(e.status===401){localStorage.removeItem(PIN_SESSION_KEY);cloudSessionToken="";currentUser=null;currentProfile=null;return false;}
       if(e.code==="maintenance"||e.maintenance){publicMaintenance={enabled:true,message:e.message||publicMaintenance.message};maintenanceOwnerAccess=false;updateAuthMode();return false;}
-      if(cached?.items){mediaItems=cached.items;await enterAccount(mediaItems,{syncText:"Offline: showing the last library saved on this device. Cloud sync will resume when available.",syncState:"warn"});return true;}
+      if(cached?.items){await enterAccount(mediaItems,{syncText:"Cloud unavailable. Sync will resume when connected.",syncState:"warn"});return true;}
       throw e;
     }
   }
@@ -1563,10 +1608,6 @@
   function knownSeasonTotal(item){
     if(item?.type==="Film")return 0;
     return Math.max(1,...[item?.totalSeasons,item?.watchedSeasons,item?.curSeason,item?.airingSeason,item?.nextSeasonNum].map(value=>Number(value)||0));
-  }
-  function dateOnlyInput(value){
-    const raw=String(value||"").trim().slice(0,10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(raw)?`${raw}T12:00`:"";
   }
   function upcomingSortInfo(item,now=Date.now()){
     if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);

@@ -33,7 +33,13 @@
       nextSeasonTimeConfirmed:result.nextSeasonTimeConfirmed===true,
       scheduledEpisodeReleases:result.scheduledEpisodeReleases||[]};
   }
-  function dateOnlyInput(v){return v?`${v}T12:00`:"";}
+  function dateOnlyInput(value){
+    const raw=String(value||"").trim();
+    const day=raw.slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(raw))return "";
+    const date=new Date(day+"T12:00:00Z");
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day?day+"T12:00":"";
+  }
   async function imdbVerify(title,season,premiereDate){if(!IMDB_VERIFY_ENDPOINT)return{confirmed:null};try{const u=new URL(IMDB_VERIFY_ENDPOINT,location.href);u.searchParams.set("title",title);u.searchParams.set("season",String(season));if(premiereDate)u.searchParams.set("premiereDate",premiereDate);return await fetchJSONWithTimeout(u.toString());}catch(_){return{confirmed:null};}}
 
   const METADATA_CACHE_TTL_MS=6*60*60*1000;

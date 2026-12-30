@@ -90,6 +90,8 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .gallery-watch-next{display:block;width:calc(100% - 32px);min-height:48px;margin:16px;white-space:normal;line-height:1.4}
 .gallery-caught-up{margin:16px;color:var(--muted);font-size:.88rem;line-height:1.4}
 .gallery-season-list{min-width:0;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+[data-gallery-episodes-empty][hidden]{display:none}
+[data-gallery-episodes-empty] [data-gallery-retry-episodes]{width:100%;white-space:normal}
 .gallery-episodes-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:4px 2px 18px}
 .gallery-episodes-heading>h3{font-size:1.25rem;font-weight:850;letter-spacing:-.025em;line-height:1.4}
 .gallery-episodes-progress{display:block;flex:0 0 24px;width:24px;height:24px;border-radius:50%;background:conic-gradient(var(--blue2) var(--watched-progress),var(--track) 0);mask:radial-gradient(transparent 43%,black 47%)}
@@ -103,7 +105,7 @@ html:has(.gallery-detail[open]),body:has(>.gallery-detail[open]){overflow:hidden
 .gallery-season-label{display:grid;min-width:0;gap:5px}
 .gallery-season-label strong{font-size:1.05rem;line-height:1.35;font-weight:800}
 .gallery-season-label small{color:var(--muted);font-size:.72rem;line-height:1.4}
-.gallery-season:not([open]) .gallery-season-label small{display:none}
+.gallery-season:not([open]) .gallery-season-label small:not(.gallery-upcoming-label){display:none}
 .gallery-season-label{grid-column:2}
 .gallery-season[open]{background:linear-gradient(transparent var(--lift),var(--card) var(--lift));border-radius:0 0 20px 20px}
 .gallery-series-detail .gallery-season[open]>summary{position:sticky;top:var(--bar);z-index:2}

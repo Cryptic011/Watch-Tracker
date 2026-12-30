@@ -67,7 +67,7 @@ test('Shallow Cloudflare history recovers verified older pushes, preserves notes
  result=JSON.parse(JSON.stringify(c.APP_CHANGELOG_FULL));assert.equal(result.length,3);assert.equal(result[0].workflowRunNumber,807);assert.equal(result[1].workflowRunNumber,775);
 });
 
-import {publicHistory} from '../scripts/whats-new.mjs';
+import {publicHistory,publicEntry} from '../scripts/whats-new.mjs';
 
 test('What’s New preserves the verified archive through shallow builds and API outages',()=>{
  const archive=JSON.parse(fs.readFileSync(new URL('../whats-new.json',import.meta.url),'utf8'));
@@ -94,4 +94,40 @@ test('Separate pushes on one date keep their own text, number and order, even wi
  assert.deepEqual(history.map(item=>item.number),[900,899,896,807]);
  assert.deepEqual(history.map(item=>item.changes[0]),['Choose a platform.','Choose a platform.','Fixed Calendar scrolling.','Earlier entry.']);
  assert.throws(()=>publicHistory([{number:807,commit:'x'}],[row('wrong',807,'success')],new Map()),/Mismatched/);
+});
+
+test('UK release dates follow the push timestamp through summer time, midnight and retries',()=>{
+ const entries=JSON.parse(fs.readFileSync(new URL('../whats-new.json',import.meta.url),'utf8'));
+ for(const row of entries){
+  assert.ok(row.pushedAt);
+  assert.equal(publicEntry(row.number,'',row.changes,row.pushedAt).date,row.date);
+ }
+ const run={workflowRunNumber:888,status:'success',pushedAt:'2026-10-23T23:56:23Z'};
+ const row={commit:'x',date:'2026-10-21',title:'Fix release dates',workflowRuns:[run]};
+ const [entry]=publicHistory([],[row],new Map());
+ assert.equal(entry.date,'2026-10-24');
+ assert.equal(entry.pushedAt,run.pushedAt);
+ assert.equal(publicEntry(1,'',[],'2026-12-29T23:56:00Z').date,'2026-12-29');
+ assert.equal(entries.find(e=>e.number===335).date,'2026-10-24');
+ assert.equal(entries.find(e=>e.number===662).manual,true);
+});
+
+test('An incomplete or outdated feed cannot erase UK times or falsely report a full sync',()=>{
+ const source=fs.readFileSync(new URL('../assets/js/app-core.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('  const publicUpdates='),source.indexOf('  function renderPublicUpdates('));
+ const context=vm.createContext({});
+ vm.runInContext(code+'\nthis.entries=publicUpdates;',context);
+ const row=(number,changes)=>({number,date:'2026-10-24',pushedAt:'2026-10-23T23:56:13Z',changes});
+ const one=row(335,['First.']),two=row(336,['Second.']);
+ const merge=items=>context.mergePublicUpdates(items,true);
+ assert.equal(merge([one,two]).complete,true);
+ assert.equal(merge([two]).complete,false);
+ assert.equal(merge([one,two]).changed,false);
+ assert.equal(merge([{...one,date:'2026-10-23',pushedAt:null},two]).complete,false);
+ assert.equal(context.entries.get(335).date,'2026-10-24');
+ assert.equal(merge([row(337,['Third.']),{...two,date:'2026-02-30'}]),null);
+ assert.equal(merge([one,one]),null);
+ assert.equal(context.entries.size,2);
+ assert.equal(merge([row(335,['Correction.']),two]).changed,true);
+ assert.equal(context.entries.get(335).changes[0],'Correction.');
 });

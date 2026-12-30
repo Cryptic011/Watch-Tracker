@@ -17,6 +17,7 @@ const server=http.createServer((req,res)=>{
  const browser=await engine.launch({headless:true});
  try{
   await require('./owner-signin.cjs')(browser,base);
+  await require('./upcoming-season.cjs')(browser,base);
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',timezoneId:'Europe/London',locale:'en-GB'});
   const page=await context.newPage(),errors=[];let phase='login';
   page.on('pageerror',error=>{const message=String(error.message||'');const expectedWebKitPinCors=engine.name()==='webkit'&&message.includes('watchlog-pin?forceFunctionRegion=eu-west-1')&&message.includes('access control checks');if(!expectedWebKitPinCors)errors.push(message);console.error(`${engine.name()} [${phase}] page error: ${error.stack||error.message}`);});
@@ -32,7 +33,8 @@ const server=http.createServer((req,res)=>{
    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
    const url=new URL(req.url());
    if(url.hostname==='cryptic011.github.io'&&url.pathname.endsWith('/assets/whats-new.json')){
-    return route.fulfill({headers,json:[{number:999999,date:'2026-12-30',changes:['Live update check.']}]});
+    const archive=JSON.parse(fs.readFileSync(path.join(root,'assets/whats-new.json'),'utf8'));
+    return route.fulfill({headers,json:[{number:999999,date:'2099-12-30',pushedAt:'2099-12-30T10:00:00Z',changes:['Live update check.']},...archive]});
    }
    if(url.hostname==='api.github.com'){changelogRequests++;return route.fulfill({headers,json:{workflow_runs:[]}});}
    if(url.hostname==='api.tvmaze.com'&&url.pathname==='/schedule/web'){
@@ -1569,6 +1571,13 @@ const server=http.createServer((req,res)=>{
   assert.ok(numbers.length>=367);
   assert.deepEqual(numbers,[...new Set(numbers)].sort((a,b)=>b-a));
   assert.equal(numbers.at(-1),1);
+  const headers=await page.locator('.whats-new-day').evaluateAll(nodes=>nodes.map(el=>el.dataset.date));
+  assert.deepEqual(headers,[...new Set(headers)].sort().reverse());
+  assert.equal(await page.locator('.whats-new-entry[data-run="335"] time').innerText(),'00:56 UK');
+  assert.equal(await page.locator('.whats-new-entry[data-run="335"]').evaluate(el=>{
+   while(el&&!el.matches('.whats-new-day'))el=el.previousElementSibling;
+   return el?.dataset.date;
+  }),'2026-10-24');
   assert.match(await page.locator('.whats-new-entry[data-run="806"]').innerText(),/four-digit Admin PIN/);
   assert.match(await page.locator('.whats-new-entry[data-run="807"]').innerText(),/detailed changelog/);
   await monthFilter.selectOption('2026-08');
@@ -1577,6 +1586,7 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('.whats-new-entry[data-run="4"]').innerText(),/every episode in a season/);
   await monthFilter.selectOption('');
   assert.deepEqual(await updateNumbers(),numbers);
+  assert.ok(await page.evaluate(()=>appHasOpenDraft()),'automatic refresh waits while reading release history');
   assert.equal(changelogRequests,0,'What’s New does not request technical workflow history');
   await page.locator('#close-whats-new').click();
   for(const theme of ['dark','light']){

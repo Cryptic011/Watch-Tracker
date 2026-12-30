@@ -11,7 +11,7 @@ let failureSummary=String(process.env.WATCHLOG_FAILURE_SUMMARY||'').slice(0,1200
 if(!/^[a-f0-9]{40}$/.test(sha||''))throw Error('Source deployment SHA is required');
 if(!/^\d+$/.test(runId)||!/^\d+$/.test(runNumber)||!/^\d+$/.test(runAttempt))throw Error('Source run ID, run number and run attempt are required');
 if(page){const site=new URL(page);if(site.protocol!=='https:')throw Error('Expected HTTPS deployment URL');}
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const sleep=ms=>new Promise(resolve=>{setTimeout(resolve,ms);});
 if(status==='success'&&page){
   const site=new URL(page);let ready=false,lastError='';
   for(let attempt=0;attempt<12;attempt++){

@@ -822,11 +822,11 @@
       item.status="Watched";
       completePlannedShow(item,previousStatus,updatedAt);
     }
-    const buttons=[...bulkDialog.querySelectorAll('[data-bulk-action]')];buttons.forEach(button=>button.disabled=true);
+    const buttons=[...bulkDialog.querySelectorAll('[data-bulk-action]')];buttons.forEach(button=>{button.disabled=true;});
     render();bulkStatus.textContent='Saving changes…';
     try{await persistLibrary(mediaItems,{background:true,precleaned:true});bulkDialog.close();showAppToast(`Updated ${ids.length} title(s) on this device. Cloud sync will complete automatically.`,"success");}
     catch(error){bulkStatus.textContent='Saving needs attention. Your changes remain open and will retry automatically.';}
-    finally{buttons.forEach(button=>button.disabled=false);}
+    finally{buttons.forEach(button=>{button.disabled=false;});}
   });
   let navigationRenderFrame=0;
   function scheduleNavigationRender(){

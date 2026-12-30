@@ -1,4 +1,4 @@
-import {publicHistory,publicChanges} from './whats-new.mjs';
+import {publicHistory,publicChanges,publicEntry} from './whats-new.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 const rows=execFileSync('git',['log','--topo-order','--format=%H%x09%cs%x09%s%x09%(trailers:key=Release-Notes,valueonly,separator=%x2C)%x09%(trailers:key=Whats-New,valueonly,separator=%x20)'],{encoding:'utf8'}).trim().split('\n');
@@ -47,7 +47,7 @@ if(cloudflareBuild){
   if(current){runNumber=current.run_number;runAttempt=current.run_attempt;}
 }
 for(const entry of commits){
-  const runs=workflowRuns.filter(run=>run.head_sha===entry.commit).map(run=>({workflowRunNumber:run.run_number,workflowRunAttempt:run.run_attempt,workflowRunId:run.id,status:run.conclusion||run.status})).sort((a,b)=>b.workflowRunNumber-a.workflowRunNumber||b.workflowRunAttempt-a.workflowRunAttempt);
+  const runs=workflowRuns.filter(run=>run.head_sha===entry.commit).map(run=>({workflowRunNumber:run.run_number,workflowRunAttempt:run.run_attempt,workflowRunId:run.id,pushedAt:run.created_at,manual:run.event==="workflow_dispatch",status:run.conclusion||run.status})).sort((a,b)=>b.workflowRunNumber-a.workflowRunNumber||b.workflowRunAttempt-a.workflowRunAttempt);
   if(entry===commits[0]&&runNumber&&!runs.length)runs.push({workflowRunNumber:runNumber,workflowRunAttempt:runAttempt,workflowRunId:Number(process.env.GITHUB_RUN_ID)||null,status:'in_progress'});
   if(runs.length){entry.workflowRuns=runs;entry.workflowRunNumber=runs[0].workflowRunNumber;entry.status=runs[0].status;}
 }
@@ -60,7 +60,9 @@ const whatsNew=publicHistory(archive,commits,publicNotes);
 if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_SHA===commits[0]?.commit&&runNumber){
   const current=commits[0];
   if(!whatsNew.some(entry=>entry.number===runNumber)){
-    whatsNew.push({number:runNumber,date:current.date,changes:publicChanges(current,publicNotes)});
+    const run=current.workflowRuns?.find(item=>item.workflowRunNumber===runNumber);
+    const pushedAt=run?.pushedAt||execFileSync('git',['log','-1','--format=%cI'],{encoding:'utf8'}).trim();
+    whatsNew.push(publicEntry(runNumber,current.date,publicChanges(current,publicNotes),pushedAt,run?.manual||process.env.GITHUB_EVENT_NAME==='workflow_dispatch'));
     whatsNew.sort((a,b)=>b.number-a.number);
   }
 }

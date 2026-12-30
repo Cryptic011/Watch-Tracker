@@ -210,7 +210,7 @@ test('Clearing a field to undefined removes its stored value',()=>{
 
 function autoSyncHarness(extra={}){
  const scheduled=[],statuses=[];
- const app=harness({cloudSyncTimer:null,cloudSyncInFlight:null,cloudSyncFailures:0,cloudSyncAuthBlocked:false,
+ const app=harness({syncDot:{classList:{contains:()=>false}},cloudSyncTimer:null,cloudSyncInFlight:null,cloudSyncFailures:0,cloudSyncAuthBlocked:false,
   navigator:{onLine:true},document:{visibilityState:'visible',addEventListener(){},querySelector(){return null;}},window:{addEventListener(){}},authPin:{value:''},authEmail:{value:''},isSignUp:false,cloudSyncLastActivity:0,cloudSyncIdleRounds:0,updateAuthMode(){},pauseDialogsForAuth(){},showAuth(){},showMessage(){},
   applyAccount(account){app.currentUser={id:account.id};},loadCacheRecord:async()=>app.cacheDB.records.get('library'),
   setSync:(text,state)=>statuses.push({text,state}),...extra});
@@ -508,4 +508,70 @@ test("Concurrent imports of the same new title preserve both devices' watch hist
  assert.deepEqual(copy(app.mediaItems[0].watchedEpisodes),{1:[1,3]});
  assert.equal(app.mediaItems[0].status,'Watched');
  assert.equal(app.mediaItems[0].notes,'Keep this note');
+});
+
+async function delayedStartup(){
+  const initial=[{id:'a',title:'A',notes:'before startup'}];
+  const db=memoryDB({library:{key:'library',userId:'account',items:initial,cloudItems:initial,cloudRevision:1,dirty:false}});
+  const {c}=signInHarness(db);
+  c.cloudSyncAuthBlocked=false;
+  const requested=Promise.withResolvers(),response=Promise.withResolvers();
+  const actions=[];
+  Object.assign(c,{
+    PIN_SESSION_KEY:'session',savedProfile:{email:'user@example.test',display_name:'User'},
+    safeReadJSON:()=>({account:{id:'account'},token:'token',revision:1}),loadProfile:async()=>c.savedProfile,
+    confirmedLibraryDeletes:new Set(),navigator:{onLine:true},setAuthScreenVisible(){},
+    pinApi:async()=>{requested.resolve();return response.promise;},
+    localStorage:{removeItem(){actions.push('remove');}},storePinSession(){actions.push('store');},
+    enterAccount:async items=>{actions.push('enter');c.mediaItems=items;}
+  });
+  vm.runInContext(declaration('restorePinSession'),c);
+  const done=c.restorePinSession();
+  await requested.promise;
+  return {c,done,response,actions};
+}
+
+test('Restoring a cached sign-in cannot replace a later session or erase its token',async()=>{
+  for(const expired of [false,true]){
+    const {c,done,response,actions}=await delayedStartup();
+    c.persistenceGeneration++;c.currentUser={id:'next'};c.cloudSessionToken='other';
+    c.mediaItems=[{id:'b',title:'Other account'}];
+    if(expired)response.reject(Object.assign(new Error('Expired'),{status:401}));
+    else response.resolve({account:{id:'account'},items:[{id:'old'}],revision:2});
+    assert.equal(await done,true,'startup must leave the active screen alone');
+    assert.equal(c.currentUser.id,'next');
+    assert.equal(c.cloudSessionToken,'other');
+    assert.equal(c.mediaItems[0].id,'b');
+    assert.deepEqual(actions,[]);
+  }
+});
+
+test('Startup keeps edits made while the first cloud read was pending, even on a network error',async()=>{
+  for(const failed of [false,true]){
+    const {c,done,response}=await delayedStartup();
+    c.localSaveSequence++;
+    c.mediaItems=[{id:'a',title:'A',notes:'written during startup'}];
+    if(failed)response.reject(new Error('Offline'));
+    else response.resolve({account:{id:'account'},items:[{id:'a',title:'A',notes:'stale'}],revision:1});
+    assert.equal(await done,true);
+    assert.equal(c.mediaItems[0].notes,'written during startup');
+  }
+});
+
+test('Startup accepts a matching session and restores its newer library',async()=>{
+  const {c,done,response,actions}=await delayedStartup();
+  response.resolve({account:{id:'account'},items:[{id:'a',title:'A',notes:'new'}],revision:2});
+  assert.equal(await done,true);
+  assert.equal(c.mediaItems[0].notes,'new');
+  assert.equal(c.cloudRevision,2);
+  assert.deepEqual(actions,['store','enter']);
+});
+
+test('An unchanged cloud read clears a stale offline warning after reconnect',async()=>{
+  const {app,statuses}=autoSyncHarness({
+    syncDot:{classList:{contains:name=>name==='warn'}},
+    pinApi:async()=>({account:{id:'account'},revision:0,unchanged:true})
+  });
+  assert.equal(await app.synchronizeCloudLibrary(),true);
+  assert.equal(statuses.at(-1).state,'ok');
 });

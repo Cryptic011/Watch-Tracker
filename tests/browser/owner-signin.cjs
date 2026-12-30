@@ -17,7 +17,7 @@ module.exports=async function checkOwnerSignIn(browser,base){
         'access-control-allow-headers':req.headers()['access-control-request-headers']||'content-type,x-watchlog-session'};
       const reply=(json,status=200)=>route.fulfill({headers,json,status});
       if(req.method()==='OPTIONS')return route.fulfill({headers,status:204,body:''});
-      if(new URL(req.url()).hostname==='api.github.com'){changelogRequests++;const run=(id,sha,n)=>({id,head_sha:sha,head_branch:'main',path:'.github/workflows/pages.yml',run_number:n,run_attempt:1,conclusion:'success',created_at:'2026-12-28T12:00:00Z',head_commit:{message:'Verified prior deployment '+n}});return reply({workflow_runs:[run(1,'a'.repeat(40),800),run(2,'b'.repeat(40),775)]});}
+      if(new URL(req.url()).hostname==='api.github.com'){changelogRequests++;const run=(id,sha,n)=>({id,head_sha:sha,head_branch:'main',path:'.github/workflows/pages.yml',run_number:n,run_attempt:1,conclusion:'success',created_at:'2026-10-23T23:56:13Z',head_commit:{message:'Verified prior deployment '+n}});return reply({workflow_runs:[run(1,'a'.repeat(40),800),run(2,'b'.repeat(40),775)]});}
       if(!req.url().includes('/functions/v1/watchlog-pin'))return reply({ok:true,enabled:false});
       const body=req.postDataJSON(),token=req.headers()['x-watchlog-session'];
       if(body.action==='login'){
@@ -83,6 +83,7 @@ module.exports=async function checkOwnerSignIn(browser,base){
     assert.match(await page.locator('#changelog-history-status').innerText(),/\d+ successful deployments/);
     assert.equal(await page.locator('.changelog-entry[data-commit-sha="'+('a'.repeat(40))+'"]').count(),1);
     assert.equal(await page.locator('.changelog-entry[data-commit-sha="'+('b'.repeat(40))+'"]').count(),1);
+    assert.match(await page.locator('.changelog-entry[data-commit-sha="'+('a'.repeat(40))+'"] .changelog-date').textContent(),/24 October 2026.*00:56 UK/);
     await page.locator('.changelog-entry summary').first().click();
     await page.evaluate(()=>{pushStatusesLoadedAt=0;return loadPushStatuses();});
     assert.equal(await page.locator('.changelog-entry').first().getAttribute('open'),'','status refresh preserves the expanded release');
