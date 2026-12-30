@@ -399,7 +399,7 @@
         setup.classList.toggle("hidden",result.configured===true);
         unlock.classList.toggle("hidden",result.configured!==true);
         heading.textContent=result.configured?"Admin verification":"Create your Admin PIN";
-        copy.textContent=result.configured?"Enter your separate six-digit Admin PIN. Verification expires after 20 minutes.":"Create a separate six-digit PIN. It is stored as a salted hash and is never saved on this device.";
+        copy.textContent=result.configured?"Enter your separate four-digit Admin PIN. Verification expires after 20 minutes.":"Create a separate four-digit PIN. It is stored as a salted hash and is never saved on this device.";
         if(input)input.value="";
       }
       return true;
@@ -451,7 +451,7 @@
   async function unlockAdmin(create=false){
     const input=$("admin-pin"),status=$("admin-lock-status"),button=create?$("admin-pin-setup"):$("admin-unlock");
     const pin=String(input?.value||"");
-    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly six digits.";return;}
+    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly four-digits.";return;}
     button.disabled=true;status.textContent=create?"Creating Admin PIN…":"Verifying…";
     try{
       if(create)await pinApi("admin_pin_setup",{pin});
@@ -468,7 +468,7 @@
   $("admin-lock-now")?.addEventListener("click",()=>{clearTimeout(adminLockTimer);adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-pin")?.focus();});
   $("admin-change-pin")?.addEventListener("click",async()=>{
     const input=$("admin-new-pin"),status=$("admin-pin-change-status"),pin=String(input?.value||"");
-    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly six digits.";return;}
+    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly four-digits.";return;}
     const button=$("admin-change-pin");button.disabled=true;status.textContent="Changing Admin PIN…";
     try{
       const result=await pinApi("admin_pin_change",{adminToken,pin});
