@@ -6,7 +6,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
-const migration=fs.readFileSync(path.join(root,"supabase/migrations/20261210012200_revoke_legacy_watchlog_client_grants.sql"),"utf8");
+const migration=fs.readFileSync(path.join(root,"supabase/migrations/20261230002132_revoke_legacy_watchlog_client_grants.sql"),"utf8");
 
 test("legacy client tables retain only RLS-governed authenticated CRUD privileges",async()=>{
  const db=new PGlite();

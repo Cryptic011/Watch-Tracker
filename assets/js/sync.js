@@ -417,6 +417,12 @@
       try{
         const result=await pinApi("save",{},outgoing.token,requestBody);
         await acknowledgeCloudSnapshot(snapshot,outgoing,result);
+        // A save from another tab or a reconnect counts as activity even
+        // without a pointer event. Keep polling promptly for follow-up edits.
+        if(activePersistenceContext(snapshot)){
+          cloudSyncIdleRounds=0;
+          cloudSyncLastActivity=Date.now();
+        }
         return result;
       }catch(error){
         if(error?.code==="library_safety_block"&&Array.isArray(error.items)&&Number.isSafeInteger(Number(error.revision))&&attempt<2){
@@ -689,7 +695,7 @@
         // Saves can advance the revision while a read is in flight.
         if(Number(result.revision)<cloudRevision)return true;
         const conflicts=detectSyncConflicts(cloudBaseItems,mediaItems,result.items);
-        cloudSyncIdleRounds=0;
+        cloudSyncIdleRounds=0;cloudSyncLastActivity=Date.now();
         let merged;
         // A save started while preserving drafts must also be included in the rebase.
         let latest;
@@ -1072,6 +1078,7 @@
   async function clearUserState(){confirmedLibraryDeletes.clear();clearTimeout(cloudSyncTimer);cloudSyncTimer=null;cloudSyncAuthBlocked=false;persistenceGeneration++;mediaItems=[];currentProfile=null;currentUser=null;scheduleMetadataMaintenance();cloudSyncIdleRounds=0;cloudSyncLastActivity=0;cloudSessionToken="";queuedLocalSnapshot=null;queuedCloudSnapshot=null;latestLocalSnapshot=null;lastLocalLibraryJSON="";lastCloudLibraryJSON="";lastLocalAccountId="";lastCloudAccountId="";cloudBaseItems=[];cloudRevision=0;localSaveSequence=0;notificationTestSettings?.classList.add("hidden");document.getElementById("library-save-status")?.classList.add("hidden");setBackgroundReminderStatus("Sign in to manage background reminders.");if(cacheDB){try{cacheDB.close();}catch(_){}}cacheDB=null;render();}
   let statusPreviewTimer;
   function setAuthScreenVisible(visible){
+    if(visible)resetAdminAccess();
     // A cached sign-in can render again when the cloud responds.
     const starting=!visible&&!authScreen.classList.contains("hidden");
     if(visible||starting){

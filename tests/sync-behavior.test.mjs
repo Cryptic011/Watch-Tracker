@@ -51,6 +51,7 @@ function harness(extra={}){
   const context=vm.createContext({
     console:{warn(){},error(){}},structuredClone,setTimeout,clearTimeout,AbortController,window:{},
     currentUser:{id:"account"},cloudSessionToken:"token",persistenceGeneration:1,
+    cloudSyncIdleRounds:0,cloudSyncLastActivity:0,
     localSaveSequence:0,LOCAL_WRITER_ID:'test-tab',cacheDB:null,cloudBaseItems:[],cloudRevision:0,mediaItems:[],
     latestLocalSnapshot:null,queuedLocalSnapshot:null,queuedCloudSnapshot:null,
     localSaveInFlight:null,cloudSaveInFlight:null,lastCloudAccountId:"",lastLocalAccountId:"",
@@ -217,6 +218,17 @@ function autoSyncHarness(extra={}){
  app.scheduleCloudSync=delay=>scheduled.push(delay);
  return {app,scheduled,statuses};
 }
+
+test('A confirmed save restores foreground polling after idle backoff without a tap',async()=>{
+ const {app}=autoSyncHarness({cloudSyncIdleRounds:3,cacheDB:memoryDB({}),pinApi:async()=>({ok:true,revision:1})});
+ assert.equal(app.cloudSyncPollDelay(),60000);
+ const snapshot=app.createLibrarySnapshot([{id:'s',title:'Show'}]);
+ await app.uploadCloudLibrary(snapshot);
+ assert.equal(app.cloudSyncIdleRounds,0);
+ assert.equal(app.cloudSyncPollDelay(),10000);
+ app.cloudSyncLastActivity=0;app.cloudSyncIdleRounds=3;
+ assert.equal(app.cloudSyncPollDelay(),60000);
+});
 
 test('An automatic pull merges edits made during the read and persists the new cloud baseline',async()=>{
  const base=[{id:'s',title:'Show',notes:'before',watchedEpisodes:{1:[1]}}],remote=[{...base[0],watchedEpisodes:{1:[1,3]}}];

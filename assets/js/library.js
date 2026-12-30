@@ -406,27 +406,6 @@
     button.remove();return false;
   });
   bottomTabs.style.setProperty("--tab-count",tabBtns.length);
-  // Position the indicator directly over the selected grid track. Using
-  // the selected button's measured coordinate avoids fractional transform
-  // rounding differences between browser layout engines.
-  function syncTabIndicatorGeometry(){
-    if(!tabIndicator||!tabBtns.length||!bottomTabs.isConnected)return;
-    const dockRect=bottomTabs.getBoundingClientRect();
-    const active=tabBtns.find(button=>button.getAttribute("aria-current")==="page")||tabBtns[0];
-    const activeRect=active.getBoundingClientRect();
-    if(!dockRect.width||!activeRect.width)return;
-    tabIndicator.style.setProperty("--tab-indicator-left",
-      (activeRect.left-dockRect.left-bottomTabs.clientLeft)+"px");
-    tabIndicator.style.setProperty("--tab-indicator-width",activeRect.width+"px");
-    bottomTabs.style.setProperty("--tab-position",tabBtns.indexOf(active));
-  }
-  syncTabIndicatorGeometry();
-  if(typeof ResizeObserver!=="undefined"){
-    const tabIndicatorResizeObserver=new ResizeObserver(syncTabIndicatorGeometry);
-    tabIndicatorResizeObserver.observe(bottomTabs);
-    tabBtns.forEach(button=>tabIndicatorResizeObserver.observe(button));
-  }
-  window.addEventListener("resize",syncTabIndicatorGeometry,{passive:true});
   const navigationMotionPreference=window.matchMedia("(prefers-reduced-motion: reduce)");
   let libraryTypeAnimation=null;
   function updateLibraryTypeSelection(category,forceMotion=false){
@@ -496,7 +475,8 @@
       button.classList.toggle("active",selected);
       if(selected)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
     });
-    syncTabIndicatorGeometry();
+    // The indicator shares the active grid track throughout dock resizing.
+    bottomTabs.style.setProperty("--tab-position",index);
     tabIndicator.style.transform="";
     return true;
   }

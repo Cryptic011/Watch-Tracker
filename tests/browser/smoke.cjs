@@ -69,7 +69,14 @@ const server=http.createServer((req,res)=>{
     if(body.action==='uk_availability'&&body.title==='Dune: Part Three')data={ok:true,state:'none',providers:[]};
     if(body.action==='episode_artwork')data={ok:true,state:'ready',artworkPolicy:'publisher-labelled-posters-v2',episodeImages:body.tvmazeShowId==='12'?{1:{1:'https://wwwimage-us.pplusstatic.com/episode-poster.jpg'}}:{}};
     if(body.action==='recommendations'){recommendationRequests.push(body);data={ok:true,results:[{title:'Library recommendation',format:'Series',source:'tvmaze',tvmazeId:'14',posterUrl:'https://static.tvmaze.com/recommendation.jpg',reason:'Like Test Series'}]};}
-    if(['login','load'].includes(body.action)){loads++;data={ok:true,account,items,revision,sessionToken:'test-token'};}
+    if(['login','load'].includes(body.action)){
+     loads++;
+     // Match the live revision check so a timer firing during a temporary
+     // layout fixture cannot turn it into an edit to the mocked account.
+     data=body.action==='load'&&body.knownRevision===revision
+       ?{ok:true,account,revision,unchanged:true}
+       :{ok:true,account,items,revision,sessionToken:'test-token'};
+    }
     if(body.action==='catalog_search'){catalogQueries.push(String(body.query||'').toLowerCase());data={ok:true,results:[
      {title:'Browser Test Film',format:'Film',source:'imdb',imdbId:'tt1234567',year:'2020',posterUrl:'https://m.media-amazon.com/test.jpg',description:'A detective uncovers a mystery in a quiet coastal town. '.repeat(8)},
      {title:'Browser Test Series',format:'Series',source:'tvmaze',tvmazeId:'12',imdbId:'tt7654321',year:'2021',description:'Investigators work together to solve difficult cases.'},
@@ -151,7 +158,15 @@ const server=http.createServer((req,res)=>{
    },type);
   };
   const openSavedShows=async()=>{await openCategory('Series');await page.locator('[data-saved-shows]').click();await page.locator('[data-gallery-manage]').waitFor({state:'visible'});};
-  const openRecurring=async()=>{await page.locator('[data-tab="calendar"]').click();const scheduleDock=page.locator('#calendar-view-navigation');await scheduleDock.waitFor({state:'visible'});assert.equal(await scheduleDock.locator('[data-schedule-open="calendar"]').isVisible(),true,'Month menu option is visible in the secondary bar above main navigation');assert.equal(await scheduleDock.locator('[data-schedule-open="recurring"]').isVisible(),true,'Recurring menu option is visible in the secondary bar above main navigation');assert.ok(await page.evaluate(()=>{const menu=document.querySelector('#calendar-view-navigation').getBoundingClientRect(),main=document.querySelector('.bottom-tabs').getBoundingClientRect();return menu.bottom<=main.top;}),'Calendar menu bar is positioned above the main navigation');
+  const openRecurring=async()=>{
+   // Scrolling to a poster can leave the active tab collapsed. Restore the
+   // starting position before measuring the expanded Month / Recurring bar.
+   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+   await page.waitForFunction(()=>!document.querySelector('.bottom-tabs').classList.contains('is-collapsed'));
+   await page.locator('[data-tab="calendar"]').click();
+   const scheduleDock=page.locator('#calendar-view-navigation');await scheduleDock.waitFor({state:'visible'});
+   await scheduleDock.evaluate(menu=>Promise.all(menu.getAnimations().map(animation=>animation.finished)));
+   assert.equal(await scheduleDock.locator('[data-schedule-open="calendar"]').isVisible(),true,'Month menu option is visible in the secondary bar above main navigation');assert.equal(await scheduleDock.locator('[data-schedule-open="recurring"]').isVisible(),true,'Recurring menu option is visible in the secondary bar above main navigation');assert.ok(await page.evaluate(()=>{const menu=document.querySelector('#calendar-view-navigation').getBoundingClientRect(),main=document.querySelector('.bottom-tabs').getBoundingClientRect();return menu.bottom<=main.top;}),'Calendar menu bar is positioned above the main navigation');
   if(engine.name()==='chromium'){
    await page.mouse.move(350,500);await page.mouse.wheel(0,700);
    await page.waitForFunction(()=>document.querySelector('.bottom-tabs')?.classList.contains('is-collapsed')&&document.querySelector('.bottom-tabs')?.classList.contains('is-calendar-schedule')&&document.querySelector('#calendar-view-navigation')?.classList.contains('is-nav-collapsed'));
@@ -1475,7 +1490,21 @@ const server=http.createServer((req,res)=>{
     if(tab==='collection'){
      const typeDock=await page.locator('#library-entry').boundingBox();
      assert.ok(Math.abs(typeDock.x+typeDock.width/2-geometry.centre)<1,'Shows and Films are centred above the shared dock');
-     const collapsed=await page.evaluate(async()=>{const nav=document.querySelector('.bottom-tabs'),menu=document.querySelector('#library-entry');nav.classList.add('is-collapsed');await new Promise(resolve=>setTimeout(resolve,400));const a=menu.getBoundingClientRect(),b=nav.getBoundingClientRect();const result={bottomDelta:Math.abs(a.bottom-b.bottom),leftDelta:Math.abs(a.left-b.right-12),rightDelta:Math.abs(a.right-innerWidth+16),visible:getComputedStyle(menu).visibility==='visible'&&getComputedStyle(menu).opacity!=='0'};nav.classList.remove('is-collapsed');return result;});
+     const collapsed=await page.evaluate(async()=>{
+      const nav=document.querySelector('.bottom-tabs'),menu=document.querySelector('#library-entry');
+      const settle=async()=>{
+       await new Promise(requestAnimationFrame);
+       await Promise.all([...nav.getAnimations(),...menu.getAnimations()].map(animation=>animation.finished));
+      };
+      // Sample both endpoints of the simulated scroll, regardless of frame rate.
+      nav.classList.add('is-collapsed');
+      await settle();
+      const a=menu.getBoundingClientRect(),b=nav.getBoundingClientRect();
+      const result={bottomDelta:Math.abs(a.bottom-b.bottom),leftDelta:Math.abs(a.left-b.right-12),rightDelta:Math.abs(a.right-innerWidth+16),visible:getComputedStyle(menu).visibility==='visible'&&getComputedStyle(menu).opacity!=='0'};
+      nav.classList.remove('is-collapsed');
+      await settle();
+      return result;
+     });
      assert.ok(collapsed.bottomDelta<2&&collapsed.leftDelta<2&&collapsed.rightDelta<2&&collapsed.visible,'Shows / Films switcher aligns beside the visible Home icon when the main dock collapses: '+JSON.stringify(collapsed));
     }else if(tab==='settings')await assertSettingsOnly();
    }

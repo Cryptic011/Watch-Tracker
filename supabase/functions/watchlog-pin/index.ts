@@ -201,12 +201,32 @@ async function isMaintenanceAdmin(accountId: string) {
 }
 
 async function validAdminSession(accountId: string, token: string) {
-  if (!token || token.length < 32) return false;
+  if (!token || token.length < 32 || !await isMaintenanceAdmin(accountId)) return false;
   const tokenHash = await sha256(token);
   const { data, error } = await db.from("watchlog_admin_sessions")
     .select("token_hash").eq("token_hash", tokenHash)
     .eq("owner_account_id", accountId).gt("expires_at", new Date().toISOString()).maybeSingle();
   return !error && Boolean(data);
+}
+
+async function issueAdminSession(
+  session: {accountId:string;tokenHash:string},
+  proof: {expectedHash:string;verified:boolean} | {previous:string;newHash:string;newSalt:string}
+) {
+  const token=randomToken();
+  const {data,error}=await db.rpc("watchlog_admin_session",{
+    p_owner:session.accountId,p_login:session.tokenHash,p_token:await sha256(token),
+    p_expected_hash:"expectedHash" in proof?proof.expectedHash:null,
+    p_verified:"verified" in proof?proof.verified:false,
+    p_previous:"previous" in proof?proof.previous:null,
+    p_new_hash:"newHash" in proof?proof.newHash:null,
+    p_new_salt:"newSalt" in proof?proof.newSalt:null
+  });
+  if(error)throw error;
+  if(data?.code==="locked")return json({error:"Admin access is locked for 15 minutes.",code:"locked"},429);
+  if(data?.code==="invalid_pin")return json({error:"Incorrect Admin PIN.",code:"invalid_pin"},401);
+  if(!data?.ok)return json({error:"Admin verification expired. Unlock Admin again.",code:"admin_locked"},403);
+  return json({ok:true,adminToken:token,expiresAt:data.expiresAt});
 }
 
 async function createSession(accountId: string) {
@@ -426,8 +446,8 @@ async function handleRequest(req: Request) {
       const {data:credential,error:credentialError}=await db.from("watchlog_admin_credentials").select("*").eq("singleton",true).maybeSingle();
       if(credentialError)throw credentialError;
       if(action==="admin_pin_status")return json({ok:true,configured:Boolean(credential),locked:Boolean(credential?.locked_until&&new Date(credential.locked_until).getTime()>Date.now())});
-      const pin=String(body.pin||"");
-      if(!/^\d{6}$/.test(pin))return json({error:"Admin PIN must contain exactly 6 digits.",code:"invalid_pin"},400);
+      const pin=body.pin;
+      if(typeof pin!=="string"||!validPin(pin))return json({error:"Admin PIN must contain exactly 4 digits.",code:"invalid_pin"},400);
       if(action==="admin_pin_setup"){
         if(credential)return json({error:"Admin PIN is already configured. Verify it instead.",code:"already_configured"},409);
         const salt=crypto.getRandomValues(new Uint8Array(16)),pinHash=await derivePin(pin,salt);
@@ -442,48 +462,25 @@ async function handleRequest(req: Request) {
         return json({error:"Admin access is temporarily locked. Try again later.",code:"locked",retryAfter},429);
       }
       const candidate=await derivePin(pin,unb64(credential.pin_salt));
-      if(!safeEqual(candidate,credential.pin_hash)){
-        const attempts=Number(credential.failed_attempts||0)+1,locked=attempts>=5;
-        await db.from("watchlog_admin_credentials").update({failed_attempts:locked?0:attempts,locked_until:locked?new Date(Date.now()+15*60*1000).toISOString():null,updated_at:new Date().toISOString()}).eq("singleton",true);
-        await db.from("watchlog_admin_audit").insert({owner_account_id:session.accountId,action:"admin_pin_failed",detail:{locked}});
-        return json({error:locked?"Five incorrect admin PIN attempts. Access is locked for 15 minutes.":"Incorrect admin PIN.",code:locked?"locked":"invalid_pin"},locked?429:401);
-      }
-      const token=randomToken(),tokenHash=await sha256(token),expiresAt=new Date(Date.now()+20*60*1000).toISOString();
-      await db.from("watchlog_admin_credentials").update({failed_attempts:0,locked_until:null,updated_at:new Date().toISOString()}).eq("singleton",true);
-      await db.from("watchlog_admin_sessions").delete().eq("owner_account_id",session.accountId).lt("expires_at",new Date().toISOString());
-      const {error}=await db.from("watchlog_admin_sessions").insert({token_hash:tokenHash,owner_account_id:session.accountId,expires_at:expiresAt});
-      if(error)throw error;
-      await db.from("watchlog_admin_audit").insert({owner_account_id:session.accountId,action:"admin_unlocked",detail:{}});
-      return json({ok:true,adminToken:token,expiresAt});
+      return await issueAdminSession(session,{expectedHash:credential.pin_hash,verified:safeEqual(candidate,credential.pin_hash)});
     }
 
     if (action === "admin_pin_change") {
       if (!(await validAdminSession(session.accountId,String(body.adminToken||"")))) return json({error:"Admin verification expired. Unlock Admin again.",code:"admin_locked"},403);
-      const pin=String(body.pin||"");
-      if(!/^\d{6}$/.test(pin))return json({error:"Admin PIN must contain exactly 6 digits.",code:"invalid_pin"},400);
+      const pin=body.pin;
+      if(typeof pin!=="string"||!validPin(pin))return json({error:"Admin PIN must contain exactly 4 digits.",code:"invalid_pin"},400);
       const salt=crypto.getRandomValues(new Uint8Array(16)),pinHash=await derivePin(pin,salt);
-      const {error}=await db.from("watchlog_admin_credentials").update({pin_salt:b64(salt),pin_hash:pinHash,failed_attempts:0,locked_until:null,updated_at:new Date().toISOString()}).eq("singleton",true).eq("owner_account_id",session.accountId);
-      if(error)throw error;
-      await db.from("watchlog_admin_sessions").delete().eq("owner_account_id",session.accountId);
-      const token=randomToken(),tokenHash=await sha256(token),expiresAt=new Date(Date.now()+20*60*1000).toISOString();
-      const {error:sessionError}=await db.from("watchlog_admin_sessions").insert({token_hash:tokenHash,owner_account_id:session.accountId,expires_at:expiresAt});
-      if(sessionError)throw sessionError;
-      await db.from("watchlog_admin_audit").insert({owner_account_id:session.accountId,action:"admin_pin_changed",detail:{}});
-      return json({ok:true,adminToken:token,expiresAt});
+      return await issueAdminSession(session,{previous:await sha256(body.adminToken),newHash:pinHash,newSalt:b64(salt)});
     }
 
     if (action === "admin_dashboard") {
       if (!(await validAdminSession(session.accountId,String(body.adminToken||"")))) return json({error:"Admin verification expired. Unlock Admin again.",code:"admin_locked"},403);
-      const [{data:accounts,error:accountsError,count:accountCount},{data:libraries,error:librariesError},{data:sessions,error:sessionsError},{data:audit,error:auditError}] = await Promise.all([
-        db.from("watchlog_pin_accounts").select("id,email,display_name,created_at",{count:"exact"}).order("created_at",{ascending:false}).limit(100),
-        db.from("watchlog_pin_library").select("account_id,items,revision,updated_at"),
-        db.from("watchlog_pin_sessions").select("account_id").gt("expires_at",new Date().toISOString()),
+      const [summary,audit]=await Promise.all([
+        db.rpc("watchlog_admin_summary"),
         db.from("watchlog_admin_audit").select("action,detail,created_at").eq("owner_account_id",session.accountId).order("created_at",{ascending:false}).limit(30)
       ]);
-      if(accountsError||librariesError||sessionsError||auditError)throw accountsError||librariesError||sessionsError||auditError;
-      const libraryByAccount=new Map((libraries||[]).map(row=>[row.account_id,row]));
-      const users=(accounts||[]).map(account=>{const library=libraryByAccount.get(account.id);return {id:account.id,email:account.email,displayName:account.display_name,createdAt:account.created_at,titleCount:Array.isArray(library?.items)?library.items.length:0,revision:Number(library?.revision||0),lastSync:library?.updated_at||null,activeSessions:(sessions||[]).filter(row=>row.account_id===account.id).length};});
-      return json({ok:true,stats:{accounts:Number(accountCount||0),titles:(libraries||[]).reduce((sum,row)=>sum+(Array.isArray(row.items)?row.items.length:0),0),activeSessions:(sessions||[]).length,accountsShown:users.length},health:{api:"Operational",database:"Operational"},users,audit:audit||[]});
+      if(summary.error||audit.error)throw summary.error||audit.error;
+      return json({ok:true,...summary.data,health:{api:"Operational",database:"Operational"},audit:audit.data||[]});
     }
 
     if (action === "admin_revoke_sessions") {

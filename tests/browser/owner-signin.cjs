@@ -6,6 +6,7 @@ module.exports=async function checkOwnerSignIn(browser,base){
     const owner={id:'owner',email:'owner@example.test',displayName:'Robert Test'};
     const other={id:'other',email:'other@example.test',displayName:owner.displayName};
     const attempts=[],errors=[];
+    let adminPin='',adminToken='',created=0;
     const page=await context.newPage();
     page.setDefaultTimeout(10000);
     page.on('pageerror',error=>errors.push(error.message));
@@ -25,7 +26,24 @@ module.exports=async function checkOwnerSignIn(browser,base){
         return reply({ok:true,account,items:[],revision:0,sessionToken:account.id});
       }
       if(body.action==='load')return reply({ok:true,account:token===owner.id?owner:other,items:[],revision:0});
-      if(body.action==='maintenance_admin_status')return token===owner.id?reply({ok:true,canManage:true}):reply({code:'forbidden'},403);
+      if(body.action.startsWith('admin_')||body.action==='maintenance_admin_status'){
+        if(token!==owner.id)return reply({code:'forbidden'},403);
+        if(body.action==='admin_pin_status')return reply({ok:true,configured:!!adminPin,locked:false});
+        if(body.action==='admin_pin_setup'){
+          created++;
+          if(adminPin)return reply({code:'already_configured'},409);
+          adminPin=body.pin;return reply({ok:true,configured:true});
+        }
+        if(body.action==='admin_pin_verify'||body.action==='admin_pin_change'){
+          if(body.action==='admin_pin_change'&&adminToken&&body.adminToken===adminToken)adminPin=body.pin;
+          if(body.pin!==adminPin)return reply({error:'Incorrect Admin PIN.',code:'invalid_pin'},401);
+          adminToken+='unlocked';
+          return reply({ok:true,adminToken,expiresAt:new Date(Date.now()+1200000).toISOString()});
+        }
+        if(!adminToken||body.adminToken!==adminToken)return reply({code:'admin_locked'},403);
+        if(body.action==='admin_dashboard')return reply({ok:true,stats:{accounts:2,titles:13,activeSessions:1},users:[other],audit:[]});
+        if(body.action==='maintenance_admin_status')return reply({ok:true,maintenance:false,message:'Test message'});
+      }
       return reply({ok:true,results:[]});
     });
     const email=page.locator('#auth-email'),pin=page.locator('#auth-pin'),submit=page.locator('#auth-submit');
@@ -41,10 +59,37 @@ module.exports=async function checkOwnerSignIn(browser,base){
     };
     await page.goto(base);
     await email.fill(owner.email);await login();
+    await page.locator('.bottom-tabs [data-tab="settings"]').click();
+    await page.locator('#admin-settings-button').click();
+    const adminInput=page.locator('#admin-pin');
+    await adminInput.fill('012');
+    await page.locator('#admin-pin-setup').click();
+    assert.match(await page.locator('#admin-lock-status').innerText(),/four digits/);
+    assert.equal(created,0);
+    await adminInput.fill('0123');
+    await page.locator('#admin-pin-setup').click();
+    await page.locator('#admin-system-health').getByText('Operational').waitFor();
+    assert.equal(adminPin,'0123');
+    assert.equal(await page.locator('#admin-stat-titles').innerText(),'13');
+    await page.locator('#admin-new-pin').fill('4567');
+    await page.locator('#admin-change-pin').click();
+    await page.locator('#admin-pin-change-status').getByText(/Admin PIN changed/).waitFor();
+    assert.equal(adminPin,'4567');
+    await page.locator('#admin-lock-now').click();
+    await page.locator('#admin-unlock').waitFor();
+    assert.equal(await page.locator('#admin-users-list').textContent(),'');
+    assert.equal(await adminInput.inputValue(),'');
+    await adminInput.fill('0123');await adminInput.press('Enter');
+    await page.locator('#admin-lock-status').getByText('Incorrect Admin PIN.').waitFor();
+    await adminInput.fill('4567');await adminInput.press('Enter');
+    await page.locator('#admin-system-health').getByText('Operational').waitFor();
+    assert.equal(created,1);
     await page.evaluate(()=>noteCloudSyncFailure({status:401},{
       accountId:String(currentUser.id),token:cloudSessionToken,generation:persistenceGeneration
     }));
     await page.getByRole('heading',{name:'Welcome back, Robert'}).waitFor();
+    assert.equal(await page.locator('#admin-users-list').textContent(),'');
+    assert.equal(await page.evaluate(()=>adminToken),'');
     assert.equal(await email.inputValue(),'','session expiry must not repopulate the hidden email');
     await page.locator('#forgot-pin').click();
     assert.equal(await page.locator('#recover-email').inputValue(),'','recovery after expiry keeps the owner address private');
@@ -77,7 +122,10 @@ module.exports=async function checkOwnerSignIn(browser,base){
     assert.equal(await email.inputValue(),'');
     assert.equal(await pin.inputValue(),'');
     assert.equal(await hint(),null);
-    await email.fill(other.email);await login();await logout();
+    await email.fill(other.email);await login();
+    await page.locator('.bottom-tabs [data-tab="settings"]').click();
+    assert.equal(await page.locator('#admin-settings-button').isVisible(),false);
+    await logout();
     assert.equal(await email.isVisible(),true);
     assert.equal(await hint(),null,'a matching display name does not grant the shortcut');
     await page.reload();await email.waitFor();

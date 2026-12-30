@@ -12,7 +12,7 @@ test('all applied Supabase migrations are present and byte-for-byte ledger-verif
  const actual=fs.readdirSync(migrationDir).filter(name=>name.endsWith('.sql')).sort();
  const applied=new Map(ledger.entries.map(entry=>[path.basename(entry.path),entry]));
  const latestApplied=Math.max(...ledger.entries.map(entry=>Number(path.basename(entry.path).slice(0,14))));
- assert.equal(ledger.entries.length,20);
+ assert.equal(ledger.entries.length,24);
  const versions=new Set();
  for(const filename of actual){
   assert.match(filename,/^\d{14}_.+\.sql$/);

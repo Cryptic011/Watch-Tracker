@@ -1,6 +1,6 @@
 {
   "source": "Supabase production migration ledger",
-  "verified_at": "2026-12-10",
+  "verified_at": "2026-12-30",
   "entries": [
     {
       "path": "20260825184612_watchlog_multiuser_auth_and_library.sql",
@@ -81,6 +81,22 @@
     {
       "path": "20261208205208_index_passkey_challenge_account.sql",
       "blob_sha": "ad595ede473a13e0f0c0bfebd8092188a6a24371"
+    },
+    {
+      "path": "20261229224755_atomic_pin_session_issuance.sql",
+      "blob_sha": "0977578b14bc06e6b432c66a7c8a93fd6e1f3a1a"
+    },
+    {
+      "path": "20261230000927_admin_console.sql",
+      "blob_sha": "5184474656788f8b6af89c31f776d8a92afdf77b"
+    },
+    {
+      "path": "20261230002132_revoke_legacy_watchlog_client_grants.sql",
+      "blob_sha": "6ec505fe475c067416f039db9b722624e40b24ba"
+    },
+    {
+      "path": "20261230002651_admin_sessions_and_summary.sql",
+      "blob_sha": "88af7b3b39db9aa36fa91f28395988a9cd7bb51c"
     }
   ]
 }
