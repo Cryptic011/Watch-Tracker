@@ -427,7 +427,7 @@ async function handleRequest(req: Request) {
       if(credentialError)throw credentialError;
       if(action==="admin_pin_status")return json({ok:true,configured:Boolean(credential),locked:Boolean(credential?.locked_until&&new Date(credential.locked_until).getTime()>Date.now())});
       const pin=String(body.pin||"");
-      if(!/^\\d{6}$/.test(pin))return json({error:"Admin PIN must contain exactly 6 digits.",code:"invalid_pin"},400);
+      if(!/^\d{6}$/.test(pin))return json({error:"Admin PIN must contain exactly 6 digits.",code:"invalid_pin"},400);
       if(action==="admin_pin_setup"){
         if(credential)return json({error:"Admin PIN is already configured. Verify it instead.",code:"already_configured"},409);
         const salt=crypto.getRandomValues(new Uint8Array(16)),pinHash=await derivePin(pin,salt);
