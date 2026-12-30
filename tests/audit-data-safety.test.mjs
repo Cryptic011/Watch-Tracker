@@ -229,3 +229,16 @@ test('A late episode lookup only completes the original Planned to Watched save 
   assert.deepEqual(copy(c.mediaItems[0].watchedEpisodes),edited?{}:{1:[1,3]});
  }
 });
+
+test('Quick viewing status validates choices, preserves progress, and rolls back a failed save',async()=>{
+ const base={id:'series',type:'Series',status:'Watching',date:'2026-09-01',watchedEpisodes:{1:[1,3]},notes:'Keep notes',updatedAt:'before'};
+ let writes=0,fail=false,completed=0;
+ const c=load(['saveTitleViewingStatus'],{mediaItems:[structuredClone(base)],episodeLogBusy:new Set(),persistenceGeneration:1,
+   nowISO:()=> '2026-12-30T01:00:00Z',localISODate:()=> '2026-12-30',completePlannedShow(item,prior){if(prior==='Planned'&&item.status==='Watched')completed++;},
+   persistLibrary:async()=>{writes++;if(fail)throw Error('offline');},render(){},showAppToast(){}});
+ assert.equal(await c.saveTitleViewingStatus('series','invalid'),false);assert.equal(writes,0);
+ assert.equal(await c.saveTitleViewingStatus('series','Paused'),true);assert.equal(c.mediaItems[0].status,'Paused');assert.deepEqual(copy(c.mediaItems[0].watchedEpisodes),base.watchedEpisodes);assert.equal(c.mediaItems[0].notes,base.notes);
+ assert.equal(await c.saveTitleViewingStatus('series','Paused'),true);assert.equal(writes,1);
+ fail=true;assert.equal(await c.saveTitleViewingStatus('series','Dropped'),false);assert.equal(c.mediaItems[0].status,'Paused');assert.equal(c.episodeLogBusy.size,0);
+ fail=false;await c.saveTitleViewingStatus('series','Planned');await c.saveTitleViewingStatus('series','Watched');assert.equal(completed,1);assert.equal(c.mediaItems[0].date,'2026-12-30');
+});

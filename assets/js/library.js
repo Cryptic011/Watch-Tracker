@@ -253,6 +253,19 @@
     catch(error){console.error(error);const currentIndex=mediaItems.findIndex(row=>String(row.id)===key);if(currentIndex>=0)mediaItems[currentIndex]=original;alert("That season could not be saved. Please try again.");}
     finally{episodeLogBusy.delete(key);render();}
   }
+  async function saveTitleViewingStatus(id,status){
+    if(!["Watched","Watching","Planned","Paused","Dropped"].includes(status))return false;
+    const key=String(id);if(episodeLogBusy.has(key)){showAppToast("Wait for the episode change to finish.","warn");return false;}
+    const index=mediaItems.findIndex(row=>String(row.id)===key),previous=mediaItems[index];if(!previous)return false;
+    const previousStatus=previous.status==="Saved"?"Planned":previous.status||"Planned";
+    if(previousStatus===status)return true;
+    const generation=persistenceGeneration,updatedAt=nowISO(),updated={...previous,status,updatedAt,date:status==="Watched"?localISODate():(previous.date||localISODate())};
+    completePlannedShow(updated,previousStatus,updatedAt);
+    episodeLogBusy.add(key);mediaItems[index]=updated;
+    try{await persistLibrary(mediaItems,{background:true,precleaned:true});if(generation===persistenceGeneration){render();showAppToast(`Viewing status changed to ${status}.`,"success");}return true;}
+    catch(error){if(generation===persistenceGeneration){const currentIndex=mediaItems.findIndex(row=>String(row.id)===key);if(currentIndex>=0&&mediaItems[currentIndex]===updated)mediaItems[currentIndex]=previous;render();showAppToast("Viewing status could not be saved. Please retry.","warn");}return false;}
+    finally{episodeLogBusy.delete(key);}
+  }
   async function saveTitleNotes(id,notes,changes={}){
     const index=mediaItems.findIndex(row=>String(row.id)===String(id));if(index<0)return false;
     const previous=mediaItems[index],updated={...previous,...changes,updatedAt:nowISO()};
@@ -712,7 +725,7 @@
     return{dashboardOnly,preparedRows:true,showsOverview:overview,showsRoot:$("library-shows"),showEvents:items=>calendarWindowEvents(items),added:recentAdditionTime,features:$("library-features"),filter:activeFilter,includes:typeof libraryScopeIncludes==="function"?libraryScopeIncludes:null,organise:typeof saveTitleOrganisation==="function"?saveTitleOrganisation:null,lists:typeof openTitleLists==="function"?openTitleLists:null,navigate:typeof recordAppNavigation==="function"?recordAppNavigation:null,manage:openBulkManage,upcoming:upcomingSortInfo,next:nextWatchEpisode,last:(item,watched)=>isEpisodeTrackable(item)?lastLoggedEpisode(item,watched):null,released:item=>releasedEpisodeMap(item),watched:watchedEpisodeMap,toggleEpisode:toggleEpisodeWatched,toggleSeason:toggleSeasonWatched,refreshEpisodes:(item,force=false)=>{
       if(!currentUser||!navigator.onLine||!isEpisodeTrackable(item)||(!force&&!episodeMetadataNeedsRefresh(item)))return Promise.resolve(false);
       return scheduleMetadataRefresh(item).then(updated=>{if(updated){render();window.WatchLogGallery?.refreshCurrent?.();}return updated;});
-    },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,
+    },trackerArtwork:fetchOfficialTrackerArtwork,saveNotes:saveTitleNotes,saveStatus:saveTitleViewingStatus,
     titleDetails:fetchOfficialTitleDetails,sourceLinks:titleDetailsSourceLinks,remove:async(id)=>{const i=mediaItems.findIndex(row=>String(row.id)===String(id));if(i<0)return false;const old=mediaItems[i];confirmedLibraryDeletes.add(String(id));mediaItems.splice(i,1);try{await persistLibrary(mediaItems,{background:true,precleaned:true});render();return true;}catch(error){mediaItems.splice(i,0,old);return false;}},date:formatLocalDate,dateTime:formatLocalDateTime,reminder:reminderMarkup,edit:openEdit,track:openEpisodeTracker,render,back:()=>{if(currentTab!=="library")switchTab("library");},artwork:async item=>(await pinApi("catalog_search",{query:item.imdbId||item.title,country:"gb",artwork:true})).results,items:()=>mediaItems};
   }
   function render(navigationOnly=false){
