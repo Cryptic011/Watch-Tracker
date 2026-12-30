@@ -483,7 +483,7 @@ async function handleRequest(req: Request) {
       if(accountsError||librariesError||sessionsError||auditError)throw accountsError||librariesError||sessionsError||auditError;
       const libraryByAccount=new Map((libraries||[]).map(row=>[row.account_id,row]));
       const users=(accounts||[]).map(account=>{const library=libraryByAccount.get(account.id);return {id:account.id,email:account.email,displayName:account.display_name,createdAt:account.created_at,titleCount:Array.isArray(library?.items)?library.items.length:0,revision:Number(library?.revision||0),lastSync:library?.updated_at||null,activeSessions:(sessions||[]).filter(row=>row.account_id===account.id).length};});
-      return json({ok:true,stats:{accounts:Number(accountCount||0),titles:users.reduce((sum,row)=>sum+row.titleCount,0),activeSessions:(sessions||[]).length,accountsShown:users.length},users,audit:audit||[]});
+      return json({ok:true,stats:{accounts:Number(accountCount||0),titles:(libraries||[]).reduce((sum,row)=>sum+(Array.isArray(row.items)?row.items.length:0),0),activeSessions:(sessions||[]).length,accountsShown:users.length},health:{api:"Operational",database:"Operational"},users,audit:audit||[]});
     }
 
     if (action === "admin_revoke_sessions") {
