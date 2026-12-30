@@ -57,3 +57,19 @@ test('Verified fixes are committed in source, not injected during deployment',()
  assert.match(css,/max-height:90vh;max-height:90dvh/);
  assert.doesNotMatch(workflow,/apply_fixes\.py/);
 });
+
+test('Admin is a separate protected Settings area with maintenance and security controls',()=>{
+ const html=read('index.html'),core=read('assets/js/app-core.js'),reminders=read('assets/js/reminders.js'),api=read('supabase/functions/watchlog-pin/index.ts');
+ assert.match(html,/id="admin-settings-button"[^>]*data-settings-open="admin"/);
+ assert.match(core,/maintenanceAdminSection\.dataset\.settingsPanel="admin"/);
+ assert.match(core,/id="admin-pin-setup"/);
+ assert.match(core,/id="admin-change-pin"/);
+ assert.match(reminders,/pinApi\("admin_pin_verify"/);
+ assert.match(reminders,/pinApi\("admin_dashboard"/);
+ assert.match(reminders,/pinApi\("admin_revoke_sessions"/);
+ assert.match(api,/async function validAdminSession/);
+ assert.match(api,/action === "admin_pin_setup"/);
+ assert.match(api,/action === "admin_pin_change"/);
+ assert.match(api,/action === "admin_revoke_sessions"/);
+ assert.match(api,/maintenance_updated/);
+});
