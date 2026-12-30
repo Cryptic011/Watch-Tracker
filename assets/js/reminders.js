@@ -382,7 +382,7 @@
     adminToken="";
     maintenanceAdminSection.classList.add("hidden");
     maintenanceAdminSection.dataset.authorized="false";
-    $("admin-settings-button")?.classList.add("hidden");
+    $("admin-settings-button")?.classList.add("hidden");$("admin-settings-button")?.closest(".settings-group")?.classList.add("hidden");
     $("admin-console")?.classList.add("hidden");
     $("admin-lock-card")?.classList.remove("hidden");
     if(!currentUser||!cloudSessionToken)return false;
@@ -392,7 +392,7 @@
       if(!activePersistenceContext(session))return false;
       rememberVerifiedOwner();
       maintenanceAdminSection.dataset.authorized="true";
-      $("admin-settings-button")?.classList.remove("hidden");
+      $("admin-settings-button")?.classList.remove("hidden");$("admin-settings-button")?.closest(".settings-group")?.classList.remove("hidden");
       const setup=$("admin-pin-setup"),unlock=$("admin-unlock"),heading=$("admin-lock-heading"),copy=$("admin-lock-copy"),input=$("admin-pin");
       if(setup&&unlock&&heading&&copy){
         setup.classList.toggle("hidden",result.configured===true);
