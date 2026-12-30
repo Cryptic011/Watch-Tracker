@@ -377,9 +377,10 @@
     }finally{publicMaintenanceInFlight=null;}})();
     return publicMaintenanceInFlight;
   }
-  let adminToken="";
+  let adminToken="",adminLockTimer=null;
+  function armAdminLock(){clearTimeout(adminLockTimer);adminLockTimer=setTimeout(()=>{adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-lock-status").textContent="Admin verification expired. Enter your PIN again.";},20*60*1000);}
   async function refreshMaintenanceAdmin(){
-    adminToken="";
+    clearTimeout(adminLockTimer);adminToken="";
     maintenanceAdminSection.classList.add("hidden");
     maintenanceAdminSection.dataset.authorized="false";
     $("admin-settings-button")?.classList.add("hidden");$("admin-settings-button")?.closest(".settings-group")?.classList.add("hidden");
@@ -422,7 +423,7 @@
         const row=document.createElement("div");row.className="admin-user-row";
         const info=document.createElement("div");info.className="admin-user-info";
         const name=document.createElement("strong");name.textContent=user.displayName||user.email;
-        const meta=document.createElement("span");meta.textContent=user.email+" · "+user.titleCount+" titles · "+user.activeSessions+" active sessions";
+        const meta=document.createElement("span");meta.textContent=user.email+" · "+user.titleCount+" titles · "+user.activeSessions+" active sessions · joined "+(user.createdAt?new Date(user.createdAt).toLocaleDateString():"unknown")+" · last sync "+(user.lastSync?new Date(user.lastSync).toLocaleDateString():"never");
         info.append(name,meta);
         const revoke=document.createElement("button");revoke.type="button";revoke.className="btn btn-secondary";revoke.textContent="Revoke sessions";revoke.dataset.adminRevoke=user.id;revoke.disabled=!user.activeSessions;
         row.append(info,revoke);users.append(row);
@@ -455,7 +456,7 @@
     try{
       if(create)await pinApi("admin_pin_setup",{pin});
       const result=await pinApi("admin_pin_verify",{pin});
-      adminToken=result.adminToken;input.value="";
+      adminToken=result.adminToken;armAdminLock();input.value="";
       $("admin-lock-card")?.classList.add("hidden");$("admin-console")?.classList.remove("hidden");
       await loadAdminDashboard();
     }catch(error){status.textContent=error.message||"Admin verification failed.";}
@@ -464,14 +465,14 @@
   $("admin-unlock")?.addEventListener("click",()=>unlockAdmin(false));
   $("admin-pin-setup")?.addEventListener("click",()=>unlockAdmin(true));
   $("admin-pin")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();$("admin-pin-setup")?.classList.contains("hidden")?unlockAdmin(false):unlockAdmin(true);}});
-  $("admin-lock-now")?.addEventListener("click",()=>{adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-pin")?.focus();});
+  $("admin-lock-now")?.addEventListener("click",()=>{clearTimeout(adminLockTimer);adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-pin")?.focus();});
   $("admin-change-pin")?.addEventListener("click",async()=>{
     const input=$("admin-new-pin"),status=$("admin-pin-change-status"),pin=String(input?.value||"");
     if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly six digits.";return;}
     const button=$("admin-change-pin");button.disabled=true;status.textContent="Changing Admin PIN…";
     try{
       const result=await pinApi("admin_pin_change",{adminToken,pin});
-      adminToken=result.adminToken;input.value="";status.textContent="Admin PIN changed. Other Admin unlock sessions have been revoked.";
+      adminToken=result.adminToken;armAdminLock();input.value="";status.textContent="Admin PIN changed. Other Admin unlock sessions have been revoked.";
       showAppToast("Admin PIN changed.","success");await loadAdminDashboard();
     }catch(error){status.textContent=error.message||"Could not change Admin PIN.";}
     finally{button.disabled=false;}
