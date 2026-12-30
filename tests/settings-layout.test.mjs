@@ -9,7 +9,7 @@ test('Settings puts account identity, security, sync and data in separate destin
  const settings=html.slice(html.indexOf('<div id="settings-view"'),html.indexOf('<section id="discovery-view"'));
  assert.doesNotMatch(library,/id="(?:sync-now|logout-btn|profile-name)"/);
  const home=settings.slice(0,settings.indexOf('data-settings-panel'));
- assert.deepEqual([...home.matchAll(/data-settings-open="([^"]+)"/g)].map(m=>m[1]),['account','security','general','reminders','sync','data','maintenance']);
+ assert.deepEqual([...home.matchAll(/data-settings-open="([^"]+)"/g)].map(m=>m[1]),['account','security','general','reminders','sync','data','admin']);
  assert.match(home,/<footer id="settings-footer"><button id="logout-btn"[^>]*>Sign Out<\/button>/);
  for(const [name,ids] of Object.entries({account:['profile-name','profile-email'],security:['new-pin','change-pin-status','recovery-current-pin'],sync:['sync-now','refresh-offline-copy'],data:['settings-data-card']})){
    const panel=settings.split('data-settings-panel="'+name+'"')[1]?.split('data-settings-panel=')[0];
@@ -28,10 +28,10 @@ test('Settings categories use scalable icons and Calendar reserves room for quic
  assert.match(css,/\.month-release-row\{display:grid;grid-template-columns:minmax\(0,1fr\) auto/);
  assert.match(appCss,/\.settings-category-icon svg\{width:24px;height:24px;fill:none;stroke:currentColor/);
  assert.match(appCss,/\.settings-category-row\[data-settings-open="general"\] \.settings-category-icon\{background:linear-gradient/);
- assert.match(html,/id="maintenance-settings-button"[^>]*data-settings-open="maintenance"/);
+ assert.match(html,/id="admin-settings-button"[^>]*data-settings-open="admin"/);
  assert.match(core,/selected\.dataset\.authorized!=="true"/);
  assert.match(core,/maintenanceAdminSection\.dataset\.settingsPanel="maintenance"/);
- assert.match(read('assets/js/reminders.js'),/maintenanceAdminSection\.dataset\.authorized="true"[\s\S]*maintenance-settings-button/);
+ assert.match(read('assets/js/reminders.js'),/maintenanceAdminSection\.dataset\.authorized="true"[\s\S]*admin-settings-button/);
 });
 
 test('Settings surfaces share the Changelog theme colour rather than fixed lighter greys',()=>{
