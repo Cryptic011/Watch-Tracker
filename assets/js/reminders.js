@@ -451,7 +451,7 @@
   async function unlockAdmin(create=false){
     const input=$("admin-pin"),status=$("admin-lock-status"),button=create?$("admin-pin-setup"):$("admin-unlock");
     const pin=String(input?.value||"");
-    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly four digits.";return;}
+    if(!/^\d{4}$/.test(pin)){status.textContent="Enter exactly four digits.";return;}
     button.disabled=true;status.textContent=create?"Creating Admin PIN…":"Verifying…";
     try{
       if(create)await pinApi("admin_pin_setup",{pin});
@@ -468,7 +468,7 @@
   $("admin-lock-now")?.addEventListener("click",()=>{clearTimeout(adminLockTimer);adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-pin")?.focus();});
   $("admin-change-pin")?.addEventListener("click",async()=>{
     const input=$("admin-new-pin"),status=$("admin-pin-change-status"),pin=String(input?.value||"");
-    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly four digits.";return;}
+    if(!/^\d{4}$/.test(pin)){status.textContent="Enter exactly four digits.";return;}
     const button=$("admin-change-pin");button.disabled=true;status.textContent="Changing Admin PIN…";
     try{
       const result=await pinApi("admin_pin_change",{adminToken,pin});
