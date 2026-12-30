@@ -441,7 +441,7 @@
       publicMaintenance={enabled:maintenance.maintenance===true,message:maintenanceMessage.value};
       renderLibraryMaintenance();
       maintenanceAdminStatus.textContent=maintenance.maintenance?"Maintenance is on. New sign-ins are blocked.":"Maintenance is off. Users can sign in.";
-      if(status)status.textContent="Admin data refreshed.";
+      $("admin-system-health").textContent="Operational";if(status)status.textContent="Admin data refreshed.";
     }catch(error){
       if(error.code==="admin_locked"){adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");}
       if(status)status.textContent=error.message||"Could not load admin data.";
@@ -465,6 +465,17 @@
   $("admin-pin-setup")?.addEventListener("click",()=>unlockAdmin(true));
   $("admin-pin")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();$("admin-pin-setup")?.classList.contains("hidden")?unlockAdmin(false):unlockAdmin(true);}});
   $("admin-lock-now")?.addEventListener("click",()=>{adminToken="";$("admin-console")?.classList.add("hidden");$("admin-lock-card")?.classList.remove("hidden");$("admin-pin")?.focus();});
+  $("admin-change-pin")?.addEventListener("click",async()=>{
+    const input=$("admin-new-pin"),status=$("admin-pin-change-status"),pin=String(input?.value||"");
+    if(!/^\d{6}$/.test(pin)){status.textContent="Enter exactly six digits.";return;}
+    const button=$("admin-change-pin");button.disabled=true;status.textContent="Changing Admin PIN…";
+    try{
+      const result=await pinApi("admin_pin_change",{adminToken,pin});
+      adminToken=result.adminToken;input.value="";status.textContent="Admin PIN changed. Other Admin unlock sessions have been revoked.";
+      showAppToast("Admin PIN changed.","success");await loadAdminDashboard();
+    }catch(error){status.textContent=error.message||"Could not change Admin PIN.";}
+    finally{button.disabled=false;}
+  });
   $("admin-users-list")?.addEventListener("click",async event=>{
     const button=event.target.closest("[data-admin-revoke]");if(!button||!adminToken)return;
     if(!confirm("Revoke all active sign-in sessions for this account?"))return;
