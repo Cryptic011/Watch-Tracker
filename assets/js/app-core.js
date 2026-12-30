@@ -269,8 +269,25 @@
   backgroundReminderStatus?.setAttribute("aria-live","polite");
   const notificationTestSettings=$("notification-test-settings"),notificationTestStatus=$("notification-test-status"),sendPlannedTest=$("send-planned-test");
   const maintenanceAdminSection=document.createElement("section");
-  maintenanceAdminSection.id="maintenance-admin-section";maintenanceAdminSection.className="settings-section settings-detail-panel maintenance-admin hidden";maintenanceAdminSection.dataset.settingsPanel="maintenance";maintenanceAdminSection.dataset.authorized="false";
-  maintenanceAdminSection.innerHTML='<button type="button" class="settings-back" data-settings-back>‹ <span>Settings</span></button><h3 class="section-label">Maintenance</h3><div class="profile-card"><div class="maintenance-toggle-row"><div class="maintenance-toggle-copy"><strong>Maintenance mode</strong><span>Blocks new logins and account creation</span></div><input id="maintenance-enabled" class="maintenance-switch" type="checkbox" aria-label="Enable maintenance mode" /></div><div class="form-group"><label for="maintenance-message">Login screen message</label><textarea id="maintenance-message" class="maintenance-message" maxlength="240"></textarea></div><button id="save-maintenance" class="btn btn-secondary btn-full" type="button">Save Maintenance Setting</button><div id="maintenance-admin-status" class="maintenance-admin-status" aria-live="polite"></div></div>';
+  maintenanceAdminSection.id="maintenance-admin-section";maintenanceAdminSection.className="settings-section settings-detail-panel maintenance-admin hidden";maintenanceAdminSection.dataset.settingsPanel="admin";maintenanceAdminSection.dataset.authorized="false";
+  maintenanceAdminSection.innerHTML=`
+    <button type="button" class="settings-back" data-settings-back>‹ <span>Settings</span></button>
+    <h3 class="section-label">Admin</h3>
+    <section class="profile-card admin-lock-card" id="admin-lock-card">
+      <h4 id="admin-lock-heading">Admin verification</h4>
+      <p class="small-note" id="admin-lock-copy">Enter your separate six-digit Admin PIN to access privileged controls.</p>
+      <div class="form-group"><label for="admin-pin">Six-digit Admin PIN</label><input id="admin-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="••••••"></div>
+      <div class="notification-actions"><button id="admin-unlock" class="btn btn-primary" type="button">Unlock Admin</button><button id="admin-pin-setup" class="btn btn-secondary hidden" type="button">Create Admin PIN</button></div>
+      <p id="admin-lock-status" class="small-note" role="status" aria-live="polite"></p>
+    </section>
+    <div id="admin-console" class="hidden">
+      <div class="admin-console-heading"><div><h4>System overview</h4><p class="small-note">Privileged controls · verification expires after 20 minutes</p></div><button id="admin-lock-now" class="btn btn-secondary" type="button">Lock Admin</button></div>
+      <div class="admin-stat-grid" id="admin-stat-grid"><div class="admin-stat"><strong id="admin-stat-accounts">—</strong><span>Accounts</span></div><div class="admin-stat"><strong id="admin-stat-titles">—</strong><span>Tracked titles</span></div><div class="admin-stat"><strong id="admin-stat-sessions">—</strong><span>Active sessions</span></div></div>
+      <section class="profile-card admin-area"><h4>Account management</h4><p class="small-note">Review registered accounts and revoke their active sign-in sessions.</p><div id="admin-users-list" class="admin-users-list"><p class="small-note">Loading accounts…</p></div></section>
+      <section class="profile-card admin-area"><h4>Maintenance mode</h4><p class="small-note">Blocks new sign-ins and account creation. The owner account retains access.</p><div class="maintenance-toggle-row"><div class="maintenance-toggle-copy"><strong>Maintenance mode</strong><span>Public sign-in availability</span></div><input id="maintenance-enabled" class="maintenance-switch" type="checkbox" aria-label="Enable maintenance mode"></div><div class="form-group"><label for="maintenance-message">Message shown on the sign-in screen</label><textarea id="maintenance-message" class="maintenance-message" maxlength="240"></textarea></div><button id="save-maintenance" class="btn btn-secondary btn-full" type="button">Save maintenance settings</button><p id="maintenance-admin-status" class="maintenance-admin-status" aria-live="polite"></p></section>
+      <section class="profile-card admin-area"><h4>Admin audit log</h4><p class="small-note">Recent privileged actions and security events.</p><div id="admin-audit-list" class="admin-audit-list"><p class="small-note">Loading audit history…</p></div></section>
+      <p id="admin-dashboard-status" class="small-note" role="status" aria-live="polite"></p>
+    </div>`;
   settingsView.appendChild(maintenanceAdminSection);
   const backupSection=document.createElement("section");
   backupSection.className="sync-box library-backup";
@@ -663,7 +680,7 @@
     const selected=panels.find(panel=>panel.dataset.settingsPanel===category);
     if(!selected)return;
     if(typeof saveNavigationPosition==="function")saveNavigationPosition();
-    if(category==="maintenance"&&selected.dataset.authorized!=="true")return;
+    if(category==="admin"&&selected.dataset.authorized!=="true")return;
     home?.classList.add("hidden");
     panels.forEach(panel=>panel.classList.toggle("hidden",panel!==selected));
     if(focus){
