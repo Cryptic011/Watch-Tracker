@@ -14,6 +14,7 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-watchlog-session",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
+  "Cache-Control": "no-store",
 };
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -821,6 +822,7 @@ async function handleRequest(req: Request) {
     return json({ error: "Invalid request" }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Invalid request" }, 400);
   const action = String(body.action || "");
   try {
     if (action === "public_key") {

@@ -1171,7 +1171,7 @@
   });
 
   authForm.addEventListener('submit',async e=>{
-    e.preventDefault();hideMessage();
+    e.preventDefault();if(authSubmit.disabled)return;hideMessage();
     if(publicMaintenance.enabled&&!maintenanceOwnerAccess){renderAuthMaintenance();return;}
     const email=pinOnlyAccount?.email||normalizeEmail(authEmail.value),pin=authPin.value;
     if(!isEmail(email)){showMessage("Enter a valid email address.");return;}

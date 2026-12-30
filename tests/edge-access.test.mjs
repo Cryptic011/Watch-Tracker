@@ -11,8 +11,8 @@ function load(name,hash){
   const context=vm.createContext({TextEncoder,Response,URL,createClient:()=>({}),
     Deno:{env:{get:key=>key==='WATCHLOG_MAINTENANCE_ADMIN_HASH'?hash:undefined},serve:fn=>{handle=fn;}}});
   vm.runInContext(stripTypeScriptTypes(source),context);
-  const request=(origin,method='OPTIONS')=>handle(new Request('https://example.test',{
-    method,headers:origin===undefined?{}:{Origin:origin}
+  const request=(origin,method='OPTIONS',body)=>handle(new Request('https://example.test',{
+    method,body,headers:origin===undefined?{}:{Origin:origin}
   }));
   return {context,request};
 }
@@ -51,3 +51,15 @@ test('Maintenance checks deny missing and empty secrets, and compare the configu
   assert.equal(context.matchesMaintenanceAdmin(digest),true);
   assert.equal(context.matchesMaintenanceAdmin('b'.repeat(64)),false);
 });
+
+for(const name of ['watchlog-pin','watchlog-reminders']){
+ test(name+' rejects invalid JSON value types without accessing account data',async()=>{
+  const {request}=load(name);
+  for(const body of ['null','[]','true','123','"login"','{']){
+   const response=await request('https://watch-tracker-cmn.pages.dev','POST',body);
+   assert.equal(response.status,400);
+   assert.equal(response.headers.get('cache-control'),'no-store');
+   assert.equal(response.headers.get('access-control-allow-origin'),'https://watch-tracker-cmn.pages.dev');
+  }
+ });
+}

@@ -131,3 +131,19 @@ test('An incomplete or outdated feed cannot erase UK times or falsely report a f
  assert.equal(merge([row(335,['Correction.']),two]).changed,true);
  assert.equal(context.entries.get(335).changes[0],'Correction.');
 });
+
+test('Offline reopening preserves corrections from a newer verified publication feed',()=>{
+ const source=fs.readFileSync(new URL('../assets/js/app-core.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('  const publicUpdates='),source.indexOf('  function renderPublicUpdates('));
+ const row=(number,changes,date='2026-10-24')=>({number,date,changes});
+ const run=(embedded,cached)=>{
+  const c=vm.createContext({embedded,cached});
+  vm.runInContext(code+'\nrestorePublicUpdates(embedded,cached);this.entries=publicUpdates;',c);
+  return c.entries;
+ };
+ const old=[row(335,['Old description.'],'2026-10-23')],corrected=[row(335,['Accurate description.']),row(336,['New update.'])];
+ assert.equal(run(old,corrected).get(335).date,'2026-10-24');
+ assert.equal(run(old,corrected).get(335).changes[0],'Accurate description.');
+ assert.equal(run(corrected,old).get(335).changes[0],'Accurate description.');
+ assert.equal(run(old,[{number:999,date:'invalid',changes:['Bad.']}]).size,1);
+});

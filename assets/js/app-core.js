@@ -371,6 +371,14 @@
     }
     return {changed,complete:!stale&&seen.size===publicUpdates.size};
   }
+  function restorePublicUpdates(embedded,cached){
+    mergePublicUpdates(embedded,false);
+    const newest=entries=>Array.isArray(entries)?entries.reduce((max,entry)=>Number.isSafeInteger(entry?.number)?Math.max(max,entry.number):max,0):0;
+    // A saved publication feed can be newer than this installed offline shell.
+    // Prefer its corrected descriptions/dates, but never overwrite a newer
+    // packaged release with an older saved feed.
+    mergePublicUpdates(cached,newest(cached)>=newest(embedded));
+  }
   function renderPublicUpdates(){
     const entries=[...publicUpdates.values()].sort((a,b)=>b.date.localeCompare(a.date)||b.number-a.number);
     const selected=updateMonth.value,months=new Set(entries.map(entry=>entry.date.slice(0,7)));
@@ -433,8 +441,9 @@
   updateMonth.addEventListener("change",()=>{renderPublicUpdates();updateBody.scrollTop=0;});
   whatsNewButton.addEventListener("click",()=>{
     if(!publicUpdates.size){
-      mergePublicUpdates(window.WATCHLOG_BUILD?.whatsNew,false);
-      try{mergePublicUpdates(JSON.parse(localStorage.getItem(updateCacheKey)),false);}catch(_){}
+      let cached=null;
+      try{cached=JSON.parse(localStorage.getItem(updateCacheKey));}catch(_){}
+      restorePublicUpdates(window.WATCHLOG_BUILD?.whatsNew,cached);
     }
     updateMonth.value="";renderPublicUpdates();updateBody.scrollTop=0;
     whatsNewDialog.showModal();document.documentElement.classList.add("changelog-open");

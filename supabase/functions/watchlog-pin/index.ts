@@ -318,7 +318,8 @@ async function handleRequest(req: Request) {
 
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid request" }, 400); }
-  const action = String(body?.action || "");
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Invalid request" }, 400);
+  const action = String(body.action || "");
 
   try {
     if (action === "passkey_auth_options" || action === "passkey_auth_verify") {

@@ -22,12 +22,15 @@
     return {id:credential.id,rawId:to64(credential.rawId),type:credential.type,authenticatorAttachment:credential.authenticatorAttachment,clientExtensionResults:credential.getClientExtensionResults(),response};
   }
   function message(error){return ['NotAllowedError','AbortError'].includes(error?.name)?'Passkey sign-in was cancelled. You can try again or use your PIN.':error.message||'Passkey operation could not be completed.';}
+  function sessionGuard(){
+    const owner=String(currentUser?.id||''),token=cloudSessionToken,generation=persistenceGeneration;
+    return {token,active:()=>String(currentUser?.id||'')===owner&&cloudSessionToken===token&&persistenceGeneration===generation};
+  }
   async function list(){
     const target=$('passkey-list');
     target.replaceChildren();
     if(!currentUser||navigator.onLine===false)return;
-    const owner=String(currentUser.id),token=cloudSessionToken,generation=persistenceGeneration;
-    const active=()=>String(currentUser?.id)===owner&&cloudSessionToken===token&&persistenceGeneration===generation;
+    const {token,active}=sessionGuard();
     try{
       const {passkeys=[]}=await pinApi('passkey_list',{},token);
       if(!active())return;
@@ -36,34 +39,42 @@
         const line=document.createElement('div');line.className='notification-actions';
         const label=document.createElement('span');label.textContent=row.label+' · '+formatLocalDate(new Date(row.created_at));
         const remove=document.createElement('button');remove.type='button';remove.className='btn btn-secondary';remove.textContent='Remove';
-        remove.addEventListener('click',async()=>{remove.disabled=true;try{await pinApi('passkey_remove',{id:row.id});await list();}catch(error){$('passkey-status').textContent=message(error);remove.disabled=false;}});
+        remove.addEventListener('click',async()=>{if(!active())return;remove.disabled=true;try{await pinApi('passkey_remove',{id:row.id},token);if(active())await list();}catch(error){if(active()){$('passkey-status').textContent=message(error);remove.disabled=false;}}});
         line.append(label,remove);$('passkey-list').append(line);
       }
     }catch(error){if(active())$('passkey-status').textContent=message(error);}
   }
   button.addEventListener('click',async()=>{
     if(navigator.onLine===false){showMessage('Passkey sign-in needs a connection. Your saved session can reopen offline.');return;}
-    button.disabled=true;hideMessage();
+    if(currentUser||authSubmit.disabled||button.disabled)return;
+    const {active}=sessionGuard();
+    button.disabled=true;authSubmit.disabled=true;authToggle.disabled=true;hideMessage();
     try{
       const data=await pinApi('passkey_auth_options',{},'');
+      if(!active())return;
       const credential=await navigator.credentials.get({publicKey:optionsJSON(data.options)});
-      if(!credential)return;
+      if(!credential||!active())return;
       const result=await pinApi('passkey_auth_verify',{challengeId:data.challengeId,response:responseJSON(credential)},'');
-      await establishCloudSession(result,result.items||[],result.items||[]);
-    }catch(error){showMessage(message(error));}
-    finally{button.disabled=false;}
+      if(active())await establishCloudSession(result,result.items||[],result.items||[]);
+    }catch(error){if(active())showMessage(message(error));}
+    finally{button.disabled=false;authSubmit.disabled=false;authToggle.disabled=false;}
   });
   $('passkey-create').addEventListener('click',async()=>{
-    const create=$('passkey-create'),pin=$('passkey-current-pin');create.disabled=true;
+    const create=$('passkey-create'),pin=$('passkey-current-pin');
+    if(!currentUser||create.disabled)return;
+    const {token,active}=sessionGuard();create.disabled=true;
     try{
-      const data=await pinApi('passkey_register_options',{pin:pin.value});pin.value='';
+      const data=await pinApi('passkey_register_options',{pin:pin.value},token);
+      if(!active())return;
+      pin.value='';
       const credential=await navigator.credentials.create({publicKey:optionsJSON(data.options)});
-      if(!credential)return;
-      await pinApi('passkey_register_verify',{challengeId:data.challengeId,response:responseJSON(credential)});
+      if(!credential||!active())return;
+      await pinApi('passkey_register_verify',{challengeId:data.challengeId,response:responseJSON(credential)},token);
+      if(!active())return;
       $('passkey-status').textContent='Passkey added. You can use it the next time you sign in.';
       await list();
-    }catch(error){$('passkey-status').textContent=message(error);}
-    finally{pin.value='';create.disabled=!supported;}
+    }catch(error){if(active())$('passkey-status').textContent=message(error);}
+    finally{if(active())pin.value='';create.disabled=!supported;}
   });
   window.refreshAccountPasskeys=list;
   newPinInput.addEventListener('input',()=>{$('passkey-status').textContent='Changing or resetting your PIN also revokes existing passkeys.';});
