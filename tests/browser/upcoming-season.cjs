@@ -33,12 +33,27 @@ module.exports=async function checkUpcomingSeason(browser,base){
     assert.equal(await season.count(),1,'repeated previews must not duplicate the season');
     assert.equal(await empty.isVisible(),false,'the unavailable message and retry must disappear together');
     assert.equal(await season.locator('[data-gallery-season]').count(),0);
-    for(const width of [320,390,440]){
+    for(const width of [320,390,440,680,320]){
       await page.setViewportSize({width,height:844});
-      const heading=await page.locator('.gallery-episodes-heading').boundingBox();
-      const poster=await season.locator('.gallery-season-poster').boundingBox();
-      assert.ok(poster.y-heading.y-heading.height>=12,'poster has room above it at '+width+'px');
-      assert.ok(Math.abs(poster.height-poster.width*1.5)<1);
+      // Read the heading and poster in the same frame while the sheet moves.
+      // Check both the resize itself and the final size after the transition.
+      const frames=await page.locator('.gallery-season-list').evaluate(async list=>{
+        const poster=list.querySelector('.gallery-season-poster'),heading=list.querySelector('.gallery-episodes-heading');
+        const measure=()=>{
+          const box=poster.getBoundingClientRect();
+          return {gap:box.top-heading.getBoundingClientRect().bottom,width:box.width,height:box.height};
+        };
+        const initial=measure();
+        await new Promise(requestAnimationFrame);
+        const next=measure();
+        await Promise.all(poster.getAnimations().map(animation=>animation.finished));
+        return [initial,next,measure()];
+      });
+      for(const frame of frames){
+        assert.ok(frame.gap>=12,'poster gap at '+width+'px was '+frame.gap+'px');
+        assert.ok(Math.abs(frame.height-frame.width*1.5)<1);
+      }
+      assert.ok(Math.abs(frames.at(-1).width-Math.min(70,Math.max(48,width*.136)))<1,'poster retains responsive dimensions');
     }
     await season.locator('summary').click();
     await season.locator('[data-gallery-episode="1:1"]').waitFor();
