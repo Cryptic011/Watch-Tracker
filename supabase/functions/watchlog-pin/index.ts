@@ -460,7 +460,7 @@ async function handleRequest(req: Request) {
     if (action === "admin_pin_change") {
       if (!(await validAdminSession(session.accountId,String(body.adminToken||"")))) return json({error:"Admin verification expired. Unlock Admin again.",code:"admin_locked"},403);
       const pin=String(body.pin||"");
-      if(!/^\\d{6}$/.test(pin))return json({error:"Admin PIN must contain exactly 6 digits.",code:"invalid_pin"},400);
+      if(!/^\d{6}$/.test(pin))return json({error:"Admin PIN must contain exactly 6 digits.",code:"invalid_pin"},400);
       const salt=crypto.getRandomValues(new Uint8Array(16)),pinHash=await derivePin(pin,salt);
       const {error}=await db.from("watchlog_admin_credentials").update({pin_salt:b64(salt),pin_hash:pinHash,failed_attempts:0,locked_until:null,updated_at:new Date().toISOString()}).eq("singleton",true).eq("owner_account_id",session.accountId);
       if(error)throw error;
