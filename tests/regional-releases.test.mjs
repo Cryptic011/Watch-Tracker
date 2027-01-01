@@ -207,6 +207,6 @@ test('Harry Potter HBO weekly schedule overrides the US calendar date and date-o
  assert.equal(result.scheduledEpisodeReleases[0].officialRelease,true);
  assert.equal(result.scheduledEpisodeReleases[0].releaseTimeConfirmed,true);
  assert.equal(result.scheduledEpisodeReleases[0].releaseSource,sourceUrl);
- assert.equal(api.resolveEvent(item,{season:1,number:3,raw:'2027-01-03T12:00:00Z'},{country:'US'}).raw,'2027-01-03T12:00:00Z');
+ assert.equal(api.resolveEvent(item,{season:1,number:3,raw:'2027-01-03T12:00:00Z'},{country:'US'}).raw,'2027-01-03');
  assert.equal(api.resolveEvent({...item,type:'Film'},{season:1,number:3,raw:'2027-01-03T12:00:00Z'},{country:'GB'}).raw,'2027-01-03T12:00:00Z');
 });
