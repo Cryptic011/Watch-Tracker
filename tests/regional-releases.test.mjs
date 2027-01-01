@@ -186,3 +186,27 @@ test('Release lists reuse clocks and keep CBS and UK slots separate',()=>{
  }
  assert.ok(builds<=4);
 });
+
+test('Harry Potter HBO weekly schedule overrides the US calendar date and date-only noon sentinel for UK viewers',()=>{
+ const api=engine(),sourceUrl='https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas';
+ const item={type:'Series',title:'Harry Potter',platform:'HBO Max',airingSeason:1,nextEpisodeNum:3,nextEpisodeDate:'2027-01-03T12:00:00.000Z',
+  scheduledEpisodeReleases:[
+   {season:1,number:3,raw:'2027-01-03T12:00:00.000Z'},
+   {season:1,number:4,raw:'2027-01-10T12:00:00.000Z'},
+   {season:1,number:5,raw:'2027-01-17T12:00:00.000Z'},
+   {season:1,number:6,raw:'2027-01-24T12:00:00.000Z'},
+   {season:1,number:7,raw:'2027-01-31T12:00:00.000Z'},
+   {season:1,number:8,raw:'2027-02-07T12:00:00.000Z'}
+  ]};
+ const result=api.resolve(item,{country:'GB'});
+ assert.equal(result.nextEpisodeDate,'2027-01-04T01:00:00Z');
+ assert.deepEqual(Array.from(result.scheduledEpisodeReleases,row=>row.raw),[
+  '2027-01-04T01:00:00Z','2027-01-11T01:00:00Z','2027-01-18T01:00:00Z',
+  '2027-01-25T01:00:00Z','2027-02-01T01:00:00Z','2027-02-08T01:00:00Z'
+ ]);
+ assert.equal(result.scheduledEpisodeReleases[0].officialRelease,true);
+ assert.equal(result.scheduledEpisodeReleases[0].releaseTimeConfirmed,true);
+ assert.equal(result.scheduledEpisodeReleases[0].releaseSource,sourceUrl);
+ assert.equal(api.resolveEvent(item,{season:1,number:3,raw:'2027-01-03T12:00:00Z'},{country:'US'}).raw,'2027-01-03T12:00:00Z');
+ assert.equal(api.resolveEvent({...item,type:'Film'},{season:1,number:3,raw:'2027-01-03T12:00:00Z'},{country:'GB'}).raw,'2027-01-03T12:00:00Z');
+});
