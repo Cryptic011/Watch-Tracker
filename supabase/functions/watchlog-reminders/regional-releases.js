@@ -34,8 +34,22 @@
     const sheriffCountry=title==='sheriff country'&&(!tvmazeId||tvmazeId==='76568')&&(!imdbId||imdbId==='tt32268630');
     return sheriffCountry?paramountUKRule:{...paramountUKRule,officialEpisodes:[]};
   }
+  // HBO's Harry Potter series has an explicitly announced weekly UK schedule.
+  // Match the series title and format, not the selected platform label, because
+  // UK viewers may track the same HBO release through a distribution partner.
+  const harryPotterUKRule={name:'hbo-harry-potter',officialEpisodes:[
+    {season:1,episode:1,streamingRaw:'2026-12-25T08:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:2,streamingRaw:'2026-12-25T08:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:3,streamingRaw:'2027-01-04T01:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:4,streamingRaw:'2027-01-11T01:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:5,streamingRaw:'2027-01-18T01:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:6,streamingRaw:'2027-01-25T01:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:7,streamingRaw:'2027-02-01T01:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true},
+    {season:1,episode:8,streamingRaw:'2027-02-08T01:00:00Z',source:'https://press.wbd.com/us/media-release/hbo-original-series-harry-potter-and-philosophers-stone-debut-around-world-christmas',releaseDateConfirmed:true,releaseTimeConfirmed:true}
+  ]};
   function streamingRule(item,options){
     if((country(options)||'GB')!=='GB')return null;
+    if(['Series','Anime'].includes(item.type||item.format)&&String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()==='harry potter')return harryPotterUKRule;
     const platform=String(item.platform||'').toLowerCase().replace(/[^a-z0-9+]/g,'');
     return ['paramount+','paramountplus'].includes(platform)?paramountUKTitle(item):null;
   }
@@ -119,10 +133,11 @@
   function officialEpisode(rule,season,episode){
     return (rule?.officialEpisodes||[]).find(row=>Number(row.season)===Number(season)&&Number(row.episode)===Number(episode))||null;
   }
+  function ruleScheduleKey(item){return streamingRule(item,{country:'GB'})?.name==='hbo-harry-potter'?'hbo-harry-potter-uk-official':'sheriff-country-paramount-uk-official';}
   function resolvedOfficialEvent(event,official,item){
     return {...event,raw:official.streamingRaw,broadcastRaw:official.broadcastRaw,title:official.title||event.title||event.name||'',
       platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,officialRelease:true,
-      releaseSource:official.source,releaseDateConfirmed:official.releaseDateConfirmed===true,releaseTimeConfirmed:official.releaseTimeConfirmed===true,releaseSchedule:{key:'sheriff-country-paramount-uk-official',platform:'Paramount+',country:'GB'}};
+      releaseSource:official.source,releaseDateConfirmed:official.releaseDateConfirmed===true,releaseTimeConfirmed:official.releaseTimeConfirmed===true,releaseSchedule:{key:ruleScheduleKey(item),platform:item.platform||'HBO',country:'GB'}};
   }
   function resolveEvent(item,event,options={}){
     const rule=streamingRule(item,options);
