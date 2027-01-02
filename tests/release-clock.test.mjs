@@ -21,6 +21,7 @@ test('Title reminder, Upcoming, release sorting and current status share the not
  assert.equal(resolved.raw,release);
  assert.equal(c.upcomingSortInfo(item,now).dateOnly,true);
  assert.equal(c.upcomingSortInfo(item,now).time,Date.parse('2026-10-30T12:00:00Z'));
+ assert.equal(c.upcomingSortInfo(item,now).validThrough,Date.parse('2026-10-30T23:59:59.999Z'));
  assert.equal(c.upcomingSortInfo(item,now).season,2);
  assert.equal(c.releaseSortInfo(item,now).time,Date.parse('2026-10-30T12:00:00Z'));
  const between=Date.parse('2026-10-30T03:00:00Z');
@@ -47,7 +48,7 @@ test('Release editor saves the entered airtime without applying a hidden delay',
 });
 test('Season premieres, date-only events and Marshals source airtimes retain their meaning',()=>{
  const c=app(),now=Date.parse('2026-10-29T23:01:00Z');
- assert.equal(c.upcomingSortInfo({...item,nextEpisodeDate:'',nextSeasonNum:3,nextSeasonDate:broadcast,scheduledEpisodeReleases:[]},now).time,Date.parse(release));
+ assert.equal(c.upcomingSortInfo({...item,nextEpisodeDate:'',nextSeasonNum:3,nextSeasonDate:broadcast,scheduledEpisodeReleases:[]},now).time,Date.parse('2026-10-30T12:00:00Z'));
  assert.equal(c.upcomingSortInfo({...item,nextEpisodeDate:'2026-10-30',scheduledEpisodeReleases:[]},now).dateOnly,true);
  const marshals={...item,title:'Marshals',tvmazeShowId:'84526',nextEpisodeDate:'2026-11-02T01:00:00Z',scheduledEpisodeReleases:[]};
  assert.equal(c.upcomingSortInfo(marshals,now).dateOnly,true);
