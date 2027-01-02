@@ -77,12 +77,12 @@ test('Airtimes stay unchanged across titles, countries and daylight-saving dates
 test('A regional refresh never requests or substitutes a different streaming time',async()=>{
  let calls=0;await engine().refresh([{type:'Series',tvmazeShowId:'59'}],{country:'GB'},()=>{calls++;});assert.equal(calls,0);
 });
-test('Previously adjusted events recover their original source time without modifying saved history',()=>{
+test('Previously adjusted events recover the original provider timestamp without preserving an invented streaming clock',()=>{
  const api=engine(),item={type:'Series',platform:'Paramount+',broadcastPlatform:'CBS',releaseSchedule:{key:'marshals-gb-paramount-8'},nextEpisodeDate:'2026-11-02T08:00:00Z',scheduledEpisodeReleases:[{season:2,number:4,raw:'2026-11-02T08:00:00Z',broadcastRaw:'2026-11-02T01:00:00Z'}]};
  const before=JSON.stringify(item),result=api.resolve(item);
- assert.equal(result.nextEpisodeDate,'2026-11-02T08:00:00.000Z');assert.equal(result.platform,'Paramount+');assert.equal(result.releaseSchedule.key,'paramountplus-gb-paramount-0800');assert.equal(JSON.stringify(item),before);
- assert.equal(api.resolveEvent(result,result.scheduledEpisodeReleases[0]).streamingUnconfirmed,false);
- assert.equal(api.resolveEvent(item,item.scheduledEpisodeReleases[0]).raw,'2026-11-02T08:00:00.000Z');
+ assert.equal(result.nextEpisodeDate,'2026-11-02T01:00:00Z');assert.equal(result.platform,'Paramount+');assert.equal(result.releaseSchedule,null);assert.equal(JSON.stringify(item),before);
+ assert.equal(api.resolveEvent(result,result.scheduledEpisodeReleases[0]).streamingUnconfirmed,true);
+ assert.equal(api.resolveEvent(item,item.scheduledEpisodeReleases[0]).raw,'2026-11-02T01:00:00Z');
 });
 test('A date without an airtime never gains an invented clock',()=>{
  const event=engine().resolveEvent({type:'Series'},{raw:'2026-11-03',season:1,number:2});assert.equal(event.raw,'2026-11-03');assert.equal(event.streamingUnconfirmed,true);
