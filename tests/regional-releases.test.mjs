@@ -96,7 +96,7 @@ test('Changing a streaming platform never silently selects the old broadcaster o
  const broadcast=api.resolveEvent({...item,platform:'CBS'},{raw},{country:'GB'});
  assert.equal(broadcast.raw,raw);assert.equal(broadcast.streamingUnconfirmed,false);
  const streaming=api.resolveEvent({...item,platform:'Paramount+'},event,{country:'GB'});
- assert.equal(streaming.raw,'2026-11-16T08:00:00.000Z');assert.equal(streaming.releaseSourceMismatch,false);
+ assert.equal(streaming.raw,raw);assert.equal(streaming.releaseSourceMismatch,true);assert.equal(streaming.streamingUnconfirmed,true);
 });
 test('Device language does not turn France or Ireland into the UK and an explicit viewing region wins',()=>{
  const api=engine();assert.equal(api.country({timeZone:'Europe/Paris',locale:'en-GB'}),'FR');assert.equal(api.country({timeZone:'Europe/Dublin',locale:'en-GB'}),'IE');assert.equal(api.country({timeZone:'Europe/London',locale:'en-US'}),'GB');assert.equal(api.country({country:'US',timeZone:'Europe/London'}),'US');
@@ -109,40 +109,55 @@ test('Film alerts still require a verified release source as well as a clock tim
  assert.equal(api.resolveEvent({type:'Film',filmReleaseSource:'Manual'},event).streamingUnconfirmed,false);
 });
 
-test('Every selected Paramount+ UK series uses 08:00 UK time, with CBS dates shifted to next-day availability',()=>{
+test('Unknown Paramount+ UK schedules never inherit an assumed 08:00 release time',()=>{
  const api=engine();
- for(const [title,showId,imdbId,raw,expected] of [
-  ['Marshals','84526','tt36849871','2026-11-16T01:00:00Z','2026-11-16T08:00:00.000Z'],
-  ['Sheriff Country','76568','tt32268630','2026-11-13T20:00:00Z','2026-11-14T08:00:00.000Z'],
-  ['New Paramount title','99999','tt99999999','2026-11-13T20:00:00Z','2026-11-14T08:00:00.000Z'],
- ]){
-  const item={title,type:'Series',tvmazeShowId:showId,imdbId,platform:'Paramount+',broadcastPlatform:'CBS',nextEpisodeDate:raw,latestEpisodeDate:raw,nextSeasonDate:raw,scheduledEpisodeReleases:[{season:2,number:3,raw}],recurringWeeklySchedule:{episodes:[{season:2,number:3,raw}]},watchedEpisodes:{1:[1]}};
-  const before=JSON.stringify(item),projected=api.resolve(item,{country:'GB'});
-  assert.equal(projected.platform,'Paramount+');assert.equal(projected.nextEpisodeDate,expected);assert.equal(projected.latestEpisodeDate,expected);assert.equal(projected.nextSeasonDate,expected);
-  assert.equal(projected.scheduledEpisodeReleases[0].raw,expected);assert.equal(projected.recurringWeeklySchedule.episodes[0].raw,expected);
-  assert.equal(projected.scheduledEpisodeReleases[0].broadcastRaw,raw);assert.equal(projected.scheduledEpisodeReleases[0].releaseTimeConfirmed,false);
-  assert.equal(api.resolve(projected,{country:'GB'}).nextEpisodeDate,expected);
-  assert.equal(api.resolveEvent(projected,projected.scheduledEpisodeReleases[0],{country:'GB'}).raw,expected);
-  assert.equal(JSON.stringify(item),before);
-  assert.equal(api.resolveEvent({...item,platform:'CBS'},{raw},{country:'GB'}).raw,raw);
-  assert.equal(api.resolveEvent(item,{raw},{country:'US'}).raw,raw);
-  assert.equal(api.resolveEvent({...item,imdbId:'tt99999999'},{raw},{country:'GB'}).raw,expected,'Paramount+ rule applies regardless of title identity');
+ for(const title of ['Marshals','New Paramount title']){
+  const raw='2026-11-13T20:00:00Z',item={title,type:'Series',platform:'Paramount+',broadcastPlatform:'CBS',nextEpisodeDate:raw,latestEpisodeDate:raw,nextSeasonDate:raw,
+   scheduledEpisodeReleases:[{season:2,number:3,raw}],recurringWeeklySchedule:{episodes:[{season:2,number:3,raw}]}};
+  const result=api.resolve(item,{country:'GB'});
+  assert.equal(result.nextEpisodeDate,raw);
+  assert.equal(result.latestEpisodeDate,raw);
+  assert.equal(result.nextSeasonDate,raw);
+  assert.equal(result.scheduledEpisodeReleases[0].raw,raw);
+  assert.equal(result.recurringWeeklySchedule.episodes[0].raw,raw);
+  const event=api.resolveEvent(item,{season:2,number:3,raw},{country:'GB'});
+  assert.equal(event.raw,raw);
+  assert.equal(event.streamingUnconfirmed,true);
+  assert.equal(event.releaseSourceMismatch,true);
+  assert.equal(event.releaseSchedule,null);
  }
 });
-
-test('Sheriff Country official episode titles never leak into other Paramount+ series',()=>{
+test('Sheriff Country official release dates do not invent an unconfirmed clock',()=>{
+ const api=engine(),item={title:'Sheriff Country',type:'Series',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+',broadcastPlatform:'CBS',
+  airingSeason:2,nextEpisodeNum:7,nextEpisodeDate:'2026-12-05T01:00:00Z',
+  scheduledEpisodeReleases:[{season:2,number:7,raw:'2026-12-05T01:00:00Z'},{season:2,number:8,raw:'2026-12-12T01:00:00Z'}]};
+ const result=api.resolve(item,{country:'GB'});
+ assert.equal(result.nextEpisodeDate,'2026-12-12');
+ assert.equal(result.scheduledEpisodeReleases[0].raw,'2026-12-12');
+ assert.equal(result.scheduledEpisodeReleases[0].releaseDateConfirmed,true);
+ assert.equal(result.scheduledEpisodeReleases[0].releaseTimeConfirmed,false);
+ assert.equal(result.scheduledEpisodeReleases[0].streamingUnconfirmed,true);
+ const event=api.resolveEvent(result,{season:2,number:7,raw:'2026-12-05T01:00:00Z'},{country:'GB'});
+ assert.equal(event.raw,'2026-12-12');
+ assert.equal(event.streamingUnconfirmed,true);
+ assert.equal(event.releaseDateConfirmed,true);
+ assert.equal(event.releaseTimeConfirmed,false);
+});
+test('Sheriff Country episode titles never leak into other Paramount+ series',()=>{
  const api=engine(),item={type:'Series',title:'Marshals',tvmazeShowId:'84526',imdbId:'tt36849871',platform:'Paramount+',broadcastPlatform:'CBS'};
  const event=api.resolveEvent(item,{season:2,number:7,raw:'2026-12-05T01:00:00Z',title:''},{country:'GB'});
- assert.equal(event.raw,'2026-12-05T08:00:00.000Z','the general Paramount+ UK 08:00 rule remains active');
- assert.equal(event.title,'','Sheriff Country episode title is not borrowed');
- assert.equal(event.officialRelease,undefined,'the event is not misidentified as a Sheriff Country official episode');
+ assert.equal(event.raw,'2026-12-05T01:00:00Z');
+ assert.equal(event.streamingUnconfirmed,true);
+ assert.equal(event.title,'');
+ assert.equal(event.officialRelease,undefined);
  const sheriff=api.resolveEvent({...item,title:'Sheriff Country',tvmazeShowId:'76568',imdbId:'tt32268630'},
   {season:2,number:7,raw:'2026-12-05T01:00:00Z'},{country:'GB'});
+ assert.equal(sheriff.raw,'2026-12-12');
  assert.equal(sheriff.title,'Stand Your Ground');
  assert.equal(sheriff.officialRelease,true);
+ assert.equal(sheriff.releaseTimeConfirmed,false);
+ assert.equal(sheriff.streamingUnconfirmed,true);
 });
-
-
 test('Sheriff Country episode metadata requires a matching title and non-conflicting catalogue identities',()=>{
  const api=engine();
  const unrelated=[
@@ -157,12 +172,16 @@ test('Sheriff Country episode metadata requires a matching title and non-conflic
    {season:2,number:7,raw:'2026-12-12T01:00:00Z',title:''},{country:'GB'});
   assert.equal(result.title,'','wrong official episode title leaked to '+item.title+' ('+item.tvmazeShowId+'/'+item.imdbId+')');
   assert.equal(result.officialRelease,undefined);
-  assert.equal(result.raw,'2026-12-12T08:00:00.000Z');
+  assert.equal(result.raw,'2026-12-12T01:00:00Z');
+  assert.equal(result.streamingUnconfirmed,true);
  }
  const valid=api.resolveEvent({title:'Sheriff Country',type:'Series',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+'},
   {season:2,number:7,raw:'2026-12-12T01:00:00Z'},{country:'GB'});
  assert.equal(valid.title,'Stand Your Ground');
+ assert.equal(valid.raw,'2026-12-12');
  assert.equal(valid.officialRelease,true);
+ assert.equal(valid.releaseTimeConfirmed,false);
+ assert.equal(valid.streamingUnconfirmed,true);
 });
 
 test('Release lists reuse clocks and keep CBS and UK slots separate',()=>{
