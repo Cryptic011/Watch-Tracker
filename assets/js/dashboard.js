@@ -21,8 +21,8 @@ function scheduleEpisodeAirTimes(item,releases=releasedEpisodeMap(item)){
   for(const originalRow of rows){
     const row=typeof regionalScheduleEvent==="function"?regionalScheduleEvent(item,originalRow):originalRow;
     const season=Number(row?.season),episode=Number(row?.number),raw=typeof row?.raw==="string"?row.raw:"";
-    if(!Number.isInteger(season)||season<1||!Number.isInteger(episode)||episode<1||!raw)continue;
-    const dateOnly=isDateOnlyReleaseValue(raw,row?.releaseTimeConfirmed===true);
+    if(row?.releaseSourceMismatch||!Number.isInteger(season)||season<1||!Number.isInteger(episode)||episode<1||!raw)continue;
+    const dateOnly=row?.streamingUnconfirmed===true||isDateOnlyReleaseValue(raw,row?.releaseTimeConfirmed===true);
     const time=new Date(dateOnly?raw.slice(0,10)+"T12:00:00Z":raw).getTime();
     if(Number.isFinite(time))times.set(season+":"+episode,time);
   }
