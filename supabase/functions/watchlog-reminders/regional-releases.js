@@ -67,8 +67,7 @@
     if(!['','cbs'].includes(platform)||!known||!paramountUKTitle(item))return item;
     return {...item,platform:'Paramount+',broadcastPlatform:item.broadcastPlatform||item.platform||'CBS'};
   }
-  // Only the fixed London and New York clocks are used here. Reuse the
-  // formatters, while still computing the UTC offset for each actual date.
+  // Reuse the London and New York date formatters for source-date checks.
   const zoneFormatters=new Map();
   function zoneFormatter(key,locale,options){
     if(!zoneFormatters.has(key))zoneFormatters.set(key,new Intl.DateTimeFormat(locale,options));
@@ -78,48 +77,6 @@
     const parts=zoneFormatter('date:'+timeZone,'en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(raw));
     const value={};for(const part of parts)if(part.type!=='literal')value[part.type]=part.value;
     return value.year+'-'+value.month+'-'+value.day;
-  }
-  function addCalendarDays(date,days){
-    const [year,month,day]=date.split('-').map(Number),value=new Date(Date.UTC(year,month-1,day+days));
-    return value.toISOString().slice(0,10);
-  }
-  function localTimeInZone(date,hour,timeZone){
-    const [year,month,day]=date.split('-').map(Number);
-    const target=Date.UTC(year,month-1,day,hour),formatter=zoneFormatter('instant:'+timeZone,'en-GB',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-    let instant=target;
-    for(let i=0;i<3;i++){
-      const parts=formatter.formatToParts(new Date(instant)),value={};
-      for(const part of parts)if(part.type!=='literal')value[part.type]=Number(part.value);
-      const represented=Date.UTC(value.year,value.month-1,value.day,value.hour,value.minute,value.second);
-      const correction=target-represented;
-      instant+=correction;
-      if(!correction)break;
-    }
-    return new Date(instant).toISOString();
-  }
-  // UK 08:00 projection depends only on the instant and the CBS day rule.
-  // Bound the cache and keep user records and release eligibility out of it.
-  const ukSlots=new Map();
-  function platformReleaseTime(raw,rule,event,item){
-    if(!raw||!Number.isFinite(Date.parse(raw)))return raw;
-    const sourcePlatform=platformKey(event?.broadcastPlatform||item?.broadcastPlatform||'');
-    const slotKey=(sourcePlatform==='cbs'?'cbs:':'local:')+Date.parse(raw);
-    if(ukSlots.has(slotKey))return ukSlots.get(slotKey);
-    // CBS publishes the US linear airtime. Paramount+ UK is next-day, at 08:00,
-    // so derive the platform calendar date from the US Eastern broadcast date,
-    // never from the CBS clock or the UTC date rollover.
-    const londonParts=zoneFormatter('london-clock','en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(raw));
-    const londonClock={};for(const part of londonParts)if(part.type!=='literal')londonClock[part.type]=Number(part.value);
-    // A timestamp already at the platform's 08:00 UK slot is a confirmed
-    // streaming date, not a CBS airtime; do not apply the next-day offset twice.
-    const alreadyPlatformDated=londonClock.hour===8&&londonClock.minute===0;
-    const platformDate=sourcePlatform==='cbs'&&!alreadyPlatformDated
-      ?addCalendarDays(dateInZone(raw,'America/New_York'),1)
-      :dateInZone(raw,'Europe/London');
-    const slot=localTimeInZone(platformDate,8,'Europe/London');
-    if(ukSlots.size>=512)ukSlots.delete(ukSlots.keys().next().value);
-    ukSlots.set(slotKey,slot);
-    return slot;
   }
   // Keep browser and reminder-worker copies in sync. No regional provider refresh
   // is implemented, so explicitly report that no schedule data changed.
