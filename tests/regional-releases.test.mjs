@@ -199,6 +199,11 @@ test('Harry Potter HBO weekly schedule overrides the US calendar date and date-o
    {season:1,number:8,raw:'2027-02-07T12:00:00.000Z'}
   ]};
  const result=api.resolve(item,{country:'GB'});
+ for(const title of ["Harry Potter and the Philosopher's Stone",'Harry Potter and the Philosophers Stone']){
+  const fullTitle=api.resolve({...item,title},{country:'GB'});
+  assert.equal(fullTitle.nextEpisodeDate,'2027-01-04T01:00:00Z',title);
+  assert.equal(fullTitle.scheduledEpisodeReleases[0].raw,'2027-01-04T01:00:00Z',title);
+ }
  assert.equal(result.nextEpisodeDate,'2027-01-04T01:00:00Z');
  assert.deepEqual(Array.from(result.scheduledEpisodeReleases,row=>row.raw),[
   '2027-01-04T01:00:00Z','2027-01-11T01:00:00Z','2027-01-18T01:00:00Z',
