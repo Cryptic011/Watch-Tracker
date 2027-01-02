@@ -399,7 +399,7 @@ const server=http.createServer((req,res)=>{
       fits:root.scrollWidth<=root.clientWidth,readyImmediately:Boolean(root.querySelector('.calendar-period')&&root.querySelector('.release-week-list [data-dashboard-open="agenda-prior"]'))};
    }finally{mediaItems=saved;selectedCalendarRange=range;renderDashboard();}
   });
-  assert.deepEqual({...agendaProof,midnight:agendaProof.midnight?.split(' · in ')[0]},{posterAligned:true,posterWidth:62,period:true,controls:0,midnight:'00:00 on Test streaming',untimed:['agenda-series'],days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],monthDays:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, including all days in the selected month');
+  assert.deepEqual(agendaProof,{posterAligned:true,posterWidth:62,period:true,controls:0,midnight:'00:00 on Test streaming',untimed:['agenda-series'],days:3,posters:3,future:['agenda-prior','agenda-near','agenda-last'],prior:[],monthDays:true,fits:true,readyImmediately:true},'calendar renders all visible content before navigation returns, including all days in the selected month');
   phase='corrected episode calendar';
   const correctedCalendar=await page.evaluate(()=>{
    const saved=mediaItems;
