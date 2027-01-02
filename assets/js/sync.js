@@ -1628,7 +1628,7 @@
       const dateOnly=!(resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true)&&(
         resolved.streamingUnconfirmed===true||/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
       const day=raw.slice(0,10),time=raw?new Date(dateOnly?`${day}T12:00:00Z`:raw).getTime():0;
-      const validThrough=time+releaseRetentionMs;
+      const validThrough=dateOnly?new Date(`${day}T23:59:59.999Z`).getTime():time+releaseRetentionMs;
       return{time:Number.isFinite(time)?time:0,dateOnly,validThrough:Number.isFinite(validThrough)?validThrough:0,streamingUnconfirmed:resolved.streamingUnconfirmed===true,releaseSourceMismatch:resolved.releaseSourceMismatch===true};
     };
     if(item?.type==="Film"){
