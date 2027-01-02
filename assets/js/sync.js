@@ -1523,9 +1523,10 @@
     if(typeof regionalScheduleEvent==='function'&&regionalScheduleEvent(item,{raw:item.latestEpisodeDate||item.nextEpisodeDate}).releaseSourceMismatch)return{current:false,phase:0,time:0,kind:"tba"};
     const day=24*60*60*1000;
     const eventInfo=(value,releaseTimeConfirmed=false)=>{
-      const raw=String(value||"").trim();
-      if(!raw)return{time:0,dateOnly:false,dayStart:0,validThrough:0};
-      const dateOnly=releaseTimeConfirmed!==true&&(/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
+      const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{raw:value,releaseTimeConfirmed}):{raw:value,releaseTimeConfirmed};
+      const raw=String(resolved.raw||"").trim();
+      if(!raw||resolved.releaseSourceMismatch)return{time:0,dateOnly:false,dayStart:0,validThrough:0};
+      const dateOnly=resolved.releaseTimeConfirmed!==true&&releaseTimeConfirmed!==true&&(resolved.streamingUnconfirmed===true||/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
       const datePart=raw.slice(0,10);
       const time=new Date(dateOnly?`${datePart}T12:00:00Z`:raw).getTime();
       const dayStart=dateOnly?new Date(`${datePart}T00:00:00Z`).getTime():time;
@@ -1615,7 +1616,10 @@
     const events=[],announcements=[],releaseRetentionMs=24*60*60*1000,graceStart=now-releaseRetentionMs;
     const eventTime=(value,releaseTimeConfirmed=false)=>{
       const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(item,{raw:value,releaseTimeConfirmed}):{raw:value,releaseTimeConfirmed};
-      const raw=String(resolved.raw||""),dateOnly=!(resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true)&&(/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
+      const raw=String(resolved.raw||"");
+      if(resolved.releaseSourceMismatch)return{time:0,dateOnly:false,validThrough:0,streamingUnconfirmed:true,releaseSourceMismatch:true};
+      const dateOnly=!(resolved.releaseTimeConfirmed===true||releaseTimeConfirmed===true)&&(
+        resolved.streamingUnconfirmed===true||/^\d{4}-\d{2}-\d{2}$/.test(raw)||/^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw));
       const day=raw.slice(0,10),time=raw?new Date(dateOnly?`${day}T12:00:00Z`:raw).getTime():0;
       const validThrough=time+releaseRetentionMs;
       return{time:Number.isFinite(time)?time:0,dateOnly,validThrough:Number.isFinite(validThrough)?validThrough:0,streamingUnconfirmed:resolved.streamingUnconfirmed===true,releaseSourceMismatch:resolved.releaseSourceMismatch===true};
