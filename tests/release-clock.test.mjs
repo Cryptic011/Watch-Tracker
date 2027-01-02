@@ -44,6 +44,8 @@ test('Release editor saves the entered airtime without applying a hidden delay',
  c.setReleaseInput(input,{type:'Series',title:'Marshals',tvmazeShowId:'84526'},'2026-11-02T01:00:00Z',{kind:'episode',season:2,number:3});
  assert.equal(input.value,'2026-11-02T01:00');
  assert.equal(c.storedReleaseInput(input),'2026-11-02T01:00:00Z');
+ c.setReleaseInput(input,{type:'Series',title:'Wrong platform',platform:'Prime Video',broadcastPlatform:'CBS'},'2026-11-16T01:00:00Z',{kind:'episode',season:2,number:3});
+ assert.equal(input.value,'');assert.equal(c.storedReleaseInput(input),'','a CBS airtime must not be copied into a Prime Video release field');
 });
 test('Season premieres, date-only events and Marshals source airtimes retain their meaning',()=>{
  const c=app(),now=Date.parse('2026-10-29T23:01:00Z');
