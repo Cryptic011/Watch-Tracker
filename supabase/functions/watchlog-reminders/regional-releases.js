@@ -17,8 +17,8 @@
   // Paramount+ UK uses the app's configured 08:00 UK release clock for every
   // selected series. The title catalogue is deliberately not allow-listed.
   const paramountUKRule={name:'paramountplus',weekday:null,officialEpisodes:[
-    {season:2,episode:7,title:'Stand Your Ground',broadcastRaw:'2026-12-12T01:00:00Z',streamingRaw:'2026-12-12T08:00:00Z',source:'https://www.paramountpressexpress.com/cbs-studios/shows/sheriff-country/releases',releaseDateConfirmed:true,releaseTimeConfirmed:false},
-    {season:2,episode:8,title:'Justice Delayed',broadcastRaw:'2026-12-19T01:00:00Z',streamingRaw:'2026-12-19T08:00:00Z',source:'https://www.paramountpressexpress.com/cbs-studios/shows/sheriff-country/releases',releaseDateConfirmed:true,releaseTimeConfirmed:false}
+    {season:2,episode:7,title:'Stand Your Ground',broadcastRaw:'2026-12-12T01:00:00Z',streamingRaw:'2026-12-12',source:'https://www.paramountpressexpress.com/cbs-studios/shows/sheriff-country/releases',releaseDateConfirmed:true,releaseTimeConfirmed:false},
+    {season:2,episode:8,title:'Justice Delayed',broadcastRaw:'2026-12-19T01:00:00Z',streamingRaw:'2026-12-19',source:'https://www.paramountpressexpress.com/cbs-studios/shows/sheriff-country/releases',releaseDateConfirmed:true,releaseTimeConfirmed:false}
   ]};
   function paramountUKTitle(item){
     if(!['Series','Anime'].includes(item.type||item.format))return null;
@@ -32,7 +32,7 @@
     // title and no contradictory provider identity. A stale ID must never
     // make another Paramount+ series inherit this show's episode titles.
     const sheriffCountry=title==='sheriff country'&&(!tvmazeId||tvmazeId==='76568')&&(!imdbId||imdbId==='tt32268630');
-    return sheriffCountry?paramountUKRule:{...paramountUKRule,officialEpisodes:[]};
+    return sheriffCountry?paramountUKRule:null;
   }
   // HBO's Harry Potter series has an explicitly announced weekly UK schedule.
   // Match the series title and format, not the selected platform label, because
@@ -137,7 +137,7 @@
   function ruleScheduleKey(item){return streamingRule(item,{country:'GB'})?.name==='hbo-harry-potter'?'hbo-harry-potter-uk-official':'sheriff-country-paramount-uk-official';}
   function resolvedOfficialEvent(event,official,item){
     return {...event,raw:official.streamingRaw,broadcastRaw:official.broadcastRaw,title:official.title||event.title||event.name||'',
-      platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,officialRelease:true,
+      platform:item.platform,streamingUnconfirmed:official.releaseTimeConfirmed!==true,releaseSourceMismatch:false,officialRelease:true,
       releaseSource:official.source,releaseDateConfirmed:official.releaseDateConfirmed===true,releaseTimeConfirmed:official.releaseTimeConfirmed===true,releaseSchedule:{key:ruleScheduleKey(item),platform:item.platform||'HBO',country:'GB'}};
   }
   function resolveEvent(item,event,options={}){
@@ -167,8 +167,6 @@
         streamingUnconfirmed:true,releaseSourceMismatch:Boolean(mismatch),releaseSchedule:null};
     }
     const timed=(item.type!=='Film'||Boolean(String(item.filmReleaseSource||'').trim()))&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(raw||''))&&Number.isFinite(Date.parse(raw));
-    if(timed&&rule)return {...event,raw:platformReleaseTime(raw,rule,event,item),broadcastRaw:raw,platform:item.platform,streamingUnconfirmed:false,releaseSourceMismatch:false,releaseTimeConfirmed:event.releaseTimeConfirmed===true,
-      releaseSchedule:{key:`${rule.name}-gb-paramount-0800`,platform:item.platform,country:'GB'}};
     // A broadcast timestamp cannot be presented as a different service's release.
     return {...event,raw,platform:item.platform||item.broadcastPlatform,streamingUnconfirmed:!timed||Boolean(mismatch),releaseSourceMismatch:Boolean(mismatch),
       releaseSchedule:timed&&!mismatch?{key:'provider-airtime',platform:item.platform||item.broadcastPlatform||''}:null};
