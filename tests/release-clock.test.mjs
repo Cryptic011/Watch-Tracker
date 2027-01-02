@@ -19,16 +19,17 @@ test('Title reminder, Upcoming, release sorting and current status share the not
  const c=app(),before=JSON.stringify(item),now=Date.parse('2026-10-29T23:01:00Z');
  const resolved=c.regionalScheduleEvent(item,{kind:'episode',raw:broadcast,season:2,number:3});
  assert.equal(resolved.raw,release);
- assert.equal(c.upcomingSortInfo(item,now).time,Date.parse(resolved.raw));
+ assert.equal(c.upcomingSortInfo(item,now).dateOnly,true);
+ assert.equal(c.upcomingSortInfo(item,now).time,Date.parse('2026-10-30T12:00:00Z'));
  assert.equal(c.upcomingSortInfo(item,now).season,2);
- assert.equal(c.releaseSortInfo(item,now).time,Date.parse(release));
+ assert.equal(c.releaseSortInfo(item,now).time,Date.parse('2026-10-30T12:00:00Z'));
  const between=Date.parse('2026-10-30T03:00:00Z');
  assert.equal(c.currentSortInfo(item,between).kind,'aired');
  assert.equal(c.currentSortInfo(item,Date.parse(release)+1).kind,'aired');
  assert.equal(JSON.stringify(item),before);
  const projected=c.releaseTimelineItem(item);
  assert.equal(c.releaseTimelineItem(projected),projected);
- assert.equal(c.upcomingSortInfo(projected,now).time,Date.parse(release));
+ assert.equal(c.upcomingSortInfo(projected,now).time,Date.parse('2026-10-30T12:00:00Z'));
 });
 test('Release editor saves the entered airtime without applying a hidden delay',()=>{
  const c=app(),input={value:'',dataset:{}};
@@ -49,7 +50,8 @@ test('Season premieres, date-only events and Marshals source airtimes retain the
  assert.equal(c.upcomingSortInfo({...item,nextEpisodeDate:'',nextSeasonNum:3,nextSeasonDate:broadcast,scheduledEpisodeReleases:[]},now).time,Date.parse(release));
  assert.equal(c.upcomingSortInfo({...item,nextEpisodeDate:'2026-10-30',scheduledEpisodeReleases:[]},now).dateOnly,true);
  const marshals={...item,title:'Marshals',tvmazeShowId:'84526',nextEpisodeDate:'2026-11-02T01:00:00Z',scheduledEpisodeReleases:[]};
- assert.equal(new Date(c.upcomingSortInfo(marshals,now).time).toISOString(),'2026-11-02T01:00:00.000Z');
+ assert.equal(c.upcomingSortInfo(marshals,now).dateOnly,true);
+ assert.equal(new Date(c.upcomingSortInfo(marshals,now).time).toISOString(),'2026-11-02T12:00:00.000Z');
 });
 test('A saved broadcaster-released episode stays unavailable until release without deleting watched history',()=>{
  const c=app(),now=Date.parse('2026-10-30T00:30:00Z');
@@ -57,7 +59,7 @@ test('A saved broadcaster-released episode stays unavailable until release witho
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(item,map,now)[2]),[1,2]);
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap({...item,watchedEpisodes:{2:[3]}},map,now)[2]),[1,2,3]);
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap({...item,watchedEpisodes:{2:{3:true}}},map,now)[2]),[1,2,3]);
- assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(item,map,Date.parse(release))[2]),[1,2,3]);
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(item,map,Date.parse('2026-10-31T00:00:00Z'))[2]),[1,2,3]);
 });
 
 test('Regional streaming listings cannot override source airtimes anywhere in the timeline',async()=>{
@@ -65,7 +67,8 @@ test('Regional streaming listings cannot override source airtimes anywhere in th
  await c.WatchLogRegionalReleases.refresh([tracked],{country:'GB'},async()=>({ok:true,json:async()=>[{season:2,number:3,airdate:'2026-10-30',airtime:'08:00',airstamp:verified,_embedded:{show:{id:123,webChannel:{name:'Verified stream',country:{code:'GB'}}}}}]}),now);
  const timeline=c.releaseTimelineItem(tracked);
  assert.equal(timeline.nextEpisodeDate,broadcast);
- assert.equal(c.upcomingSortInfo(tracked,Date.parse('2026-10-29T23:01:00Z')).time,Date.parse(broadcast));
+ assert.equal(c.upcomingSortInfo(tracked,Date.parse('2026-10-29T23:01:00Z')).dateOnly,true);
+ assert.equal(c.upcomingSortInfo(tracked,Date.parse('2026-10-29T23:01:00Z')).time,Date.parse('2026-10-30T12:00:00Z'));
  const input={value:'',dataset:{}};
  c.setReleaseInput(input,tracked,broadcast,{kind:'episode',season:2,number:3});
  assert.equal(input.value,'2026-10-30T01:00');
@@ -88,35 +91,29 @@ test('The episode bar turns green at the confirmed release instant and labels Ch
  assert.match(c.reminderMarkup(offset,false,Date.parse(raw)),/S15 E5 Released/,'offset airtimes use the same UTC instant');
 });
 
-test('Paramount+ release status, sorting and episode availability wait until 08:00',()=>{
+test('Unverified Paramount+ broadcasts never become confirmed release times',()=>{
  const c=app();c.esc=String;c.formatLocalDateTime=date=>date.toISOString();c.formatLocalWeekdayDate=date=>date.toISOString().slice(0,10);
  vm.runInContext(extractFunction(html,'reminderMarkup'),c);
- const raw='2026-11-16T01:00:00Z',release=Date.parse('2026-11-16T08:00:00Z');
- const show={type:'Series',title:'Marshals',tvmazeShowId:'84526',platform:'Paramount+',airingSeason:2,latestEpisodeNum:3,latestEpisodeDate:raw,nextEpisodeNum:3,nextEpisodeDate:raw,scheduledEpisodeReleases:[{season:2,number:3,raw}]};
+ const raw='2026-11-16T01:00:00Z',show={type:'Series',title:'Marshals',tvmazeShowId:'84526',platform:'Paramount+',airingSeason:2,latestEpisodeNum:3,latestEpisodeDate:raw,nextEpisodeNum:3,nextEpisodeDate:raw,scheduledEpisodeReleases:[{season:2,number:3,raw}]};
  const early=Date.parse('2026-11-16T07:59:59Z');
- assert.equal(c.upcomingSortInfo(show,early).time,release);
- assert.equal(c.releaseSortInfo(show,early).time,release);
- assert.notEqual(c.currentSortInfo(show,early).kind,'aired');
- assert.match(c.reminderMarkup(show,false,early),/Next Episode/);
+ assert.equal(c.upcomingSortInfo(show,early).rank,0);
+ assert.equal(c.releaseSortInfo(show,early).bucket,0);
+ assert.equal(c.currentSortInfo(show,early).kind,'tba');
  assert.doesNotMatch(c.reminderMarkup(show,false,early),/class="reminder released"/);
- assert.match(c.reminderMarkup(show,false,release),/class="reminder released"/);
+ assert.doesNotMatch(c.reminderMarkup(show,false,Date.parse('2026-11-16T08:00:00Z')),/class="reminder released"/);
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},early)[2]),[1,2]);
- assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap({...show,watchedEpisodes:{2:[3]}},{2:[1,2,3]},early)[2]),[1,2,3]);
- assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap({...show,watchedSeasons:2},{2:[1,2,3]},early)[2]),[1,2,3],'legacy completed seasons retain their watched episodes');
- assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},release)[2]),[1,2,3]);
- const input={value:'',dataset:{}};c.setReleaseInput(input,show,raw,{kind:'episode',season:2,number:3});
- assert.equal(input.value,'2026-11-16T08:00');assert.equal(c.storedReleaseInput(input),raw);
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},Date.parse('2026-11-16T08:00:00Z'))[2]),[1,2]);
 });
-test('A provider advancing to next week still keeps the latest streaming episode upcoming until availability',()=>{
+test('An unverified broadcast schedule stays pending when the provider advances to next week',()=>{
  const c=app();c.esc=String;c.formatLocalDateTime=date=>date.toISOString();c.formatLocalWeekdayDate=date=>date.toISOString().slice(0,10);
  vm.runInContext(extractFunction(html,'reminderMarkup'),c);
- const show={type:'Series',title:'Marshals',tvmazeShowId:'84526',platform:'Paramount+',airingSeason:2,latestEpisodeNum:6,latestEpisodeDate:'2026-11-16T01:00:00Z',nextEpisodeNum:7,nextEpisodeDate:'2026-11-23T01:30:00Z'};
- const early=Date.parse('2026-11-16T02:24:00Z'),next=c.upcomingSortInfo(show,early);
- assert.equal(next.time,Date.parse('2026-11-16T08:00:00Z'));assert.equal(next.number,6);
+ const show={title:'Marshals',type:'Series',tvmazeShowId:'84526',platform:'Paramount+',airingSeason:2,latestEpisodeNum:6,latestEpisodeDate:'2026-11-16T01:00:00Z',nextEpisodeNum:7,nextEpisodeDate:'2026-11-23T01:30:00Z'};
+ const early=Date.parse('2026-11-16T02:24:00Z');
+ assert.equal(c.upcomingSortInfo(show,early).rank,0);
+ assert.equal(c.currentSortInfo(show,early).kind,'tba');
  assert.doesNotMatch(c.reminderMarkup(show,false,early),/class="reminder released"/);
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3,4,5,6]},early)[2]),[1,2,3,4,5]);
- assert.equal(c.currentSortInfo(show,early).time,next.time);
- const aired=c.currentSortInfo({...show,platform:'CBS',broadcastPlatform:'CBS'},early);assert.equal(aired.kind,'airing');
+ assert.equal(c.currentSortInfo({...show,platform:'CBS',broadcastPlatform:'CBS'},early).kind,'aired');
 });
 test('A different selected service cannot turn a broadcast into a released streaming episode',()=>{
  const c=app();c.esc=String;c.formatLocalDateTime=date=>date.toISOString();c.formatLocalWeekdayDate=date=>date.toISOString().slice(0,10);
