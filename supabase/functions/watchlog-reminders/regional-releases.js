@@ -81,7 +81,11 @@
   // Keep browser and reminder-worker copies in sync. No regional provider refresh
   // is implemented, so explicitly report that no schedule data changed.
   async function refresh(){return false;}
-  const platformKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9+]/g,'').replace(/^paramountplus$/,'paramount+');
+  const platformKey=value=>{
+    const key=String(value||'').toLowerCase().replace(/[^a-z0-9+]/g,'');
+    const aliases={paramountplus:'paramount+',disneyplus:'disney+',appletvplus:'appletv+',amazonprimevideo:'primevideo'};
+    return aliases[key]||key;
+  };
   function dateOnlyReleaseValue(raw,timeConfirmed=false){
     if(timeConfirmed===true)return false;
     const value=String(raw||'').trim();
