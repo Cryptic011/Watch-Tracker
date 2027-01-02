@@ -1499,7 +1499,7 @@
     let value="",confirmed=false,season,number;
     if(item?.type==="Film"){value=item.filmReleaseDate||"";confirmed=item.filmReleaseTimeConfirmed===true;}
     else if(item?.latestEpisodeDate){value=item.latestEpisodeDate;confirmed=item.latestEpisodeTimeConfirmed===true;season=item.airingSeason||item.curSeason;number=item.latestEpisodeNum;}
-    else if(item?.seriesReleaseDate)value=item.seriesReleaseDate;
+    else if(item?.seriesReleaseDate){value=item.seriesReleaseDate;season=1;number=1;}
     else{value=item?.nextEpisodeDate||"";confirmed=item?.nextEpisodeTimeConfirmed===true;season=item?.airingSeason||item?.curSeason||item?.nextSeasonNum;number=item?.nextEpisodeNum;}
     let streamingUnconfirmed=false;
     if(value&&typeof regionalScheduleEvent==='function'){
