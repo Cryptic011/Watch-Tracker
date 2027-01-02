@@ -9,9 +9,9 @@
     const field=event.kind==='season'?'nextSeasonDate':'nextEpisodeDate';
     const source=typeof regionalScheduleItem==='function'?regionalScheduleItem({...item,[field]:raw}):item;
     const resolved=typeof regionalScheduleEvent==='function'?regionalScheduleEvent(source,{...event,raw:source[field]??raw}):{raw};
-    input.value=resolved.raw?toLocalInput(resolved.raw):"";
+    input.value=resolved.releaseSourceMismatch?"":resolved.raw?toLocalInput(resolved.raw):"";
     input.dataset.releaseDisplay=input.value;
-    input.dataset.releaseSource=raw||"";
+    input.dataset.releaseSource=resolved.releaseSourceMismatch?"":raw||"";
     input.dataset.releaseTimeConfirmed=resolved.releaseTimeConfirmed===true?"true":"false";
     delete input.dataset.releaseDelay;
   }
