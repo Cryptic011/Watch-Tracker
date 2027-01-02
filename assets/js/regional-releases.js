@@ -32,7 +32,7 @@
     // title and no contradictory provider identity. A stale ID must never
     // make another Paramount+ series inherit this show's episode titles.
     const sheriffCountry=title==='sheriff country'&&(!tvmazeId||tvmazeId==='76568')&&(!imdbId||imdbId==='tt32268630');
-    return sheriffCountry?paramountUKRule:null;
+    return sheriffCountry?paramountUKRule:{...paramountUKRule,officialEpisodes:[]};
   }
   // HBO's Harry Potter series has an explicitly announced weekly UK schedule.
   // Match the series title and format, not the selected platform label, because
@@ -52,7 +52,9 @@
     const title=String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
     if(['Series','Anime'].includes(item.type||item.format)&&['harry potter','harry potter and the philosophers stone'].includes(title))return harryPotterUKRule;
     const platform=String(item.platform||'').toLowerCase().replace(/[^a-z0-9+]/g,'');
-    return ['paramount+','paramountplus'].includes(platform)?paramountUKTitle(item):null;
+    if(!['paramount+','paramountplus'].includes(platform))return null;
+    const rule=paramountUKTitle(item);
+    return rule?.officialEpisodes?.length?rule:null;
   }
   function catalogueItem(item,options={}){
     if(!item||(country(options)||'GB')!=='GB')return item;
