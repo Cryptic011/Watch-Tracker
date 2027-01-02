@@ -75,8 +75,8 @@ function releaseAvailableEpisodeMap(item,map,now=Date.now()){
     if(event?.releaseSourceMismatch)return true;
     const raw=String(event?.raw||'');if(!raw)return false;
     const dateOnly=event.streamingUnconfirmed===true||
-      /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)||
-      /^\\d{4}-\\d{2}-\\d{2}T12:00(?::00(?:\\.0{1,3})?)?(?:Z|\\+00:00)?$/.test(raw);
+      /^\d{4}-\d{2}-\d{2}$/.test(raw)||
+      /^\d{4}-\d{2}-\d{2}T12:00(?::00(?:\.0{1,3})?)?(?:Z|\+00:00)?$/.test(raw);
     if(dateOnly)return Date.parse(raw.slice(0,10)+'T23:59:59.999Z')>now;
     return event.streamingUnconfirmed===true||Date.parse(raw)>now;
   }
