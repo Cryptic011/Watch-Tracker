@@ -121,7 +121,7 @@ test('Paramount+ reminders never invent an 08:00 time for unverified streaming s
   class Clock extends Date {static now(){return clock;}}
   const c=vm.createContext({Date:Clock,Number,Array,Set,String,Object,Map,Intl,TextEncoder,crypto,Response,URL,AbortSignal,console,Deno:{env:{get:()=>''},serve(){}},createClient:()=>({})});
   vm.runInContext(fs.readFileSync(path.join(root,'assets/js/regional-releases.js'),'utf8'),c);
-  vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\\s\\S]*?from "npm:web-push-neo@0\\.1\\.2";\\n/m,'')),c);
+  vm.runInContext(stripTypeScriptTypes(source.replace(/^import[\s\S]*?from "npm:web-push-neo@0\.1\.2";\n/m,'')),c);
   const item={id:'show',title,tvmazeShowId,type:'Series',platform:'Paramount+',status:'Watching',airingSeason:2,nextEpisodeNum:number,nextEpisodeDate:raw,scheduledEpisodeReleases:[{season:2,number,raw}]};
   const before=JSON.stringify(item);
   c.readLibraries=async()=>[{account_id:'account',items:[item]}];c.refreshServerEpisodeSchedules=async rows=>rows;
