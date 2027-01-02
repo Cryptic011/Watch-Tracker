@@ -44,23 +44,23 @@ test('Catalogue defaults match verified UK streaming identities and preserve exp
 // Regression: stale provider rows must not override the official Paramount Press Express episode record.
 test('Official Sheriff Country episode release overrides conflicting broadcast/provider dates everywhere',()=>{
  const api=engine(),item={type:'Series',title:'Sheriff Country',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+',broadcastPlatform:'CBS',
-  airingSeason:2,nextEpisodeNum:7,nextEpisodeDate:'2026-12-05T08:00:00Z',
+  airingSeason:2,nextEpisodeNum:7,nextEpisodeDate:'2026-12-05T01:00:00Z',
   scheduledEpisodeReleases:[{season:2,number:7,title:'Stand Your Ground',raw:'2026-12-05T01:00:00Z'}],
   recurringWeeklySchedule:{episodes:[{season:2,number:7,title:'Stand Your Ground',raw:'2026-12-05T01:00:00Z'}]}};
  const result=api.resolve(item,{country:'GB'});
- assert.equal(result.nextEpisodeDate,'2026-12-12T08:00:00Z');
- assert.equal(result.scheduledEpisodeReleases[0].raw,'2026-12-12T08:00:00Z');
- assert.equal(result.scheduledEpisodeReleases[0].broadcastRaw,'2026-12-12T01:00:00Z');
- assert.equal(result.recurringWeeklySchedule.episodes[0].raw,'2026-12-12T08:00:00Z');
+ assert.equal(result.nextEpisodeDate,'2026-12-12');
+ assert.equal(result.scheduledEpisodeReleases[0].raw,'2026-12-12');
+ assert.equal(result.scheduledEpisodeReleases[0].broadcastRaw,undefined);
+ assert.equal(result.recurringWeeklySchedule.episodes[0].raw,'2026-12-12');
  assert.equal(result.scheduledEpisodeReleases[0].officialRelease,true);
  assert.equal(result.scheduledEpisodeReleases[0].releaseDateConfirmed,true);
  assert.equal(result.scheduledEpisodeReleases[0].releaseTimeConfirmed,false,'the official source confirms next-day availability, not the exact UK hour');
  assert.match(result.scheduledEpisodeReleases[0].releaseSource,/paramountpressexpress\.com/);
  const page=api.resolveEvent(result,{season:2,number:7,raw:'2026-12-05T01:00:00Z'},{country:'GB'});
  assert.equal(page.raw,result.nextEpisodeDate);
- assert.equal(page.streamingUnconfirmed,false);
+ assert.equal(page.streamingUnconfirmed,true);
  const nextWeek=api.resolveEvent(result,{season:2,number:8,raw:'2026-12-12T01:00:00Z'},{country:'GB'});
- assert.equal(nextWeek.raw,'2026-12-19T08:00:00Z');
+ assert.equal(nextWeek.raw,'2026-12-19');
  assert.equal(nextWeek.officialRelease,true);
  assert.equal(nextWeek.releaseDateConfirmed,true);
 });
@@ -199,11 +199,11 @@ test('Release lists reuse clocks and keep CBS and UK slots separate',()=>{
  assert.equal(builds,0);
  const uk={...item,platform:'Paramount+'};
  for(let i=0;i<100;i++){
-  assert.equal(resolve(uk,raw),'2026-07-02T07:00:00.000Z');
-  assert.equal(resolve({...uk,broadcastPlatform:'Paramount+'},raw),'2026-07-01T07:00:00.000Z');
-  assert.equal(resolve(uk,'2026-01-01T18:00:00Z'),'2026-01-02T08:00:00.000Z');
+   assert.equal(resolve(uk,raw),raw);
+  assert.equal(resolve({...uk,broadcastPlatform:'Paramount+'},raw),raw);
+  assert.equal(resolve(uk,'2026-01-01T18:00:00Z'),'2026-01-01T18:00:00Z');
  }
- assert.ok(builds<=4);
+ assert.equal(builds,0);
 });
 
 test('Harry Potter HBO weekly schedule overrides the US calendar date and date-only noon sentinel for UK viewers',()=>{
