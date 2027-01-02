@@ -104,6 +104,17 @@ test('Unverified Paramount+ broadcasts never become confirmed release times',()=
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},early)[2]),[1,2]);
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},Date.parse('2026-11-16T08:00:00Z'))[2]),[1,2]);
 });
+test('The official Harry Potter schedule stays correct through Home release sorting',()=>{
+ const c=app(),item={type:'Series',title:"Harry Potter and the Philosopher's Stone",platform:'HBO Max',airingSeason:1,nextEpisodeNum:3,
+  nextEpisodeDate:'2027-01-03T12:00:00.000Z',scheduledEpisodeReleases:[{season:1,number:3,raw:'2027-01-03T12:00:00.000Z'}]};
+ const release=Date.parse('2027-01-04T01:00:00Z'),before=Date.parse('2027-01-03T23:00:00Z');
+ const upcoming=c.upcomingSortInfo(item,before);
+ assert.equal(upcoming.time,release);
+ assert.equal(upcoming.dateOnly,false);
+ assert.equal(c.releaseTimelineItem(item).nextEpisodeDate,'2027-01-04T01:00:00Z');
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(item,{1:[1,2,3]},before)[1]),[1,2]);
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(item,{1:[1,2,3]},release)[1]),[1,2,3]);
+});
 test('An unverified broadcast schedule stays pending when the provider advances to next week',()=>{
  const c=app();c.esc=String;c.formatLocalDateTime=date=>date.toISOString();c.formatLocalWeekdayDate=date=>date.toISOString().slice(0,10);
  vm.runInContext(extractFunction(html,'reminderMarkup'),c);
