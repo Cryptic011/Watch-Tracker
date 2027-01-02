@@ -98,6 +98,16 @@ test('Changing a streaming platform never silently selects the old broadcaster o
  const streaming=api.resolveEvent({...item,platform:'Paramount+'},event,{country:'GB'});
  assert.equal(streaming.raw,raw);assert.equal(streaming.releaseSourceMismatch,true);assert.equal(streaming.streamingUnconfirmed,true);
 });
+test('Equivalent platform names match the same provider without changing release instants',()=>{
+ const api=engine(),raw='2027-01-12T20:00:00Z';
+ for(const [selected,broadcast] of [['Disney+','Disney Plus'],['Apple TV+','Apple TV Plus'],['Prime Video','Amazon Prime Video'],['Paramount+','Paramount Plus']]){
+  const event=api.resolveEvent({type:'Series',title:'Example',platform:selected,broadcastPlatform:broadcast},
+   {season:1,number:2,raw},{country:'GB'});
+  assert.equal(event.raw,raw,selected+'/'+broadcast);
+  assert.equal(event.streamingUnconfirmed,false,selected+'/'+broadcast);
+  assert.equal(event.releaseSourceMismatch,false,selected+'/'+broadcast);
+ }
+});
 test('Device language does not turn France or Ireland into the UK and an explicit viewing region wins',()=>{
  const api=engine();assert.equal(api.country({timeZone:'Europe/Paris',locale:'en-GB'}),'FR');assert.equal(api.country({timeZone:'Europe/Dublin',locale:'en-GB'}),'IE');assert.equal(api.country({timeZone:'Europe/London',locale:'en-US'}),'GB');assert.equal(api.country({country:'US',timeZone:'Europe/London'}),'US');
 });
