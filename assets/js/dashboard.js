@@ -517,7 +517,7 @@ function releaseAgendaDays({events,start,days:daysToShow,quickCheck},openAttribu
         const episodeCopy=group.events.some(event=>event.title)?group.events.map(event=>event.label+(event.title?' · '+event.title:'')).join(' / '):episodeLabel;
         const card=`<button type="button" class="release-card" ${openAttribute}="${esc(group.item.id)}" data-release-at="${esc(group.events[0].raw)}">
           <span class="calendar-poster"><span class="calendar-poster-fallback" aria-hidden="true">${esc(group.item.title.slice(0,1))}</span><img hidden alt="" data-art="${esc(`${group.item.type}:${group.item.imdbId||group.item.tvmazeShowId||group.item.id}`)}" decoding="async"></span>
-          <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${location}${group.dateOnly?'':`<span data-countdown="${group.events[0].date.getTime()}"></span>`}</span></span>
+          <span class="release-card-copy"><strong class="release-show-title"><span>${esc(group.item.title)}</span>${scheduleProgressMarker(group.item,progressMarkers)}</strong><span class="release-episode">${esc(episodeCopy)}</span><span class="release-time">${esc(group.time)}${location}</span></span>
         </button>`;
         const actions=quickCheck?group.events.map(event=>quickCheck(event,group.events.length>1)).join(''):'';
         return actions?`<div class="month-release-row">${card}<div class="month-release-actions">${actions}</div></div>`:card;
@@ -541,7 +541,7 @@ function releaseAgendaDateOnly(events){
   const rows=events.map(event=>`<button type="button" class="release-tba-item" data-dashboard-open="${esc(event.item.id)}"><strong class="release-show-title">${esc(event.item.title)}</strong><span>${esc(event.label)} · ${esc(DASHBOARD_PRIOR_DATE_FORMATTER.format(event.date))}</span></button>`).join('');
   return `<details class="release-tba" data-dashboard-section="date-only"><summary><span>Dates without a confirmed time</span><span class="release-tba-count">${events.length}</span></summary><div class="release-tba-list">${rows}</div></details>`;
 }
-let monthStart=null,monthDay=0,countdownTimer=null;
+let monthStart=null,monthDay=0;
 function renderReleaseMonth(now){
   const start=monthStart||new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)),year=start.getUTCFullYear(),month=start.getUTCMonth();
   const days=new Date(Date.UTC(year,month+1,0)).getUTCDate(),offset=(start.getUTCDay()+6)%7;
@@ -564,20 +564,6 @@ function renderReleaseMonth(now){
     <div class="release-week-list">${releaseAgendaDays({events:rows.filter(event=>!event.dateOnly),start,days,quickCheck:eventTimeCheck})}</div>
     ${releaseAgendaDateOnly(rows.filter(event=>event.dateOnly))}</section>`;
 }
-function tickReleaseCountdowns(){
-  clearTimeout(countdownTimer);
-  const root=document.getElementById('library-dashboard');
-  if(document.visibilityState==='hidden'||!root||root.classList.contains('hidden')||currentTab!=='library'||!calendarOnlyPage)return;
-  let delay=Infinity;
-  for(const node of root.querySelectorAll('[data-countdown]')){
-    const left=Number(node.dataset.countdown)-Date.now(),minutes=Math.ceil(left/60000);
-    const label=left>0&&left<=86400000?' · in '+durationLabel(minutes):'';
-    if(node.textContent!==label)node.textContent=label;
-    if(left>0)delay=Math.min(delay,left>86400000?left-86400000:left-(minutes-1)*60000);
-  }
-  if(Number.isFinite(delay))countdownTimer=setTimeout(tickReleaseCountdowns,Math.min(delay+20,2147483647));
-}
-document.addEventListener('visibilitychange',tickReleaseCountdowns);
 function renderDashboard(){
   // Schedule pages must not rebuild Home's feature shelves during navigation.
   renderScheduleNavigation();
@@ -588,7 +574,6 @@ function renderDashboard(){
   root.classList.toggle('hidden',!visible);if(!visible){if(!currentUser){root.replaceChildren();root._dashboardMarkup=null;}return;}
   updateDashboardMarkup(root,renderReleaseMonth(new Date()));
   window.WatchLogGallery?.observeScheduleArtwork?.(root,mediaItems);
-  tickReleaseCountdowns();
 }
 document.getElementById('library-dashboard').addEventListener('click',event=>{
   const action=event.target.closest('[data-month-step],[data-month-day]');
