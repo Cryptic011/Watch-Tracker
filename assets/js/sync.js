@@ -1496,12 +1496,20 @@
   }
   function releaseSortInfo(item,now=Date.now()){
     if(typeof releaseTimelineItem==='function')item=releaseTimelineItem(item);
-    let value="";
-    if(item?.type==="Film")value=item.filmReleaseDate||"";
-    else value=item?.latestEpisodeDate||item?.seriesReleaseDate||item?.nextEpisodeDate||"";
+    let value="",confirmed=false,season,number;
+    if(item?.type==="Film"){value=item.filmReleaseDate||"";confirmed=item.filmReleaseTimeConfirmed===true;}
+    else if(item?.latestEpisodeDate){value=item.latestEpisodeDate;confirmed=item.latestEpisodeTimeConfirmed===true;season=item.airingSeason||item.curSeason;number=item.latestEpisodeNum;}
+    else if(item?.seriesReleaseDate)value=item.seriesReleaseDate;
+    else{value=item?.nextEpisodeDate||"";confirmed=item?.nextEpisodeTimeConfirmed===true;season=item?.airingSeason||item?.curSeason||item?.nextSeasonNum;number=item?.nextEpisodeNum;}
+    let streamingUnconfirmed=false;
+    if(value&&typeof regionalScheduleEvent==='function'){
+      const resolved=regionalScheduleEvent(item,{raw:value,releaseTimeConfirmed:confirmed,season,number});
+      if(resolved.releaseSourceMismatch)return{bucket:0,time:0};
+      value=resolved.raw||"";streamingUnconfirmed=resolved.streamingUnconfirmed===true;
+    }
     if(!value&&item?.releaseYear&&/^\d{4}$/.test(String(item.releaseYear)))value=`${item.releaseYear}-01-01`;
-    const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(String(value));
-    const time=value?new Date(dateOnly?`${value}T12:00:00Z`:value).getTime():0;
+    const dateOnly=streamingUnconfirmed||(!confirmed&&/^\d{4}-\d{2}-\d{2}$/.test(String(value)));
+    const time=value?new Date(dateOnly?`${String(value).slice(0,10)}T12:00:00Z`:value).getTime():0;
     if(!Number.isFinite(time)||time<=0)return{bucket:0,time:0};
     return{bucket:time>now?1:2,time};
   }
