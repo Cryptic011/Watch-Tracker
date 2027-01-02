@@ -71,8 +71,17 @@ function releaseAvailableEpisodeMap(item,map,now=Date.now()){
     if(!pending.has(season))pending.set(season,new Set());
     pending.get(season).add(number);
   }
+  function releasePending(event){
+    if(event?.releaseSourceMismatch)return true;
+    const raw=String(event?.raw||'');if(!raw)return false;
+    const dateOnly=event.streamingUnconfirmed===true||
+      /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)||
+      /^\\d{4}-\\d{2}-\\d{2}T12:00(?::00(?:\\.0{1,3})?)?(?:Z|\\+00:00)?$/.test(raw);
+    if(dateOnly)return Date.parse(raw.slice(0,10)+'T23:59:59.999Z')>now;
+    return event.streamingUnconfirmed===true||Date.parse(raw)>now;
+  }
   for(const row of timeline.scheduledEpisodeReleases||[]){
-    if(row.streamingUnconfirmed||Date.parse(row.raw)>now)defer(Number(row.season),Number(row.number));
+    if(releasePending(row))defer(Number(row.season),Number(row.number));
   }
   for(const prefix of ['latest','next']){
     const raw=item[prefix+'EpisodeDate'],number=Number(item[prefix+'EpisodeNum']);
@@ -81,7 +90,7 @@ function releaseAvailableEpisodeMap(item,map,now=Date.now()){
     const season=Number(row?.season||item.airingSeason||item.curSeason||item.nextSeasonNum);
     const event=regionalScheduleEvent(item,{...row,raw,kind:'episode',season,number,
       releaseTimeConfirmed:row?.releaseTimeConfirmed===true||item[prefix+'EpisodeTimeConfirmed']===true});
-    if(event.streamingUnconfirmed||Date.parse(event.raw)>now)defer(season,number);
+    if(releasePending(event))defer(season,number);
   }
   // Release corrections must never erase a person's existing watch history.
   const watched=(season,number)=>(Array.isArray(item.watchedEpisodes?.[season])?item.watchedEpisodes[season].includes(number):Boolean(item.watchedEpisodes?.[season]?.[number]))||
