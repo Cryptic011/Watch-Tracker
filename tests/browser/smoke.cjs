@@ -356,12 +356,13 @@ const server=http.createServer((req,res)=>{
   }finally{await page.evaluate(items=>{mediaItems=items;render();},showsBefore);}
   const gmt=await page.evaluate(()=>{
    const item={id:'marshals-gmt',title:'Marshals',type:'Series',imdbId:'tt36849871',tvmazeShowId:'84526',platform:'Paramount+',airingSeason:2,nextEpisodeNum:5,nextEpisodeDate:'2026-11-02T01:30:00Z',scheduledEpisodeReleases:[{season:2,number:5,raw:'2026-11-02T01:30:00Z'}]};
-   const result=calendarEvents([item],new Date('2026-11-02T00:00:00Z'),1).events[0];
-   return {summer:formatLocalDateTime('2026-06-01T08:00:00Z'),clock:DASHBOARD_TIME_FORMATTER.format(result.date),date:result.date.toISOString(),card:upcomingSortInfo(item,Date.parse('2026-11-01T00:00:00Z')).time,zone:DEVICE_TIME_ZONE};
+   const result=calendarEvents([item],new Date('2026-11-02T00:00:00Z'),1);
+   return {summer:formatLocalDateTime('2026-06-01T08:00:00Z'),events:result.events.length,pending:result.unknown.some(row=>row.id==='marshals-gmt'),card:upcomingSortInfo(item,Date.parse('2026-11-01T00:00:00Z')).rank,zone:DEVICE_TIME_ZONE};
   });
   assert.equal(gmt.summer,'01/06/2026, 08:00','British Summer Time does not shift the GMT clock');
-  assert.equal(gmt.clock,'08:00');assert.equal(gmt.date,'2026-11-02T08:00:00.000Z');
-  assert.equal(gmt.card,Date.parse(gmt.date),'title cards and the calendar agree on Paramount+ availability');
+  assert.equal(gmt.events,0,'an unverified Paramount+ date is not presented as a calendar release');
+  assert.equal(gmt.pending,true,'the show remains in the awaiting-confirmation list');
+  assert.equal(gmt.card,0,'Home does not sort an unverified broadcast as a streaming release');
   assert.equal(gmt.zone,'UTC');
   await page.locator('.bottom-tabs [data-tab="settings"]').click();
   await page.locator('[data-settings-open="general"]').click();
