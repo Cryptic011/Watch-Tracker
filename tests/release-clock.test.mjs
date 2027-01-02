@@ -104,6 +104,12 @@ test('Unverified Paramount+ broadcasts never become confirmed release times',()=
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},early)[2]),[1,2]);
  assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3]},Date.parse('2026-11-16T08:00:00Z'))[2]),[1,2]);
 });
+test('A confirmed release date without a confirmed time stays pending only through that date',()=>{
+ const c=app(),show={type:'Series',title:'Sheriff Country',tvmazeShowId:'76568',imdbId:'tt32268630',platform:'Paramount+',airingSeason:2,
+  nextEpisodeNum:7,nextEpisodeDate:'2026-12-12',scheduledEpisodeReleases:[{season:2,number:7,raw:'2026-12-12',releaseDateConfirmed:true}]};
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3,4,5,6,7]},Date.parse('2026-12-12T23:00:00Z'))[2]),[1,2,3,4,5,6]);
+ assert.deepEqual(Array.from(c.releaseAvailableEpisodeMap(show,{2:[1,2,3,4,5,6,7]},Date.parse('2026-12-13T00:00:00Z'))[2]),[1,2,3,4,5,6,7]);
+});
 test('The official Harry Potter schedule stays correct through Home release sorting',()=>{
  const c=app(),item={type:'Series',title:"Harry Potter and the Philosopher's Stone",platform:'HBO Max',airingSeason:1,nextEpisodeNum:3,
   nextEpisodeDate:'2027-01-03T12:00:00.000Z',scheduledEpisodeReleases:[{season:1,number:3,raw:'2027-01-03T12:00:00.000Z'}]};
