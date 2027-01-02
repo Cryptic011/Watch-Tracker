@@ -49,7 +49,8 @@
   ]};
   function streamingRule(item,options){
     if((country(options)||'GB')!=='GB')return null;
-    if(['Series','Anime'].includes(item.type||item.format)&&String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()==='harry potter')return harryPotterUKRule;
+    const title=String(item.title||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    if(['Series','Anime'].includes(item.type||item.format)&&['harry potter','harry potter and the philosophers stone'].includes(title))return harryPotterUKRule;
     const platform=String(item.platform||'').toLowerCase().replace(/[^a-z0-9+]/g,'');
     return ['paramount+','paramountplus'].includes(platform)?paramountUKTitle(item):null;
   }
